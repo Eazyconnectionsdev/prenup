@@ -14,7 +14,7 @@ import { AgreementCard } from '@/components/onboarding/AgreementCard';
 import { Step2Payment } from '@/components/onboarding/Step2Payment';
 import { ServiceOverview } from '@/components/onboarding/ServiceOverview';
 import { Step3Success } from '@/components/onboarding/Step3Success';
-import { HelpMeChooseModal } from '@/components/onboarding/HelpMeChooseModal';
+import { HelpMeChooseModal } from '@/components/modals';
 import type { AgreementOption } from "@/types/onboarding";
 import type { AgreementServiceItem } from "@/types/onboarding/agreement-card";
 
@@ -217,10 +217,12 @@ export default function OnboardingPage () {
           router.replace('/dashboard');
           return;
         }
-        if (res.agreementType) {
-          // Cases saved before the living-arrangement split start on the first
-          // cohabitation option.
-          setSelectedId(res.agreementType === 'cohabitation' ? 'cohabitation-living' : res.agreementType);
+        // The case's own service once it is paid for, otherwise the pick that
+        // is still waiting on the fee. Cases saved before the living-arrangement
+        // split start on the first cohabitation option.
+        const picked = res.agreementType ?? res.pendingAgreementType;
+        if (picked) {
+          setSelectedId(picked === 'cohabitation' ? 'cohabitation-living' : picked);
         }
         setIsChecking(false);
       })

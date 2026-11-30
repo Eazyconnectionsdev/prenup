@@ -9,11 +9,15 @@ import { getErrorMessage } from "@/lib/api/http-error";
 import { AppDispatch, RootState } from "@/store/store";
 import { getCasesDetails } from "@/store/asyncThunk/casesThunk";
 import { FIRST_STEP_SLUG, getStep } from "./steps";
-import { isCasePaid, paymentHref } from "@/lib/casePayment";
+import { isCasePaid } from "@/lib/casePayment";
 import { SERVICE_SELECTOR_HREF } from "@/components/ServiceStatus";
 import { useEditingPartnerForm } from "./EditingPartnerContext";
 import { useEnsureCaseId } from "@/hooks/useEnsureCaseId";
-import { otherSectionName, ownSectionName } from "@/lib/caseSections";
+import {
+  endUserTypeOnCase,
+  otherSectionName,
+  ownSectionName,
+} from "@/lib/caseSections";
 import type { QuestionnaireStepSlug } from "@/types/questionnaire/steps";
 import type { Options } from "@/types/questionnaire/use-questionnaire";
 
@@ -26,6 +30,14 @@ export function useQuestionnaire({ step, source = "own", onLoad }: Options) {
 
   // Choosing a service and paying for it are the owner's to do -- both screens
   // are read-only for the invited partner, so only the owner is sent to them.
+  const isCaseOwner =
+    user?.endUserType === "user1" ||
+    Boolean(
+      user?._id &&
+      cases.owner?._id &&
+      String(cases.owner._id) === String(user._id),
+    );
+
   const stepInfo = getStep(step);
   // The invited partner's own answers live in `partnerInformation`; the
   // owner's in `myInformation`. Resolved centrally so every screen agrees.
@@ -48,6 +60,15 @@ export function useQuestionnaire({ step, source = "own", onLoad }: Options) {
   const handleLoaded = useEffectEvent((section: Record<string, any>) =>
     onLoad(section),
   );
+
+  // Before payment either partner may pay, and whoever does becomes Partner 1
+  // -- possibly from another device while this one still holds the old case.
+  // Loading the case fresh corrects this user's side (authSlice), and with it
+  // the section below, so the form opens on their own answers.
+  const casePaid = isCasePaid(cases);
+  useEffect(() => {
+    if (caseId && !casePaid) dispatch(getCasesDetails(caseId));
+  }, [caseId, casePaid, dispatch]);
 
   useEffect(() => {
     if (!caseId || !user?.endUserType) return;
@@ -86,6 +107,23 @@ export function useQuestionnaire({ step, source = "own", onLoad }: Options) {
       // The first form can be filled in before an agreement is chosen, so the
       // case is started here if the client hasn't got one yet.
       const activeCaseId = await ensureCaseId();
+
+      // The partner may have paid since this form opened, which can swap who
+      // is Partner 1. Check this user's side on the case as the server has it
+      // now, so the answers never land in the other partner's section.
+      if (!casePaid) {
+        const latest = await dispatch(getCasesDetails(activeCaseId))
+          .unwrap()
+          .catch(() => null);
+        const side = endUserTypeOnCase(latest, user?._id);
+        if (side && (side === "user2") !== isInvitedPartner) {
+          toast.info(
+            "Your partner has just paid for your agreement, so your case has been updated. Your saved answers have been reloaded. Please check them and save again.",
+          );
+          return;
+        }
+      }
+
       await Axios.post(`/cases/${activeCaseId}/questionnaire/${apiStep}`, payload);
       toast.success(`${stepInfo.title} saved.`);
 
@@ -98,16 +136,12 @@ export function useQuestionnaire({ step, source = "own", onLoad }: Options) {
       const caseNow = fresh ?? cases;
 
       // The first form is the only one open before the case is paid for, so
-      // finishing it leads to whatever is actually outstanding -- choose a
-      // service, or pay for the one already chosen -- rather than to a form
-      // that is still locked. This is the same for both partners: either of
-      // them may pay, and whoever pays becomes Partner 1.
+      // finishing it leads to the service selector, where the client picks or
+      // confirms their agreement and goes on to pay, rather than to a form
+      // that is still locked. Choosing and paying are the owner's to do, so
+      // the invited partner goes back to their dashboard instead.
       if (stepInfo.slug === FIRST_STEP_SLUG && !isCasePaid(caseNow)) {
-        router.push(
-          caseNow?.agreementType
-            ? paymentHref(caseNow.agreementType)
-            : SERVICE_SELECTOR_HREF,
-        );
+        router.push(isCaseOwner ? SERVICE_SELECTOR_HREF : "/dashboard");
         return;
       }
 
