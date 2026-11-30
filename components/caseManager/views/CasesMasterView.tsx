@@ -14,6 +14,7 @@ import {
   stageLabelOf,
   paymentLabel,
   serviceLabel,
+  SERVICE_TYPES,
   ACTIVE_STAGES,
   type CaseStageFacts,
 } from "@/lib/caseStages";
@@ -263,11 +264,11 @@ export const CasesMasterView: React.FC<CasesMasterViewProps> = () => {
               className="w-full border border-slate-200 rounded-lg p-2 bg-white text-xs"
             >
               <option value="ALL">All Services</option>
-              <option value="prenup-marriage">Prenuptial Agreement – Marriage</option>
-              <option value="prenup-civil">Prenuptial Agreement – Civil Partnership</option>
-              <option value="postnup-marriage">Postnuptial Agreement – Marriage</option>
-              <option value="postnup-civil">Postnuptial Agreement – Civil Partnership</option>
-              <option value="cohabitation">Cohabitation Agreement</option>
+              {SERVICE_TYPES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
             </select>
           </div>
 

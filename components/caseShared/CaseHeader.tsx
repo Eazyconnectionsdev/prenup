@@ -14,6 +14,8 @@ function formatAgreementType(type?: string | null): string {
     "postnup-marriage": "Postnuptial Agreement",
     "postnup-civil": "Postnuptial Agreement",
     cohabitation: "Cohabitation Agreement",
+    "cohabitation-living": "Cohabitation Agreement",
+    "cohabitation-planning": "Cohabitation Agreement",
     "help-choose": "Prenuptial Agreement",
     prenup: "Prenuptial Agreement",
     prenuptial: "Prenuptial Agreement",
@@ -49,6 +51,8 @@ function formatAgreementSubType(type?: string | null, caseData?: any): string {
   if (normalized.includes("civil")) {
     return "Civil Partnership";
   }
+  if (normalized === "cohabitation-living") return "Already Living Together";
+  if (normalized === "cohabitation-planning") return "Planning to Live Together";
   if (normalized.includes("cohabit")) {
     return "Living Together";
   }

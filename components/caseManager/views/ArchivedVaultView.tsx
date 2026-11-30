@@ -18,8 +18,9 @@ import {
  * Archived Cases, for both portals.
  *  - Case manager: every completed / archived case on the platform, whoever
  *    handled it, with a Case Manager filter.
- *  - Lawyer: only the archived assignments allocated to that lawyer, with the
- *    applicant they acted for.
+ *  - Lawyer: every archived case on the platform, whether or not they acted
+ *    on it (read-only for the others), plus their own recently completed
+ *    cases, with an Assignment filter.
  * Completed cases are listed as "Recently Completed" until they are archived
  * automatically 30 days after completion.
  */
@@ -29,12 +30,15 @@ interface ArchivedRow {
   applicantName: string;
   applicantEmail: string;
   partnerName: string;
+  partnerEmail: string;
   agreementType: string | null;
   completionStatus: "Recently Completed" | "Archived";
   completedAt: string | null;
   archivedAt: string | null;
   caseManagerId: string;
   caseManagerName: string;
+  /** Lawyer portal: did this lawyer act on the case? */
+  assignedToMe: boolean;
 }
 
 const name = (u: any) =>
@@ -112,6 +116,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
   const [completed, setCompleted] = useState<Range>(ALL_RANGE);
   const [archived, setArchived] = useState<Range>(ALL_RANGE);
   const [cmFilter, setCmFilter] = useState("ALL");
+  const [assignment, setAssignment] = useState("ALL");
   const [search, setSearch] = useState("");
 
   useEffect(() => {
@@ -140,6 +145,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
                   applicantName: name(item.owner) || "Unknown",
                   applicantEmail: item.owner?.email || "",
                   partnerName: name(item.invitedUser) || item.invitedEmail || "—",
+                  partnerEmail: item.invitedUser?.email || item.invitedEmail || "",
                   agreementType: item.agreementType || null,
                   completionStatus:
                     item.workflowStatus === "ARCHIVED" ? "Archived" : "Recently Completed",
@@ -147,6 +153,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
                   archivedAt: item.archivedAt || null,
                   caseManagerId: cm && typeof cm === "object" ? String(cm._id) : cm ? String(cm) : "",
                   caseManagerName: name(cm) || "Unassigned",
+                  assignedToMe: true,
                 };
               })
           );
@@ -162,6 +169,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
               applicantName: a.applicantName || "Unknown",
               applicantEmail: a.applicantEmail || "",
               partnerName: a.partnerName || "—",
+              partnerEmail: a.partnerEmail || "",
               agreementType: a.agreementType,
               completionStatus:
                 a.workflowStatus === "ARCHIVED" ? "Archived" : "Recently Completed",
@@ -169,6 +177,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
               archivedAt: a.archivedAt,
               caseManagerId: "",
               caseManagerName: "",
+              assignedToMe: a.assignedToMe !== false,
             }))
           );
         }
@@ -199,14 +208,16 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
         if (isCm && cmFilter !== "ALL") {
           if (cmFilter === "UNASSIGNED" ? r.caseManagerId : r.caseManagerId !== cmFilter) return false;
         }
+        if (!isCm && assignment === "MINE" && !r.assignedToMe) return false;
+        if (!isCm && assignment === "OTHERS" && r.assignedToMe) return false;
         const q = search.trim().toLowerCase();
         if (q) {
-          const hay = `${r.caseNumber} ${r.applicantName} ${r.applicantEmail}`.toLowerCase();
+          const hay = `${r.caseNumber} ${r.applicantName} ${r.applicantEmail} ${r.partnerName} ${r.partnerEmail}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       }),
-    [rows, service, status, completed, archived, cmFilter, search, isCm]
+    [rows, service, status, completed, archived, cmFilter, assignment, search, isCm]
   );
 
   const reset = () => {
@@ -215,6 +226,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
     setCompleted(ALL_RANGE);
     setArchived(ALL_RANGE);
     setCmFilter("ALL");
+    setAssignment("ALL");
     setSearch("");
   };
 
@@ -232,7 +244,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
           <p className="text-xs text-slate-500">
             {isCm
               ? "Every completed and archived case on the platform, whichever case manager handled it."
-              : "Archived assignments allocated to you."}{" "}
+              : "Every archived case on the platform, whether or not it was assigned to you, plus your own recently completed cases."}{" "}
             Completed cases are archived automatically 30 days after completion.
           </p>
         </div>
@@ -254,7 +266,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
           </button>
         </div>
 
-        <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 ${isCm ? "lg:grid-cols-6" : "lg:grid-cols-5"} gap-3 text-xs`}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
           <div>
             <label className="text-[11px] font-bold text-slate-600 block mb-1">Service Type</label>
             <select
@@ -314,6 +326,21 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
             </div>
           )}
 
+          {!isCm && (
+            <div>
+              <label className="text-[11px] font-bold text-slate-600 block mb-1">Assignment</label>
+              <select
+                value={assignment}
+                onChange={(e) => setAssignment(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg p-2 bg-white text-xs"
+              >
+                <option value="ALL">All</option>
+                <option value="MINE">Assigned to me</option>
+                <option value="OTHERS">Other lawyers</option>
+              </select>
+            </div>
+          )}
+
           <div>
             <label className="text-[11px] font-bold text-slate-600 block mb-1">Search</label>
             <div className="relative">
@@ -321,7 +348,7 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Case ID, applicant name or email"
+                placeholder="Case ID, applicant, partner name or email"
                 className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-2 text-xs bg-white"
               />
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
@@ -365,7 +392,14 @@ export const ArchivedVaultView: React.FC<{ portal?: "cm" | "lawyer" }> = ({ port
                       onClick={() => open(r.id)}
                       className="hover:bg-slate-50/80 cursor-pointer transition-colors text-slate-700"
                     >
-                      <td className="p-4 pl-6 font-mono font-bold text-slate-900">{r.caseNumber}</td>
+                      <td className="p-4 pl-6 font-mono font-bold text-slate-900">
+                        <div>{r.caseNumber}</div>
+                        {!isCm && r.assignedToMe && (
+                          <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-700 text-[9px] font-sans font-bold">
+                            Assigned to me
+                          </span>
+                        )}
+                      </td>
                       <td className="p-4 font-semibold text-slate-900">
                         <div>{r.applicantName}</div>
                         {r.applicantEmail && (

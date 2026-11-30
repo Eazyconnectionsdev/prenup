@@ -7,6 +7,7 @@ import type { RootState } from "@/store/store";
 
 import OverviewTab from "./components/OverviewTab";
 import AgreementTab from "./components/AgreementTab";
+import FormsTab from "./components/FormsTab";
 import LawyerActionsTab from "./components/LawyerActionTabs";
 import CaseHeader from "@/components/caseShared/CaseHeader";
 import { isMe } from "@/components/caseShared/LawyerDetails";
@@ -15,9 +16,11 @@ import { caseLawyers } from "@/lib/caseStages";
 import Axios from "@/lib/ApiConfig";
 
 // The lawyer's case page: the same header and Overview as the case manager's,
-// with the lawyer's own menu (Overview, Agreement, Lawyer Action).
+// with the lawyer's own menu (Overview, Forms & Questionnaires (read only),
+// Agreement, Lawyer Action).
 const TABS = [
   { id: "overview", label: "Overview" },
+  { id: "forms", label: "Forms & Questionnaires" },
   { id: "agreement", label: "Agreement" },
   { id: "lawyers", label: "Lawyer Action" },
 ];
@@ -102,6 +105,14 @@ export default function CaseDetailPage() {
 
         <div className="p-6">
           {activeTab === "overview" && <OverviewTab caseData={caseData} />}
+          {activeTab === "forms" && (
+            <FormsTab
+              caseData={caseData}
+              isCmEditing={false}
+              setIsCmEditing={() => {}}
+              readOnly
+            />
+          )}
           {activeTab === "agreement" && <AgreementTab />}
           {activeTab === "lawyers" && <LawyerActionsTab />}
         </div>

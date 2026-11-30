@@ -370,7 +370,7 @@ export const HelpMeChooseModal: React.FC<HelpMeChooseModalProps> = ({
                 <div className="pt-2 border-t border-[#E6E3DC]">
                   <button
                     type="button"
-                    onClick={() => handleChoose('cohabitation')}
+                    onClick={() => handleChoose('cohabitation-living')}
                     className="w-full py-3 px-4 rounded-lg bg-[#8B3A3A] text-white hover:bg-[#702E2E] transition-all font-bold text-xs uppercase tracking-wider cursor-pointer shadow-sm flex items-center justify-center gap-2"
                   >
                     <CheckCircle2 className="w-4 h-4" />

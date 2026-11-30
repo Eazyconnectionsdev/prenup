@@ -27,6 +27,7 @@ export const Step2Payment: React.FC<Step2PaymentProps> = ({
   onChooseService,
   isPaid: propIsPaid,
   isVerifying,
+  returnPath = '/onboarding',
 }) => {
   const user = useSelector((state: RootState) => state.auth?.user);
   const caseId: string | undefined = user?.inviteCaseId;
@@ -51,7 +52,7 @@ export const Step2Payment: React.FC<Step2PaymentProps> = ({
   const hasSelectedService = Boolean(selectedOption && selectedOption.id && selectedOption.id !== 'help-choose');
 
   // Sends the applicant to Stripe Checkout; Stripe returns them to
-  // /onboarding?payment=success|cancelled.
+  // <returnPath>?payment=success|cancelled.
   const handlePay = async () => {
     if (!hasSelectedService) {
       if (onChooseService) onChooseService();
@@ -64,7 +65,7 @@ export const Step2Payment: React.FC<Step2PaymentProps> = ({
     }
     setIsProcessing(true);
     try {
-      const { data } = await Axios.post<{ url: string }>(`payments/cases/${caseId}/checkout`);
+      const { data } = await Axios.post<{ url: string }>(`payments/cases/${caseId}/checkout`, { returnPath });
       if (!data?.url) throw new Error('No checkout link');
       window.location.assign(data.url);
     } catch (e) {

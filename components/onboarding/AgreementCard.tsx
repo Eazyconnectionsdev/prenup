@@ -24,12 +24,12 @@ export const AgreementCard: React.FC<AgreementCardProps> = ({
   const actualBadge = badge || service?.badge || option?.badge;
   const actualTag = serviceTag || service?.serviceTag || option?.serviceTag;
   const actualSubtitle = subtitle || service?.subtitle || option?.subtitle;
-  const actualCountText = subOptionCountText || service?.subOptionCountText || (actualKey === 'cohabitation' ? '1 option' : '2 options');
+  const actualCountText = subOptionCountText || service?.subOptionCountText || '2 options';
 
   const isSelected = explicitIsSelected !== undefined
     ? explicitIsSelected
     : selectedId
-      ? (selectedId.startsWith(actualKey) || (actualKey === 'cohabitation' && selectedId === 'cohabitation'))
+      ? selectedId.startsWith(actualKey)
       : false;
 
   const handleClick = () => {

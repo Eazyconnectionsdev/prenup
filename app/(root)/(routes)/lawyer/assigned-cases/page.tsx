@@ -79,7 +79,7 @@ function LawyerCasesContent() {
         if (priority !== "ALL" && r.priority !== priority) return false;
         if (!inDateRange(r.dateAssigned, assigned.range, assigned.from, assigned.to)) return false;
         const q = search.trim().toLowerCase();
-        if (q && !`${r.caseNumber} ${r.applicantName} ${r.applicantEmail}`.toLowerCase().includes(q)) {
+        if (q && !`${r.caseNumber} ${r.applicantName} ${r.applicantEmail} ${r.partnerName} ${r.partnerEmail || ""}`.toLowerCase().includes(q)) {
           return false;
         }
         return true;
@@ -208,7 +208,7 @@ function LawyerCasesContent() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Case ID, applicant name or email"
+                placeholder="Case ID, applicant, partner name or email"
                 className="w-full border border-slate-200 rounded-lg pl-8 pr-2 py-2 text-xs bg-white"
               />
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
