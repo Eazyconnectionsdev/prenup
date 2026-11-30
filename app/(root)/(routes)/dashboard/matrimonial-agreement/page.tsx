@@ -1,8 +1,40 @@
 "use client";
 
+/**
+ * app/(root)/(routes)/dashboard/matrimonial-agreement/page.tsx
+ *
+ * Step 4 of 4 of the joint information - Matrimonial Agreement & Intentions
+ * Stack: Next.js (App Router) + react-hook-form + zod + lucide-react + Tailwind
+ *
+ * DATA FLOW
+ *   1. LOAD     GET /cases/{caseId}/section/jointInformation, falling back to
+ *               the joint section already in the store
+ *                               -> fromApi() -> reset(form values)
+ *   2. EDIT     react-hook-form holds the answers; the inheritances are a useFieldArray
+ *   3. VALIDATE matrimonialAgreementSchema (below) through zodResolver, on submit only
+ *   4. EXTRACT  toPayload(): drops the answers to questions that are no longer
+ *               on screen, so they cannot contradict the saved choice
+ *   5. SAVE     POST /cases/{caseId}/questionnaire/matrimonial-agreement
+ *   6. NAVIGATE the saved toast's countdown moves on to the final review
+ *
+ * Seven numbered questions, then six complexity gates. Each question starts on
+ * a default answer, so what is checked is the box every "Other" choice opens.
+ * Everything this page needs is in this file.
+ */
+
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
+import {
+  useFieldArray,
+  useForm,
+  useWatch,
+  type FieldPath,
+  type UseFormRegisterReturn,
+  type UseFormReturn,
+} from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { toast } from "react-toastify";
 import {
   Baby,
@@ -22,181 +54,31 @@ import {
   TriangleAlert,
   Users,
 } from "lucide-react";
-import {
-  FieldMessage,
-  fieldClassesFor,
-  FormShellIllustration,
-  getBadgeGradient,
-  Tooltip,
-} from "@/components/questionnaire/QuestionnaireUI";
-import { useFormValidation } from "@/hooks/useFormValidation";
-import { matrimonialAgreementSchema } from "@/lib/validations/joint";
-import { errorsUnder } from "@/lib/validations/formErrors";
 import Axios from "@/lib/ApiConfig";
+import { getErrorMessage } from "@/lib/api/http-error";
+import { showSavedToast } from "@/lib/save-toast";
 import { AppDispatch, RootState } from "@/store/store";
 import { getCasesDetails } from "@/store/asyncThunk/casesThunk";
-import { getErrorMessage } from "@/lib/api/http-error";
-import { JointStatusBanner } from "@/components/joint/JointStatusBanner";
 import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
-import { makeId, removeRow, updateRow } from "@/components/Formprimitives";
-import type { Treatment, YesNo } from "@/types/forms/form-primitives";
-import type {
-  CriticalIllnessSafeguard,
-  DeathWillsAlignment,
-  FutureAssetsTreatment,
-  FutureGiftsTreatment,
-  InheritanceEntry,
-  InheritanceSelection,
-  MatrimonialAgreementFormValues,
-  ReviewTriggerType,
-  SpecialCircumstanceKey,
-  SpousalMaintenanceIntention,
-  StandardMilestone,
-} from "@/types/dashboard/matrimonial-agreement";
+import { JointStatusBanner } from "@/components/joint/JointStatusBanner";
+import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
 
-/* ---------------------------------------------------------------------- */
-/* Shared styling (kept in step with the other joint information forms)   */
-/* ---------------------------------------------------------------------- */
+/* -------------------------------------------------------------------------- */
+/*  Config                                                                     */
+/* -------------------------------------------------------------------------- */
 
-const groupClasses =
-  "rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(99,102,241,0.06)] transition-all duration-300";
-const labelClasses = "mb-3 block text-[14px] sm:text-[14.5px] font-bold text-slate-900 tracking-tight leading-relaxed";
-const helpClasses = "mb-3 text-[13px] text-slate-500 leading-relaxed";
-const fieldClasses =
-  "w-full rounded-xl border border-slate-200 bg-[#FBFBFE] px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 transition-all focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 min-h-[46px]";
-const subLabelClasses = "mb-2 block text-[13px] font-semibold text-slate-700";
-const nestedLabelClasses = "mb-2 block text-xs font-semibold text-slate-500 uppercase tracking-wider";
-const captionClasses = "mt-2 text-xs text-slate-500 leading-relaxed";
+const DASHBOARD = "/dashboard";
+const PREVIOUS_STEP = "/dashboard/joint-liabilities-debts";
+const NEXT_STEP = "/dashboard/final-review-confirmation";
+const STEP_LABEL = "Step 4 of 4";
 
-function ModuleTag({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-700 border border-indigo-100/90 shadow-2xs">
-      {children}
-    </span>
-  );
-}
+/** Set to true while developing to see the extracted payload under the form. */
+const SHOW_PAYLOAD_PREVIEW = false;
 
-function TrackHeader({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mb-6 flex items-center gap-3 border-b-2 border-indigo-100/80 pb-3">
-      <span className="h-5 w-1.5 rounded-full bg-indigo-600" />
-      <h2 className="text-base font-extrabold uppercase tracking-wider text-indigo-950">
-        {children}
-      </h2>
-    </div>
-  );
-}
+/** One answer on a choice card: what it is called and what it means. */
+type Choice = { value: string; title: string; desc: string };
 
-function NestedBlock({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mt-4 rounded-xl border border-slate-200/90 border-l-4 border-l-indigo-600 bg-slate-50/70 p-5 shadow-xs">
-      {children}
-    </div>
-  );
-}
-
-type Choice<T extends string> = { value: T; title: string; desc: string };
-
-function ChoiceCards<T extends string>({
-  name,
-  value,
-  options,
-  onChange,
-}: {
-  name: string;
-  value: T;
-  options: Choice<T>[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="mt-4 space-y-3">
-      {options.map((option) => {
-        const selected = value === option.value;
-        return (
-          <label
-            key={option.value}
-            className={`flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all duration-200 ${
-              selected
-                ? "border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/20 shadow-sm"
-                : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
-            }`}
-          >
-            <span
-              className={`relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
-              }`}
-            >
-              {selected && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
-            </span>
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={selected}
-              onChange={() => onChange(option.value)}
-              className="sr-only"
-            />
-            <div>
-              <div className="text-[14px] font-bold text-slate-900">{option.title}</div>
-              <div className="mt-0.5 text-[12.5px] text-slate-500 leading-relaxed">{option.desc}</div>
-            </div>
-          </label>
-        );
-      })}
-    </div>
-  );
-}
-
-function YesNoCards({
-  name,
-  value,
-  onChange,
-}: {
-  name: string;
-  value: YesNo;
-  onChange: (value: YesNo) => void;
-}) {
-  return (
-    <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4">
-      {(["Yes", "No"] as YesNo[]).map((option) => {
-        const selected = value === option;
-        return (
-          <label
-            key={option}
-            className={`relative flex min-h-[46px] cursor-pointer items-center justify-start gap-3 rounded-xl border px-4 py-3 text-sm transition-all duration-200 select-none ${
-              selected
-                ? "border-indigo-600 bg-indigo-50/30 text-indigo-950 ring-2 ring-indigo-500/20 shadow-sm font-bold"
-                : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50/60 font-semibold"
-            }`}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={option}
-              checked={selected}
-              onChange={() => onChange(option)}
-              className="sr-only"
-            />
-            <span
-              className={`relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
-              }`}
-            >
-              {selected && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
-            </span>
-            <span>{option}</span>
-          </label>
-        );
-      })}
-    </div>
-  );
-}
-
-/* ---------------------------------------------------------------------- */
-/* Question options                                                        */
-/* ---------------------------------------------------------------------- */
-
-const futureAssetsOptions: Choice<FutureAssetsTreatment>[] = [
+const FUTURE_ASSETS_OPTIONS: Choice[] = [
   {
     value: "SeparateToAcquirer",
     title: "Keep them with whoever acquires them",
@@ -219,7 +101,7 @@ const futureAssetsOptions: Choice<FutureAssetsTreatment>[] = [
   },
 ];
 
-const futureGiftsOptions: Choice<FutureGiftsTreatment>[] = [
+const FUTURE_GIFTS_OPTIONS: Choice[] = [
   {
     value: "SeparateToRecipient",
     title: "Separate property of the recipient",
@@ -237,7 +119,7 @@ const futureGiftsOptions: Choice<FutureGiftsTreatment>[] = [
   },
 ];
 
-const inheritanceOptions: Choice<InheritanceSelection>[] = [
+const INHERITANCE_OPTIONS: Choice[] = [
   {
     value: "NoneExpected",
     title: "No inheritance to record",
@@ -250,7 +132,7 @@ const inheritanceOptions: Choice<InheritanceSelection>[] = [
   },
 ];
 
-const spousalMaintenanceOptions: Choice<SpousalMaintenanceIntention>[] = [
+const SPOUSAL_MAINTENANCE_OPTIONS: Choice[] = [
   {
     value: "MutualWaiver",
     title: "Mutual waiver — clean break",
@@ -268,7 +150,7 @@ const spousalMaintenanceOptions: Choice<SpousalMaintenanceIntention>[] = [
   },
 ];
 
-const criticalIllnessOptions: Choice<CriticalIllnessSafeguard>[] = [
+const CRITICAL_ILLNESS_OPTIONS: Choice[] = [
   {
     value: "TermsFixed",
     title: "No — the terms stay fixed",
@@ -286,7 +168,7 @@ const criticalIllnessOptions: Choice<CriticalIllnessSafeguard>[] = [
   },
 ];
 
-const deathWillsOptions: Choice<DeathWillsAlignment>[] = [
+const DEATH_WILLS_OPTIONS: Choice[] = [
   {
     value: "MirrorDivorce",
     title: "Yes — our Wills will mirror this agreement",
@@ -304,7 +186,7 @@ const deathWillsOptions: Choice<DeathWillsAlignment>[] = [
   },
 ];
 
-const reviewTriggerOptions: Choice<ReviewTriggerType>[] = [
+const REVIEW_TRIGGER_OPTIONS: Choice[] = [
   {
     value: "Never",
     title: "Never",
@@ -322,14 +204,14 @@ const reviewTriggerOptions: Choice<ReviewTriggerType>[] = [
   },
 ];
 
-const milestoneOptions: { value: StandardMilestone; label: string }[] = [
+const MILESTONE_OPTIONS = [
   { value: "child_birth", label: "Upon the birth or adoption of a child" },
   { value: "career_change", label: "Upon a significant change in health or career capability" },
   { value: "5_year", label: "On our 5th Wedding Anniversary" },
   { value: "10_year", label: "On our 10th Wedding Anniversary" },
 ];
 
-const inheritanceTreatmentOptions: { value: Treatment; label: string }[] = [
+const INHERITANCE_TREATMENTS = [
   { value: "KeepSeparate", label: "Keep Separate" },
   { value: "ShareEqually", label: "Share Equally (50/50)" },
   { value: "Contribution", label: "Split by Contribution" },
@@ -337,7 +219,7 @@ const inheritanceTreatmentOptions: { value: Treatment; label: string }[] = [
   { value: "Custom", label: "Custom Arrangement" },
 ];
 
-const currencyOptions = [
+const CURRENCIES = [
   { value: "GBP", label: "GBP (£)" },
   { value: "USD", label: "USD ($)" },
   { value: "EUR", label: "EUR (€)" },
@@ -345,8 +227,15 @@ const currencyOptions = [
   { value: "CAD", label: "CAD ($)" },
 ];
 
-const complexityGates: {
-  key: SpecialCircumstanceKey;
+/** The six questions that decide how complex the case is to review. */
+const COMPLEXITY_GATES: {
+  key:
+    | "pregnancyOrAdoption"
+    | "sharedBusiness"
+    | "financialReliance"
+    | "coOwnedRealEstate"
+    | "highValueAssets"
+    | "priorDependents";
   tag: string;
   question: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -394,28 +283,262 @@ const complexityGates: {
   },
 ];
 
-/* ---------------------------------------------------------------------- */
-/* Defaults                                                                */
-/* ---------------------------------------------------------------------- */
+const TIPS = {
+  futureAssets:
+    "This section records how you would like future assets and liabilities acquired during the relationship to be treated if you separate.",
+  futureGifts:
+    "Gifts received from third parties may be treated differently depending on how they are used during the relationship.",
+  inheritances:
+    "Inheritances are often treated separately by the courts, but circumstances may affect how they are considered in practice.",
+  spousal:
+    "Spousal maintenance refers to ongoing financial support paid by one former partner to another following separation or divorce.",
+  illness:
+    "Major changes in health or care needs can affect the fairness and enforceability of an agreement over time.",
+  wills:
+    "Prenuptial agreements do not govern what happens upon death. You should consider reviewing or updating your Will after marriage or civil partnership.",
+  review:
+    "Regular reviews can help ensure that your agreement remains appropriate following significant life events.",
+  treatment:
+    "This records your current intentions. Your independent solicitors will discuss whether the proposed arrangements are appropriate and legally workable.",
+  customTreatment:
+    "Describe any bespoke arrangements you would like your independent solicitors to consider when preparing the draft agreement.",
+  overview:
+    "Please provide any additional information that may assist your case manager and independent solicitors when reviewing your file.",
+};
 
-function makeInheritanceEntry(): InheritanceEntry {
-  return {
-    id: makeId("inh"),
-    recipientPartner: "",
-    inheritanceStatus: "",
-    composition: "",
-    originalAmount: "",
-    originalCurrency: "GBP",
-    gbpEquivalent: "",
-    basisOfEstimate: "",
-    treatment: "",
-    contributionText: "",
-    percentageValue: "",
-    customText: "",
-  };
+/* -------------------------------------------------------------------------- */
+/*  Validation schema                                                          */
+/* -------------------------------------------------------------------------- */
+
+const requiredText = (label: string, max: number) =>
+  z.string().trim().min(1, `${label} is required`).max(max, `${label} is too long`);
+
+const optionalText = (max: number) => z.string().trim().max(max, "This answer is too long");
+
+const requiredChoice = (label: string) =>
+  z.string().trim().min(1, `Select ${label.toLowerCase()}`);
+
+const amount = (raw: string) => Number(raw.replace(/[,£$\s]/g, ""));
+
+const requiredAmount = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .refine((v) => Number.isFinite(amount(v)), `${label} must be a number`)
+    .refine((v) => amount(v) >= 0, `${label} cannot be negative`);
+
+const optionalAmount = (label: string) =>
+  z
+    .string()
+    .trim()
+    .refine((v) => v === "" || Number.isFinite(amount(v)), `${label} must be a number`)
+    .refine((v) => v === "" || amount(v) >= 0, `${label} cannot be negative`);
+
+/** Every inheritance records how it should be treated. */
+const treatmentShape = {
+  treatment: requiredChoice("How this should be treated"),
+  contributionText: optionalText(1000),
+  percentageValue: optionalText(10),
+  customText: optionalText(1000),
+};
+
+/** Choosing a treatment that asks a follow-up means the follow-up is required. */
+function checkTreatment(
+  row: {
+    treatment?: string;
+    contributionText?: string;
+    percentageValue?: string;
+    customText?: string;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (row.treatment === "Contribution" && !row.contributionText?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["contributionText"],
+      message: "Describe how contributions should be split",
+    });
+  }
+
+  if (row.treatment === "Percentage") {
+    const raw = row.percentageValue?.trim() ?? "";
+    const share = Number(raw);
+    if (!raw) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["percentageValue"],
+        message: "Enter the percentage share",
+      });
+    } else if (!Number.isFinite(share) || share <= 0 || share > 100) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["percentageValue"],
+        message: "Enter a percentage between 1 and 100",
+      });
+    }
+  }
+
+  if (row.treatment === "Custom" && !row.customText?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["customText"],
+      message: "Describe the arrangement you have in mind",
+    });
+  }
 }
 
-const defaultValues: MatrimonialAgreementFormValues = {
+const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+
+const inheritanceEntry = z
+  .object({
+    id: z.string().optional(),
+    recipientPartner: requiredChoice("who the inheritance is for"),
+    inheritanceStatus: requiredChoice("the status"),
+    composition: requiredText("What the inheritance consists of", 1000),
+    originalAmount: optionalAmount("Original amount"),
+    originalCurrency: optionalText(10),
+    gbpEquivalent: requiredAmount("The GBP equivalent"),
+    basisOfEstimate: optionalText(1000),
+    ...treatmentShape,
+  })
+  .superRefine(checkTreatment);
+
+export const matrimonialAgreementSchema = z
+  .object({
+    futureAssetsTreatment: requiredChoice("how future assets should be treated"),
+    customFutureAssets: optionalText(2000),
+
+    futureGiftsTreatment: requiredChoice("how future gifts should be treated"),
+    customFutureGifts: optionalText(2000),
+
+    inheritanceSelection: requiredChoice("your inheritance position"),
+    inheritanceEntries: z.array(inheritanceEntry),
+
+    spousalMaintenanceIntention: requiredChoice("your maintenance intentions"),
+    customSpousalMaintenance: optionalText(2000),
+
+    criticalIllnessSafeguard: requiredChoice("the critical illness safeguard"),
+    customHealthSafeguards: optionalText(2000),
+
+    deathWillsAlignment: requiredChoice("how wills should align"),
+
+    reviewTriggerType: requiredChoice("when the agreement should be reviewed"),
+    standardMilestones: z.array(z.string()),
+    customReviewTriggers: optionalText(2000),
+
+    specialCircumstances: z.object({
+      pregnancyOrAdoption: yesNo,
+      sharedBusiness: yesNo,
+      financialReliance: yesNo,
+      coOwnedRealEstate: yesNo,
+      highValueAssets: yesNo,
+      priorDependents: yesNo,
+    }),
+    specialCircumstancesOverview: optionalText(4000),
+  })
+  .superRefine((values, ctx) => {
+    /** A box that only opens behind an "Other" choice is required with it. */
+    const requireWhenCustom = (
+      choice: string,
+      custom: string,
+      path: string,
+      message: string,
+    ) => {
+      if (choice === "Custom" && !custom.trim()) {
+        ctx.addIssue({ code: "custom", path: [path], message });
+      }
+    };
+
+    requireWhenCustom(
+      values.futureAssetsTreatment,
+      values.customFutureAssets,
+      "customFutureAssets",
+      "Describe how future assets should be treated",
+    );
+    requireWhenCustom(
+      values.futureGiftsTreatment,
+      values.customFutureGifts,
+      "customFutureGifts",
+      "Describe how future gifts should be treated",
+    );
+    requireWhenCustom(
+      values.spousalMaintenanceIntention,
+      values.customSpousalMaintenance,
+      "customSpousalMaintenance",
+      "Describe your maintenance intentions",
+    );
+    requireWhenCustom(
+      values.criticalIllnessSafeguard,
+      values.customHealthSafeguards,
+      "customHealthSafeguards",
+      "Describe the safeguards you have in mind",
+    );
+    requireWhenCustom(
+      values.reviewTriggerType,
+      values.customReviewTriggers,
+      "customReviewTriggers",
+      "Describe what should trigger a review",
+    );
+
+    // "We expect an inheritance" with nothing logged says nothing.
+    if (values.inheritanceSelection === "LogDetails" && values.inheritanceEntries.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["inheritanceEntries"],
+        message: "Add the details of at least one inheritance",
+      });
+    }
+
+    // Likewise choosing the standard review milestones and then clearing all
+    // of them: nothing would trigger a review.
+    if (values.reviewTriggerType === "Standard" && values.standardMilestones.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["standardMilestones"],
+        message: "Choose at least one milestone",
+      });
+    }
+
+    // The overview is what the case manager reads to size the case, so it is
+    // required exactly when something out of the ordinary has been flagged.
+    const flagged = Object.values(values.specialCircumstances).some((v) => v === "Yes");
+    if (flagged && !values.specialCircumstancesOverview.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["specialCircumstancesOverview"],
+        message: "Tell us about the circumstances you have flagged",
+      });
+    }
+  });
+
+type MatrimonialForm = z.infer<typeof matrimonialAgreementSchema>;
+
+/* -------------------------------------------------------------------------- */
+/*  Blank rows and defaults                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** A row id in the shape the rest of the questionnaire uses. */
+const makeId = (prefix: string) =>
+  `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+const blankInheritance = () => ({
+  id: makeId("inh"),
+  recipientPartner: "",
+  inheritanceStatus: "",
+  composition: "",
+  originalAmount: "",
+  originalCurrency: "GBP",
+  gbpEquivalent: "",
+  basisOfEstimate: "",
+  treatment: "",
+  contributionText: "",
+  percentageValue: "",
+  customText: "",
+});
+
+/** Every question starts on an answer, so nothing is blank to begin with. */
+const DEFAULT_FORM: MatrimonialForm = {
   futureAssetsTreatment: "SeparateToAcquirer",
   customFutureAssets: "",
   futureGiftsTreatment: "SeparateToRecipient",
@@ -441,15 +564,459 @@ const defaultValues: MatrimonialAgreementFormValues = {
   specialCircumstancesOverview: "",
 };
 
-// Saved rows come back without the client-side id that React uses as a key
-function hydrateEntries(entries: unknown): InheritanceEntry[] {
-  if (!Array.isArray(entries)) return [];
-  return entries.map((entry) => ({
-    ...makeInheritanceEntry(),
-    ...(entry as Partial<InheritanceEntry>),
-    id: (entry as Partial<InheritanceEntry>)?.id || makeId("inh"),
-  }));
+/* -------------------------------------------------------------------------- */
+/*  Data extraction: API section  <->  form values                             */
+/* -------------------------------------------------------------------------- */
+
+const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
+const choice = (value: unknown, fallback: string) =>
+  typeof value === "string" && value ? value : fallback;
+const yesOrNo = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const rows = (value: unknown) =>
+  (Array.isArray(value) ? value : []) as Record<string, unknown>[];
+
+/** `jointInformation.matrimonialAgreement` -> the form values. */
+function fromApi(saved: Record<string, unknown> | undefined): MatrimonialForm {
+  if (!saved) return DEFAULT_FORM;
+
+  const flags = (saved.specialCircumstances ?? {}) as Record<string, unknown>;
+  const milestones = saved.standardMilestones;
+
+  return {
+    futureAssetsTreatment: choice(
+      saved.futureAssetsTreatment,
+      DEFAULT_FORM.futureAssetsTreatment,
+    ),
+    customFutureAssets: text(saved.customFutureAssets),
+
+    futureGiftsTreatment: choice(saved.futureGiftsTreatment, DEFAULT_FORM.futureGiftsTreatment),
+    customFutureGifts: text(saved.customFutureGifts),
+
+    inheritanceSelection: choice(saved.inheritanceSelection, DEFAULT_FORM.inheritanceSelection),
+    inheritanceEntries: rows(saved.inheritanceEntries).map((row) => ({
+      id: text(row.id) || makeId("inh"),
+      recipientPartner: text(row.recipientPartner),
+      inheritanceStatus: text(row.inheritanceStatus),
+      composition: text(row.composition),
+      originalAmount: text(row.originalAmount),
+      originalCurrency: text(row.originalCurrency) || "GBP",
+      gbpEquivalent: text(row.gbpEquivalent),
+      basisOfEstimate: text(row.basisOfEstimate),
+      treatment: text(row.treatment),
+      contributionText: text(row.contributionText),
+      percentageValue: text(row.percentageValue),
+      customText: text(row.customText),
+    })),
+
+    spousalMaintenanceIntention: choice(
+      saved.spousalMaintenanceIntention,
+      DEFAULT_FORM.spousalMaintenanceIntention,
+    ),
+    customSpousalMaintenance: text(saved.customSpousalMaintenance),
+
+    criticalIllnessSafeguard: choice(
+      saved.criticalIllnessSafeguard,
+      DEFAULT_FORM.criticalIllnessSafeguard,
+    ),
+    customHealthSafeguards: text(saved.customHealthSafeguards),
+
+    deathWillsAlignment: choice(saved.deathWillsAlignment, DEFAULT_FORM.deathWillsAlignment),
+
+    reviewTriggerType: choice(saved.reviewTriggerType, DEFAULT_FORM.reviewTriggerType),
+    standardMilestones: Array.isArray(milestones)
+      ? milestones.map((item) => text(item))
+      : DEFAULT_FORM.standardMilestones,
+    customReviewTriggers: text(saved.customReviewTriggers),
+
+    specialCircumstances: {
+      pregnancyOrAdoption: yesOrNo(flags.pregnancyOrAdoption),
+      sharedBusiness: yesOrNo(flags.sharedBusiness),
+      financialReliance: yesOrNo(flags.financialReliance),
+      coOwnedRealEstate: yesOrNo(flags.coOwnedRealEstate),
+      highValueAssets: yesOrNo(flags.highValueAssets),
+      priorDependents: yesOrNo(flags.priorDependents),
+    },
+    specialCircumstancesOverview: text(saved.specialCircumstancesOverview),
+  };
 }
+
+/**
+ * The form values -> the body posted to the questionnaire endpoint. Answers to
+ * the questions that are no longer on screen are dropped, so they cannot
+ * contradict the saved choice.
+ */
+function toPayload(values: MatrimonialForm) {
+  const flagged = Object.values(values.specialCircumstances).some((v) => v === "Yes");
+
+  return {
+    ...values,
+    customFutureAssets:
+      values.futureAssetsTreatment === "Custom" ? values.customFutureAssets : "",
+    customFutureGifts:
+      values.futureGiftsTreatment === "Custom" ? values.customFutureGifts : "",
+    customSpousalMaintenance:
+      values.spousalMaintenanceIntention === "Custom" ? values.customSpousalMaintenance : "",
+    customHealthSafeguards:
+      values.criticalIllnessSafeguard === "Custom" ? values.customHealthSafeguards : "",
+    standardMilestones:
+      values.reviewTriggerType === "Standard" ? values.standardMilestones : [],
+    customReviewTriggers:
+      values.reviewTriggerType === "Custom" ? values.customReviewTriggers : "",
+    specialCircumstancesOverview: flagged ? values.specialCircumstancesOverview : "",
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Reading the form                                                           */
+/* -------------------------------------------------------------------------- */
+
+type Form = UseFormReturn<MatrimonialForm>;
+type Path = FieldPath<MatrimonialForm>;
+
+/** Every answer that has a message, as the dotted paths of the payload. */
+function errorPaths(errors: unknown, prefix = ""): string[] {
+  const paths: string[] = [];
+  for (const [key, value] of Object.entries((errors ?? {}) as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const path = prefix ? `${prefix}.${key}` : key;
+    if ("message" in value && (value as { message?: string }).message) {
+      paths.push(path);
+      continue;
+    }
+    paths.push(...errorPaths(value, path));
+  }
+  return paths;
+}
+
+/** The message on one field, found by its dotted path. */
+function errorAt(errors: unknown, path: string): string | undefined {
+  let node: unknown = errors;
+  for (const part of path.split(".")) {
+    if (!node || typeof node !== "object") return undefined;
+    node = (node as Record<string, unknown>)[part];
+  }
+  const leaf = node as { message?: string } | undefined;
+  return typeof leaf?.message === "string" ? leaf.message : undefined;
+}
+
+/** The message the inheritance register itself carries. */
+function listError(errors: unknown): string | undefined {
+  const node = (errors as Record<string, unknown> | undefined)?.inheritanceEntries as
+    | { message?: string; root?: { message?: string } }
+    | undefined;
+  return node?.root?.message ?? (typeof node?.message === "string" ? node.message : undefined);
+}
+
+/**
+ * Everything one inheritance row is missing, as `field -> message`. The row's
+ * boxes are written out one by one, so the list sits once at its foot.
+ */
+function rowIssues(errors: unknown, index: number): Record<string, string> {
+  const list = (errors as Record<string, unknown> | undefined)?.inheritanceEntries;
+  const row = Array.isArray(list) ? list[index] : undefined;
+  if (!row) return {};
+  const issues: Record<string, string> = {};
+  for (const path of errorPaths(row)) {
+    const message = errorAt(row, path);
+    if (message) issues[path] = message;
+  }
+  return issues;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Small UI building blocks                                                   */
+/* -------------------------------------------------------------------------- */
+
+const groupClasses =
+  "rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(99,102,241,0.06)] transition-all duration-300";
+const labelClasses =
+  "mb-3 block text-[14px] sm:text-[14.5px] font-bold text-slate-900 tracking-tight leading-relaxed";
+const helpClasses = "mb-3 text-[13px] text-slate-500 leading-relaxed";
+const subLabelClasses = "mb-2 block text-[13px] font-semibold text-slate-700";
+const nestedLabelClasses =
+  "mb-2 block text-xs font-semibold text-slate-500 uppercase tracking-wider";
+const captionClasses = "mt-2 text-xs text-slate-500 leading-relaxed";
+
+/** Every control on this page, which turns rose when its answer was refused. */
+const fieldClass = (hasError: boolean, extra = "") =>
+  [
+    "w-full rounded-xl border px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400",
+    "transition-all focus:bg-white focus:outline-none focus:ring-4 min-h-[46px]",
+    hasError
+      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
+      : "border-slate-200 bg-[#FBFBFE] focus:border-indigo-500 focus:ring-indigo-500/10",
+    extra,
+  ].join(" ");
+
+/** The card badge colours, cycling green, orange, blue. */
+const SECTION_BADGES = [
+  "from-emerald-400 via-emerald-500 to-teal-600 shadow-[0_8px_20px_rgba(16,185,129,0.30)]",
+  "from-amber-400 via-orange-500 to-amber-600 shadow-[0_8px_20px_rgba(245,158,11,0.30)]",
+  "from-blue-400 via-blue-500 to-indigo-600 shadow-[0_8px_20px_rgba(37,99,235,0.30)]",
+];
+
+/** One message, under the answer it is about. */
+function FieldError({
+  path,
+  error,
+  className = "",
+}: {
+  path: string;
+  error?: string;
+  className?: string;
+}) {
+  if (!error) return null;
+  return (
+    <p
+      role="alert"
+      data-error-path={path}
+      className={`mt-1.5 text-[11.5px] font-medium leading-snug text-rose-600 ${className}`}
+    >
+      {error}
+    </p>
+  );
+}
+
+/** The heading above a run of questions. */
+function TrackHeader({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mb-6 flex items-center gap-3 border-b-2 border-indigo-100/80 pb-3">
+      <span className="h-5 w-1.5 rounded-full bg-indigo-600" />
+      <h2 className="text-base font-extrabold uppercase tracking-wider text-indigo-950">
+        {children}
+      </h2>
+    </div>
+  );
+}
+
+/** The box a follow-up answer opens in, under the choice that asked for it. */
+function NestedBlock({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200/90 border-l-4 border-l-indigo-600 bg-slate-50/70 p-5 shadow-xs">
+      {children}
+    </div>
+  );
+}
+
+/** One numbered question, on its own card with its icon and guidance note. */
+function Question({
+  index,
+  icon,
+  title,
+  info,
+  children,
+}: {
+  index: number;
+  icon: React.ReactNode;
+  title: React.ReactNode;
+  info: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={groupClasses}>
+      <div className="flex items-center gap-3.5 mb-3.5">
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${
+            SECTION_BADGES[index % SECTION_BADGES.length]
+          } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
+        >
+          {icon}
+        </div>
+        <div className="flex items-center gap-2">
+          <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
+            {title}
+          </h2>
+          <Tooltip text={info} />
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A stack of answers, each on its own card with a short explanation. The radio
+ * is kept visually hidden inside the label, so the whole card is clickable and
+ * the control can still take focus.
+ */
+function ChoiceCards({
+  name,
+  value,
+  options,
+  registration,
+}: {
+  name: string;
+  value: string;
+  options: Choice[];
+  registration: UseFormRegisterReturn;
+}) {
+  return (
+    <div className="mt-4 space-y-3">
+      {options.map((option) => {
+        const selected = value === option.value;
+        return (
+          <label
+            key={option.value}
+            htmlFor={`${name}_${option.value}`}
+            className={`flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all duration-200 ${
+              selected
+                ? "border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/20 shadow-sm"
+                : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+            }`}
+          >
+            <span
+              className={`relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
+              }`}
+            >
+              {selected && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
+            </span>
+            <input
+              type="radio"
+              id={`${name}_${option.value}`}
+              value={option.value}
+              className="sr-only"
+              {...registration}
+            />
+            <div>
+              <div className="text-[14px] font-bold text-slate-900">{option.title}</div>
+              <div className="mt-0.5 text-[12.5px] text-slate-500 leading-relaxed">
+                {option.desc}
+              </div>
+            </div>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A Yes / No answer, as a pair of cards. */
+function YesNoCards({
+  name,
+  value,
+  registration,
+}: {
+  name: string;
+  value: string;
+  registration: UseFormRegisterReturn;
+}) {
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4">
+      {(["Yes", "No"] as const).map((option) => {
+        const selected = value === option;
+        return (
+          <label
+            key={option}
+            htmlFor={`${name}_${option}`}
+            className={`relative flex min-h-[46px] cursor-pointer items-center justify-start gap-3 rounded-xl border px-4 py-3 text-sm transition-all duration-200 select-none ${
+              selected
+                ? "border-indigo-600 bg-indigo-50/30 text-indigo-950 ring-2 ring-indigo-500/20 shadow-sm font-bold"
+                : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50/60 font-semibold"
+            }`}
+          >
+            <input
+              type="radio"
+              id={`${name}_${option}`}
+              value={option}
+              className="sr-only"
+              {...registration}
+            />
+            <span
+              className={`relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
+              }`}
+            >
+              {selected && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
+            </span>
+            <span>{option}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The decorative 3D graphic beside the page heading. */
+function HeaderIllustration() {
+  return (
+    <div className="relative hidden md:flex items-center justify-center shrink-0 select-none">
+      <div className="absolute -inset-2 bg-gradient-to-tr from-indigo-200/40 via-purple-200/30 to-pink-200/20 rounded-3xl blur-xl" />
+      <svg
+        width="136"
+        height="98"
+        viewBox="0 0 136 98"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="relative z-10 drop-shadow-[0_8px_20px_rgba(99,102,241,0.16)]"
+        aria-hidden="true"
+      >
+        <path d="M10 22L11.5 17L16.5 15.5L11.5 14L10 9L8.5 14L3.5 15.5L8.5 17L10 22Z" fill="#818CF8" opacity="0.9" />
+        <path d="M128 28L129 24L133 23L129 22L128 18L127 22L123 23L127 24L128 28Z" fill="#A78BFA" opacity="0.85" />
+        <rect x="24" y="6" width="68" height="84" rx="12" fill="#FFFFFF" stroke="#E0E7FF" strokeWidth="1.5" />
+        <rect x="32" y="16" width="24" height="4" rx="2" fill="#E2E8F0" />
+        <rect x="32" y="24" width="30" height="3" rx="1.5" fill="#EEF2F6" />
+        <rect x="32" y="30" width="24" height="3" rx="1.5" fill="#EEF2F6" />
+        <line x1="32" y1="40" x2="84" y2="40" stroke="#EEF2F6" strokeWidth="1.5" strokeDasharray="2 2" />
+        <rect x="32" y="47" width="40" height="3" rx="1.5" fill="#EEF2F6" />
+        <rect x="32" y="54" width="46" height="3" rx="1.5" fill="#F1F5F9" />
+        <rect x="32" y="61" width="30" height="3" rx="1.5" fill="#F1F5F9" />
+        <circle cx="74" cy="24" r="13" fill="#6366F1" />
+        <path d="M70 24L73 27L79 21" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <ellipse cx="98" cy="78" rx="15" ry="5.5" fill="#6366F1" />
+        <rect x="83" y="74" width="30" height="4" fill="#4F46E5" />
+        <ellipse cx="98" cy="74" rx="15" ry="5.5" fill="#818CF8" />
+        <rect x="83" y="67" width="30" height="4" fill="#6366F1" />
+        <ellipse cx="98" cy="67" rx="15" ry="5.5" fill="#818CF8" />
+        <ellipse cx="98" cy="65" rx="15" ry="5.5" fill="#A5B4FC" />
+      </svg>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Helpers for a refused submit                                               */
+/* -------------------------------------------------------------------------- */
+
+/** The line beside the button: how many answers are still outstanding. */
+function errorSummary(errors: unknown) {
+  const count = errorPaths(errors).length;
+  if (count === 0) return null;
+  return count === 1
+    ? "One field still needs your attention before you can continue."
+    : `${count} fields still need your attention before you can continue.`;
+}
+
+/**
+ * Brings the first answer that failed into view and puts the cursor in it. A
+ * generated row field has no id of its own, so the row's list of what it is
+ * missing is found instead.
+ */
+function focusFirstError(errors: unknown) {
+  const path = errorPaths(errors)[0];
+  if (!path) return;
+  const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(path) : path;
+  const target =
+    document.querySelector<HTMLElement>(`[name="${escaped}"]`) ??
+    document.getElementById(path) ??
+    document.querySelector<HTMLElement>(`[data-error-path="${escaped}"]`) ??
+    document.querySelector<HTMLElement>(
+      `[data-error-path="${escaped.split(".").slice(0, 2).join(".")}"]`,
+    );
+  if (!target) return;
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+  ) {
+    target.focus({ preventScroll: true });
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Page                                                                       */
+/* -------------------------------------------------------------------------- */
 
 export default function MatrimonialAgreementPage() {
   const router = useRouter();
@@ -459,170 +1026,114 @@ export default function MatrimonialAgreementPage() {
   const caseId = cases.caseId || user?.inviteCaseId;
 
   // The joint section is read-only while the partner holds the pen or once
-  // both partners have approved
+  // both partners have approved.
   const { canEdit } = useJointSectionStatus();
 
-  const [formData, setFormData] = useState<MatrimonialAgreementFormValues>(defaultValues);
+  const [isLoading, setIsLoading] = useState(Boolean(caseId));
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
 
+  const form = useForm<MatrimonialForm>({
+    resolver: zodResolver(matrimonialAgreementSchema),
+    defaultValues: DEFAULT_FORM,
+    mode: "onSubmit",
+    reValidateMode: "onChange",
+    shouldFocusError: false,
+  });
+
+  const { control, register, handleSubmit, reset, getValues, setValue, formState } = form;
+  const { errors } = formState;
+
+  const inheritances = useFieldArray({ control, name: "inheritanceEntries" });
+
+  // A form always opens at its first question, not wherever the last page was.
   useEffect(() => {
     const mainEl = document.querySelector("main");
     if (mainEl) mainEl.scrollTop = 0;
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   }, []);
 
-  // Load existing answers
-  useEffect(() => {
-    let isMounted = true;
+  /* 1. LOAD ---------------------------------------------------------------- */
+  const storedSection = (cases.jointInformation as Record<string, unknown> | undefined)
+    ?.matrimonialAgreement as Record<string, unknown> | undefined;
 
-    const loadData = async () => {
+  useEffect(() => {
+    if (!caseId) return;
+
+    let cancelled = false;
+
+    Axios.get(`/cases/${caseId}/section/jointInformation`)
+      .then(({ data }) => {
+        const saved = data?.data?.matrimonialAgreement ?? storedSection;
+        if (!cancelled && saved) reset(fromApi(saved));
+      })
+      .catch(() => {
+        // Fall back to whatever the case already holds in the store.
+        if (!cancelled && storedSection) reset(fromApi(storedSection));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // `reset` is stable, so this runs when the case or the stored section changes.
+  }, [caseId, storedSection, reset]);
+
+  /* 3. VALIDATE -> 4. EXTRACT -> 5. SAVE -> 6. NAVIGATE -------------------- */
+  const onSubmit = handleSubmit(
+    async (values) => {
       if (!caseId) {
-        setIsLoading(false);
+        toast.error("Case ID not found. Please refresh.");
         return;
       }
 
-      const apply = (existing: Partial<MatrimonialAgreementFormValues> | undefined) => {
-        if (!existing || !isMounted) return;
-        setFormData({
-          ...defaultValues,
-          ...existing,
-          inheritanceEntries: hydrateEntries(existing.inheritanceEntries),
-          standardMilestones: Array.isArray(existing.standardMilestones)
-            ? existing.standardMilestones
-            : defaultValues.standardMilestones,
-          specialCircumstances: {
-            ...defaultValues.specialCircumstances,
-            ...(existing.specialCircumstances ?? {}),
-          },
-        });
-      };
-
+      setIsSubmitting(true);
       try {
-        const { data } = await Axios.get(`/cases/${caseId}/section/jointInformation`);
-        apply(
-          data?.data?.matrimonialAgreement ||
-            (cases.jointInformation as any)?.matrimonialAgreement,
+        await Axios.post(
+          `/cases/${caseId}/questionnaire/matrimonial-agreement`,
+          toPayload(values),
         );
-      } catch {
-        // Fall back to whatever the case already holds in the store
-        apply((cases.jointInformation as any)?.matrimonialAgreement);
-      } finally {
-        if (isMounted) setIsLoading(false);
+        await dispatch(getCasesDetails(caseId));
+        // Submitting stays on until the toast closes and the next page opens,
+        // so the same answers cannot be posted twice during the countdown.
+        showSavedToast({
+          title: "Matrimonial agreement saved.",
+          description: "Moving to Final Review & Confirmation...",
+          onClose: () => router.push(NEXT_STEP),
+        });
+      } catch (error) {
+        toast.error(getErrorMessage(error, "Failed to save matrimonial agreement intentions."));
+        setIsSubmitting(false);
       }
-    };
-
-    loadData();
-    return () => {
-      isMounted = false;
-    };
-  }, [caseId, cases.jointInformation]);
-
-  const { errors, validate, clearError, summary } =
-    useFormValidation(matrimonialAgreementSchema);
-
-  const setField = <K extends keyof MatrimonialAgreementFormValues>(
-    key: K,
-    value: MatrimonialAgreementFormValues[K],
-  ) => {
-    clearError(key as string);
-    setFormData((prev) => ({ ...prev, [key]: value }));
-  };
-
-  /** One inheritance row's own messages, keyed by its field names. */
-  const entryIssues = (id: string) =>
-    errorsUnder(
-      errors,
-      `inheritanceEntries.${formData.inheritanceEntries.findIndex((r) => r.id === id)}`,
-    );
-
-  const setEntries: React.Dispatch<React.SetStateAction<InheritanceEntry[]>> = (update) =>
-    setFormData((prev) => ({
-      ...prev,
-      inheritanceEntries:
-        typeof update === "function" ? update(prev.inheritanceEntries) : update,
-    }));
-
-  const handleInheritanceSelection = (value: InheritanceSelection) => {
-    setFormData((prev) => ({
-      ...prev,
-      inheritanceSelection: value,
-      inheritanceEntries:
-        value === "LogDetails"
-          ? prev.inheritanceEntries.length === 0
-            ? [makeInheritanceEntry()]
-            : prev.inheritanceEntries
-          : [],
-    }));
-  };
-
-  const handleMilestone = (milestone: StandardMilestone, checked: boolean) => {
-    clearError("standardMilestones");
-    setFormData((prev) => ({
-      ...prev,
-      standardMilestones: checked
-        ? [...prev.standardMilestones, milestone]
-        : prev.standardMilestones.filter((item) => item !== milestone),
-    }));
-  };
-
-  const handleGate = (key: SpecialCircumstanceKey, value: YesNo) => {
-    setFormData((prev) => ({
-      ...prev,
-      specialCircumstances: { ...prev.specialCircumstances, [key]: value },
-    }));
-  };
-
-  const hasSpecialCircumstances = Object.values(formData.specialCircumstances).some(
-    (value) => value === "Yes",
+    },
+    (fieldErrors) => focusFirstError(fieldErrors),
   );
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!caseId) {
-      toast.error("Case ID not found. Please refresh.");
-      return;
-    }
+  /**
+   * Every answer, watched: each choice decides which follow-up box is asked,
+   * and the complexity gates decide whether the overview is asked.
+   */
+  const values = useWatch({ control, defaultValue: DEFAULT_FORM }) as MatrimonialForm;
 
-    const payload = {
-      ...formData,
-      // Answers to the questions that are no longer on screen are dropped so
-      // they can't contradict the saved choice
-      customFutureAssets:
-        formData.futureAssetsTreatment === "Custom" ? formData.customFutureAssets : "",
-      customFutureGifts:
-        formData.futureGiftsTreatment === "Custom" ? formData.customFutureGifts : "",
-      customSpousalMaintenance:
-        formData.spousalMaintenanceIntention === "Custom"
-          ? formData.customSpousalMaintenance
-          : "",
-      customHealthSafeguards:
-        formData.criticalIllnessSafeguard === "Custom" ? formData.customHealthSafeguards : "",
-      standardMilestones:
-        formData.reviewTriggerType === "Standard" ? formData.standardMilestones : [],
-      customReviewTriggers:
-        formData.reviewTriggerType === "Custom" ? formData.customReviewTriggers : "",
-      specialCircumstancesOverview: hasSpecialCircumstances
-        ? formData.specialCircumstancesOverview
-        : "",
-    };
+  /** Recording inheritance details opens the register with one row ready. */
+  const inheritanceSelection = register("inheritanceSelection", {
+    onChange: (event) => {
+      if (event.target.value === "LogDetails") {
+        if (getValues("inheritanceEntries").length === 0) {
+          setValue("inheritanceEntries", [blankInheritance()]);
+        }
+      } else {
+        setValue("inheritanceEntries", []);
+      }
+    },
+  });
 
-    // Checked on what will actually be sent, so a "Custom" box that was filled
-    // in and then switched away from is not asked for again.
-    if (!validate(payload)) return;
-
-    setIsSubmitting(true);
-    try {
-      await Axios.post(`/cases/${caseId}/questionnaire/matrimonial-agreement`, payload);
-      await dispatch(getCasesDetails(caseId));
-      toast.success("Saved. Review everything, then send the approval request to your partner.");
-      router.push("/dashboard/final-review-confirmation");
-    } catch (error) {
-      toast.error(getErrorMessage(error, "Failed to save matrimonial agreement intentions."));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const hasSpecialCircumstances = Object.values(values.specialCircumstances ?? {}).some(
+    (value) => value === "Yes",
+  );
+  const summary = errorSummary(errors);
+  const livePayload = SHOW_PAYLOAD_PREVIEW ? toPayload(getValues()) : null;
 
   if (isLoading) {
     return (
@@ -632,549 +1143,454 @@ export default function MatrimonialAgreementPage() {
     );
   }
 
+  /* ---------------------------------------------------------------------- */
+  /*  The form body, shown whether or not it can be edited                   */
+  /* ---------------------------------------------------------------------- */
+
   const formBody = (
     <div className="space-y-8">
-      {/* ============================================================== */}
-      {/* OUR MATRIMONIAL AGREEMENT                                       */}
-      {/* ============================================================== */}
+      {/* ===================== Our matrimonial agreement ==================== */}
       <div>
         <TrackHeader>Our Matrimonial Agreement</TrackHeader>
 
         <div className="space-y-8">
           {/* 1. Future acquired assets & debts */}
-          <div className={groupClasses}>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                  0
-                )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
-              >
-                <PackagePlus />
-              </div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
-                  Future Acquired Assets &amp; Debts
-                </h2>
-                <Tooltip text="This section records how you would like future assets and liabilities acquired during the relationship to be treated if you separate." />
-              </div>
-            </div>
+          <Question
+            index={0}
+            icon={<PackagePlus />}
+            title={<>Future Acquired Assets &amp; Debts</>}
+            info={TIPS.futureAssets}
+          >
             <label className={labelClasses}>
               1. How should future assets or debts acquired in either of your sole names after the
               marriage ceremony be treated if you separate?
             </label>
             <ChoiceCards
               name="futureAssetsTreatment"
-              value={formData.futureAssetsTreatment}
-              options={futureAssetsOptions}
-              onChange={(value) => setField("futureAssetsTreatment", value)}
+              value={values.futureAssetsTreatment}
+              options={FUTURE_ASSETS_OPTIONS}
+              registration={register("futureAssetsTreatment")}
             />
-            {formData.futureAssetsTreatment === "Custom" && (
+            {values.futureAssetsTreatment === "Custom" && (
               <NestedBlock>
-                <label className={nestedLabelClasses}>
+                <label htmlFor="customFutureAssets" className={nestedLabelClasses}>
                   Custom Future Asset Allocation Rules:
                 </label>
                 <textarea
+                  id="customFutureAssets"
                   rows={3}
                   required
-                  value={formData.customFutureAssets}
-                  onChange={(e) => setField("customFutureAssets", e.target.value)}
                   placeholder="Describe alternative asset routing configurations..."
-                  className={fieldClassesFor(fieldClasses, errors.customFutureAssets)}
+                  className={fieldClass(!!errors.customFutureAssets)}
+                  {...register("customFutureAssets")}
                 />
-                <FieldMessage error={errors.customFutureAssets} path="customFutureAssets" />
+                <FieldError
+                  path="customFutureAssets"
+                  error={errors.customFutureAssets?.message}
+                />
                 <div className={captionClasses}>
-                  Describe how future assets should be managed (e.g., keeping individual investments
-                  separate but sharing any assets bought for family use).
+                  Describe how future assets should be managed (e.g., keeping individual
+                  investments separate but sharing any assets bought for family use).
                 </div>
               </NestedBlock>
             )}
-          </div>
+          </Question>
 
           {/* 2. Future gifts */}
-          <div className={groupClasses}>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                  1
-                )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
-              >
-                <Gift />
-              </div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
-                  Future Gifts Treatment
-                </h2>
-                <Tooltip text="Gifts received from third parties may be treated differently depending on how they are used during the relationship." />
-              </div>
-            </div>
+          <Question
+            index={1}
+            icon={<Gift />}
+            title="Future Gifts Treatment"
+            info={TIPS.futureGifts}
+          >
             <label className={labelClasses}>
               2. If one of you is specifically gifted a significant item or sum of money by a third
               party during the marriage, how should it be treated?
             </label>
             <ChoiceCards
               name="futureGiftsTreatment"
-              value={formData.futureGiftsTreatment}
-              options={futureGiftsOptions}
-              onChange={(value) => setField("futureGiftsTreatment", value)}
+              value={values.futureGiftsTreatment}
+              options={FUTURE_GIFTS_OPTIONS}
+              registration={register("futureGiftsTreatment")}
             />
-            {formData.futureGiftsTreatment === "Custom" && (
+            {values.futureGiftsTreatment === "Custom" && (
               <NestedBlock>
-                <label className={nestedLabelClasses}>Custom Rules for Personal Gifts:</label>
+                <label htmlFor="customFutureGifts" className={nestedLabelClasses}>
+                  Custom Rules for Personal Gifts:
+                </label>
                 <textarea
+                  id="customFutureGifts"
                   rows={3}
                   required
-                  value={formData.customFutureGifts}
-                  onChange={(e) => setField("customFutureGifts", e.target.value)}
                   placeholder="Define exactly how third-party gifts should be treated if you separate..."
-                  className={fieldClassesFor(fieldClasses, errors.customFutureGifts)}
+                  className={fieldClass(!!errors.customFutureGifts)}
+                  {...register("customFutureGifts")}
                 />
-                <FieldMessage error={errors.customFutureGifts} path="customFutureGifts" />
+                <FieldError
+                  path="customFutureGifts"
+                  error={errors.customFutureGifts?.message}
+                />
               </NestedBlock>
             )}
-          </div>
+          </Question>
 
           {/* 3. Future inheritances */}
-          <div className={groupClasses}>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                  2
-                )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
-              >
-                <Landmark />
-              </div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
-                  Future Inheritances
-                </h2>
-                <Tooltip text="Inheritances are often treated separately by the courts, but circumstances may affect how they are considered in practice." />
-              </div>
-            </div>
+          <Question
+            index={2}
+            icon={<Landmark />}
+            title="Future Inheritances"
+            info={TIPS.inheritances}
+          >
             <label className={labelClasses}>
               3. Do either of you expect to receive a family inheritance, or do you have a pending
               inheritance currently in probate?
             </label>
             <ChoiceCards
               name="inheritanceSelection"
-              value={formData.inheritanceSelection}
-              options={inheritanceOptions}
-              onChange={handleInheritanceSelection}
+              value={values.inheritanceSelection}
+              options={INHERITANCE_OPTIONS}
+              registration={inheritanceSelection}
             />
 
-            {formData.inheritanceSelection === "LogDetails" && (
+            {values.inheritanceSelection === "LogDetails" && (
               <div className="mt-4 rounded-xl border border-[#E7E7F2] bg-white/70 p-4">
                 <div className="mb-3 text-xs font-bold uppercase tracking-wider text-[#9494AA]">
                   Expected &amp; Pending Inheritance Register
                 </div>
 
-                <FieldMessage
-                  error={errors.inheritanceEntries}
+                <FieldError
                   path="inheritanceEntries"
+                  error={listError(errors)}
                   className="mb-3"
                 />
 
-                {formData.inheritanceEntries.map((row) => (
-                  <div
-                    key={row.id}
-                    className={`relative mb-3 rounded-lg border bg-white p-4 ${
-                      Object.keys(entryIssues(row.id)).length > 0
-                        ? "border-rose-300 ring-1 ring-rose-200"
-                        : "border-[#E7E7F2]"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      aria-label="Remove inheritance entry"
-                      onClick={() => {
-                        // Removing a row renumbers the ones after it, so this
-                        // list's messages go and the next submit re-states them.
-                        clearError("inheritanceEntries");
-                        removeRow(setEntries, row.id);
-                      }}
-                      className="absolute right-3 top-3 text-sm text-slate-400 transition hover:text-red-500"
+                {inheritances.fields.map((row, index) => {
+                  const current = values.inheritanceEntries?.[index];
+                  const rowPath = `inheritanceEntries.${index}`;
+                  const issues = rowIssues(errors, index);
+                  const issueList = Object.entries(issues);
+
+                  return (
+                    <div
+                      key={row.id}
+                      className={`relative mb-3 rounded-lg border bg-white p-4 ${
+                        issueList.length > 0
+                          ? "border-rose-300 ring-1 ring-rose-200"
+                          : "border-[#E7E7F2]"
+                      }`}
                     >
-                      ✕
-                    </button>
+                      <button
+                        type="button"
+                        aria-label="Remove inheritance entry"
+                        onClick={() => inheritances.remove(index)}
+                        className="absolute right-3 top-3 text-sm text-slate-400 transition hover:text-red-500"
+                      >
+                        ✕
+                      </button>
 
-                    <div className="mb-3.5 grid grid-cols-1 gap-3.5 pr-6 sm:grid-cols-2">
-                      <div>
-                        <label className={subLabelClasses}>Recipient Partner</label>
-                        <select
-                          required
-                          value={row.recipientPartner}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, {
-                              recipientPartner: e.target
-                                .value as InheritanceEntry["recipientPartner"],
-                            })
-                          }
-                          className={fieldClasses}
-                        >
-                          <option value="">Select Recipient</option>
-                          <option value="Partner 1">Partner 1</option>
-                          <option value="Partner 2">Partner 2</option>
-                        </select>
-                      </div>
+                      <div className="mb-3.5 grid grid-cols-1 gap-3.5 pr-6 sm:grid-cols-2">
+                        <div>
+                          <label className={subLabelClasses}>Recipient Partner</label>
+                          <select
+                            required
+                            className={fieldClass(false)}
+                            {...register(`${rowPath}.recipientPartner` as Path)}
+                          >
+                            <option value="">Select Recipient</option>
+                            <option value="Partner 1">Partner 1</option>
+                            <option value="Partner 2">Partner 2</option>
+                          </select>
+                        </div>
 
-                      <div>
-                        <label className={subLabelClasses}>Inheritance Status</label>
-                        <select
-                          required
-                          value={row.inheritanceStatus}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, {
-                              inheritanceStatus: e.target
-                                .value as InheritanceEntry["inheritanceStatus"],
-                            })
-                          }
-                          className={fieldClasses}
-                        >
-                          <option value="">Select Status</option>
-                          <option value="FutureExpectation">
-                            Future Expectation (Anticipated in the future)
-                          </option>
-                          <option value="PendingProbate">
-                            Pending / In Progress (Passed away, currently in probate or settlement)
-                          </option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="mb-3.5">
-                      <label className={subLabelClasses}>Inheritance Composition</label>
-                      <input
-                        type="text"
-                        required
-                        value={row.composition}
-                        onChange={(e) =>
-                          updateRow(setEntries, row.id, { composition: e.target.value })
-                        }
-                        placeholder="e.g., Family estate, cash, property or real estate portfolio"
-                        className={fieldClasses}
-                      />
-                    </div>
-
-                    <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                      <div>
-                        <label className={subLabelClasses}>Original Amount</label>
-                        <input
-                          type="number"
-                          min={0}
-                          required
-                          value={row.originalAmount}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, { originalAmount: e.target.value })
-                          }
-                          placeholder="Value"
-                          className={fieldClasses}
-                        />
-                      </div>
-                      <div>
-                        <label className={subLabelClasses}>Original Currency</label>
-                        <select
-                          required
-                          value={row.originalCurrency}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, { originalCurrency: e.target.value })
-                          }
-                          className={fieldClasses}
-                        >
-                          {currencyOptions.map((currency) => (
-                            <option key={currency.value} value={currency.value}>
-                              {currency.label}
+                        <div>
+                          <label className={subLabelClasses}>Inheritance Status</label>
+                          <select
+                            required
+                            className={fieldClass(false)}
+                            {...register(`${rowPath}.inheritanceStatus` as Path)}
+                          >
+                            <option value="">Select Status</option>
+                            <option value="FutureExpectation">
+                              Future Expectation (Anticipated in the future)
                             </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className={subLabelClasses}>Est. GBP Value</label>
-                        <input
-                          type="number"
-                          min={0}
-                          required
-                          value={row.gbpEquivalent}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, { gbpEquivalent: e.target.value })
-                          }
-                          placeholder="£ Equivalent"
-                          className={fieldClasses}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mb-3.5">
-                      <label className={subLabelClasses}>Basis of Estimate</label>
-                      <textarea
-                        rows={2}
-                        required
-                        value={row.basisOfEstimate}
-                        onChange={(e) =>
-                          updateRow(setEntries, row.id, { basisOfEstimate: e.target.value })
-                        }
-                        placeholder="Explain valuations, dates, or family trust sources..."
-                        className={fieldClasses}
-                      />
-                      <div className={captionClasses}>
-                        Explain how this estimate was reached (e.g., current valuations of
-                        parents&apos; property, family trust documentation, valuation dates, or
-                        sources).
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className={subLabelClasses}>Future Matrimonial Treatment</label>
-                      <div className="relative w-full">
-                        <select
-                          required
-                          value={row.treatment}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, { treatment: e.target.value as Treatment })
-                          }
-                          title="This records your current intentions. Your independent solicitors will discuss whether the proposed arrangements are appropriate and legally workable."
-                          className={`${fieldClasses} appearance-none pr-16 cursor-pointer`}
-                        >
-                          <option value="">How should this inheritance be treated?</option>
-                          {inheritanceTreatmentOptions.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
+                            <option value="PendingProbate">
+                              Pending / In Progress (Passed away, currently in probate or
+                              settlement)
                             </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                        <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                          <Tooltip text="This records your current intentions. Your independent solicitors will discuss whether the proposed arrangements are appropriate and legally workable." />
+                          </select>
                         </div>
                       </div>
 
-                      {row.treatment === "Contribution" && (
-                        <NestedBlock>
-                          <label className={nestedLabelClasses}>Contribution Formula</label>
-                          <input
-                            type="text"
-                            required
-                            value={row.contributionText}
-                            onChange={(e) =>
-                              updateRow(setEntries, row.id, { contributionText: e.target.value })
-                            }
-                            placeholder="Explain contribution arrangement"
-                            className={fieldClasses}
-                          />
-                        </NestedBlock>
-                      )}
+                      <div className="mb-3.5">
+                        <label className={subLabelClasses}>Inheritance Composition</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g., Family estate, cash, property or real estate portfolio"
+                          className={fieldClass(false)}
+                          {...register(`${rowPath}.composition` as Path)}
+                        />
+                      </div>
 
-                      {row.treatment === "Percentage" && (
-                        <NestedBlock>
-                          <label className={nestedLabelClasses}>Percentage Split</label>
+                      <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                        <div>
+                          <label className={subLabelClasses}>Original Amount</label>
                           <input
                             type="number"
                             min={0}
-                            max={100}
                             required
-                            value={row.percentageValue}
-                            onChange={(e) =>
-                              updateRow(setEntries, row.id, { percentageValue: e.target.value })
-                            }
-                            placeholder="Percentage (%)"
-                            className={fieldClasses}
+                            placeholder="Value"
+                            className={fieldClass(false)}
+                            {...register(`${rowPath}.originalAmount` as Path)}
                           />
-                        </NestedBlock>
-                      )}
+                        </div>
+                        <div>
+                          <label className={subLabelClasses}>Original Currency</label>
+                          <select
+                            required
+                            className={fieldClass(false)}
+                            {...register(`${rowPath}.originalCurrency` as Path)}
+                          >
+                            {CURRENCIES.map((currency) => (
+                              <option key={currency.value} value={currency.value}>
+                                {currency.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={subLabelClasses}>Est. GBP Value</label>
+                          <input
+                            type="number"
+                            min={0}
+                            required
+                            placeholder="£ Equivalent"
+                            className={fieldClass(false)}
+                            {...register(`${rowPath}.gbpEquivalent` as Path)}
+                          />
+                        </div>
+                      </div>
 
-                      {row.treatment === "Custom" && (
-                        <NestedBlock>
-                          <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <label className={nestedLabelClasses}>Custom Arrangement</label>
-                            <Tooltip text="Describe any bespoke arrangements you would like your independent solicitors to consider when preparing the draft agreement." />
-                          </div>
-                          <textarea
-                            rows={2}
+                      <div className="mb-3.5">
+                        <label className={subLabelClasses}>Basis of Estimate</label>
+                        <textarea
+                          rows={2}
+                          required
+                          placeholder="Explain valuations, dates, or family trust sources..."
+                          className={fieldClass(false)}
+                          {...register(`${rowPath}.basisOfEstimate` as Path)}
+                        />
+                        <div className={captionClasses}>
+                          Explain how this estimate was reached (e.g., current valuations of
+                          parents&apos; property, family trust documentation, valuation dates, or
+                          sources).
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={subLabelClasses}>Future Matrimonial Treatment</label>
+                        <div className="relative w-full">
+                          <select
                             required
-                            value={row.customText}
-                            onChange={(e) =>
-                              updateRow(setEntries, row.id, { customText: e.target.value })
-                            }
-                            placeholder="Describe your custom inheritance arrangement."
-                            className={fieldClasses}
-                          />
-                        </NestedBlock>
+                            title={TIPS.treatment}
+                            className={fieldClass(false, "appearance-none pr-16 cursor-pointer")}
+                            {...register(`${rowPath}.treatment` as Path)}
+                          >
+                            <option value="">How should this inheritance be treated?</option>
+                            {INHERITANCE_TREATMENTS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                          <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                            <Tooltip text={TIPS.treatment} />
+                          </div>
+                        </div>
+
+                        {current?.treatment === "Contribution" && (
+                          <NestedBlock>
+                            <label className={nestedLabelClasses}>Contribution Formula</label>
+                            <input
+                              type="text"
+                              required
+                              placeholder="Explain contribution arrangement"
+                              className={fieldClass(false)}
+                              {...register(`${rowPath}.contributionText` as Path)}
+                            />
+                          </NestedBlock>
+                        )}
+
+                        {current?.treatment === "Percentage" && (
+                          <NestedBlock>
+                            <label className={nestedLabelClasses}>Percentage Split</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              required
+                              placeholder="Percentage (%)"
+                              className={fieldClass(false)}
+                              {...register(`${rowPath}.percentageValue` as Path)}
+                            />
+                          </NestedBlock>
+                        )}
+
+                        {current?.treatment === "Custom" && (
+                          <NestedBlock>
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <label className={nestedLabelClasses}>Custom Arrangement</label>
+                              <Tooltip text={TIPS.customTreatment} />
+                            </div>
+                            <textarea
+                              rows={2}
+                              required
+                              placeholder="Describe your custom inheritance arrangement."
+                              className={fieldClass(false)}
+                              {...register(`${rowPath}.customText` as Path)}
+                            />
+                          </NestedBlock>
+                        )}
+                      </div>
+
+                      {/* The row's boxes are written out one by one here, so
+                          what it is still missing is listed once, at its foot. */}
+                      {issueList.length > 0 && (
+                        <div
+                          role="alert"
+                          data-error-path={rowPath}
+                          className="mt-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-2.5"
+                        >
+                          <ul className="space-y-1 text-[11.5px] font-medium leading-snug text-rose-700">
+                            {issueList.map(([field, message]) => (
+                              <li key={field}>{message}</li>
+                            ))}
+                          </ul>
+                        </div>
                       )}
                     </div>
-
-                    {/* The row's fields are written out one by one here, so
-                        what it is still missing is listed once, at its foot. */}
-                    {Object.keys(entryIssues(row.id)).length > 0 && (
-                      <div
-                        role="alert"
-                        data-error-path={`inheritanceEntries.${formData.inheritanceEntries.findIndex(
-                          (r) => r.id === row.id,
-                        )}`}
-                        className="mt-3 rounded-lg border border-rose-200 bg-rose-50/70 px-3.5 py-2.5"
-                      >
-                        <ul className="space-y-1 text-[11.5px] font-medium leading-snug text-rose-700">
-                          {Object.entries(entryIssues(row.id)).map(([field, message]) => (
-                            <li key={field}>{message}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
 
                 <button
                   type="button"
-                  onClick={() => {
-                    clearError("inheritanceEntries");
-                    setEntries((prev) => [...prev, makeInheritanceEntry()]);
-                  }}
+                  onClick={() => inheritances.append(blankInheritance())}
                   className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#6D28D9] bg-white px-4 py-2.5 text-sm font-semibold text-[#6D28D9] transition hover:border-solid hover:bg-[#EDE9FE]/40"
                 >
                   + Add Inheritance Entry
                 </button>
               </div>
             )}
-          </div>
+          </Question>
 
           {/* 4. Spousal maintenance */}
-          <div className={groupClasses}>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                  3
-                )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
-              >
-                <Scale />
-              </div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
-                  Spousal Maintenance Waiver
-                </h2>
-                <Tooltip text="Spousal maintenance refers to ongoing financial support paid by one former partner to another following separation or divorce." />
-              </div>
-            </div>
+          <Question
+            index={3}
+            icon={<Scale />}
+            title="Spousal Maintenance Waiver"
+            info={TIPS.spousal}
+          >
             <label className={labelClasses}>
               4. If the marriage dissolves, what is your intention regarding ongoing spousal
               maintenance (financial support paid from one ex-partner to the other)?
             </label>
             <ChoiceCards
               name="spousalMaintenanceIntention"
-              value={formData.spousalMaintenanceIntention}
-              options={spousalMaintenanceOptions}
-              onChange={(value) => setField("spousalMaintenanceIntention", value)}
+              value={values.spousalMaintenanceIntention}
+              options={SPOUSAL_MAINTENANCE_OPTIONS}
+              registration={register("spousalMaintenanceIntention")}
             />
-            {formData.spousalMaintenanceIntention === "Custom" && (
+            {values.spousalMaintenanceIntention === "Custom" && (
               <NestedBlock>
-                <label className={nestedLabelClasses}>
+                <label htmlFor="customSpousalMaintenance" className={nestedLabelClasses}>
                   Custom Spousal Support Maintenance Formula:
                 </label>
                 <textarea
+                  id="customSpousalMaintenance"
                   rows={3}
                   required
-                  value={formData.customSpousalMaintenance}
-                  onChange={(e) => setField("customSpousalMaintenance", e.target.value)}
                   placeholder="Describe how potential ongoing structural maintenance should be calculated..."
-                  className={fieldClassesFor(fieldClasses, errors.customSpousalMaintenance)}
+                  className={fieldClass(!!errors.customSpousalMaintenance)}
+                  {...register("customSpousalMaintenance")}
                 />
-                <FieldMessage error={errors.customSpousalMaintenance} path="customSpousalMaintenance" />
+                <FieldError
+                  path="customSpousalMaintenance"
+                  error={errors.customSpousalMaintenance?.message}
+                />
               </NestedBlock>
             )}
-          </div>
+          </Question>
 
           {/* 5. Critical illness safeguards */}
-          <div className={groupClasses}>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                  4
-                )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
-              >
-                <HeartPulse />
-              </div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
-                  Critical Illness Safeguards
-                </h2>
-                <Tooltip text="Major changes in health or care needs can affect the fairness and enforceability of an agreement over time." />
-              </div>
-            </div>
+          <Question
+            index={4}
+            icon={<HeartPulse />}
+            title="Critical Illness Safeguards"
+            info={TIPS.illness}
+          >
             <label className={labelClasses}>
               5. If one partner suffers a permanent, career-ending illness or disability during the
               marriage, should the terms of this separation agreement be modified?
             </label>
             <ChoiceCards
               name="criticalIllnessSafeguard"
-              value={formData.criticalIllnessSafeguard}
-              options={criticalIllnessOptions}
-              onChange={(value) => setField("criticalIllnessSafeguard", value)}
+              value={values.criticalIllnessSafeguard}
+              options={CRITICAL_ILLNESS_OPTIONS}
+              registration={register("criticalIllnessSafeguard")}
             />
-            {formData.criticalIllnessSafeguard === "Custom" && (
+            {values.criticalIllnessSafeguard === "Custom" && (
               <NestedBlock>
-                <label className={nestedLabelClasses}>
+                <label htmlFor="customHealthSafeguards" className={nestedLabelClasses}>
                   Specific Safe-Guard / Adjustment Exception Parameters:
                 </label>
                 <textarea
+                  id="customHealthSafeguards"
                   rows={3}
                   required
-                  value={formData.customHealthSafeguards}
-                  onChange={(e) => setField("customHealthSafeguards", e.target.value)}
                   placeholder="Outline structural exceptions or asset readjustments if severe medical conditions arise..."
-                  className={fieldClassesFor(fieldClasses, errors.customHealthSafeguards)}
+                  className={fieldClass(!!errors.customHealthSafeguards)}
+                  {...register("customHealthSafeguards")}
                 />
-                <FieldMessage error={errors.customHealthSafeguards} path="customHealthSafeguards" />
+                <FieldError
+                  path="customHealthSafeguards"
+                  error={errors.customHealthSafeguards?.message}
+                />
               </NestedBlock>
             )}
-          </div>
+          </Question>
 
           {/* 6. Death & Wills alignment */}
-          <div className={groupClasses}>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                  5
-                )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
-              >
-                <FileSignature />
-              </div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
-                  Death &amp; Wills Alignment
-                </h2>
-                <Tooltip text="Prenuptial agreements do not govern what happens upon death. You should consider reviewing or updating your Will after marriage or civil partnership." />
-              </div>
-            </div>
+          <Question
+            index={5}
+            icon={<FileSignature />}
+            title={<>Death &amp; Wills Alignment</>}
+            info={TIPS.wills}
+          >
             <label className={labelClasses}>
               6. Do you expect what you leave each other in your Wills to match how your assets are
               split in this agreement?
             </label>
             <p className={helpClasses}>
-              This agreement primarily governs what happens in the event of a separation or divorce,
-              not death. However, it is strongly advisable that you create or update your Wills once
-              married.
+              This agreement primarily governs what happens in the event of a separation or
+              divorce, not death. However, it is strongly advisable that you create or update your
+              Wills once married.
             </p>
             <ChoiceCards
               name="deathWillsAlignment"
-              value={formData.deathWillsAlignment}
-              options={deathWillsOptions}
-              onChange={(value) => setField("deathWillsAlignment", value)}
+              value={values.deathWillsAlignment}
+              options={DEATH_WILLS_OPTIONS}
+              registration={register("deathWillsAlignment")}
             />
-          </div>
+          </Question>
 
           {/* 7. Review triggers */}
-          <div className={groupClasses}>
-            <div className="flex items-center gap-3.5 mb-3.5">
-              <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                  6
-                )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
-              >
-                <CalendarClock />
-              </div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
-                  Agreement Review Triggers
-                </h2>
-                <Tooltip text="Regular reviews can help ensure that your agreement remains appropriate following significant life events." />
-              </div>
-            </div>
+          <Question
+            index={6}
+            icon={<CalendarClock />}
+            title="Agreement Review Triggers"
+            info={TIPS.review}
+          >
             <label className={labelClasses}>
               7. When should this agreement be automatically reviewed or updated?
             </label>
@@ -1183,61 +1599,66 @@ export default function MatrimonialAgreementPage() {
             </p>
             <ChoiceCards
               name="reviewTriggerType"
-              value={formData.reviewTriggerType}
-              options={reviewTriggerOptions}
-              onChange={(value) => setField("reviewTriggerType", value)}
+              value={values.reviewTriggerType}
+              options={REVIEW_TRIGGER_OPTIONS}
+              registration={register("reviewTriggerType")}
             />
 
-            {formData.reviewTriggerType === "Standard" && (
+            {values.reviewTriggerType === "Standard" && (
               <NestedBlock>
                 <p className="mb-3 text-xs font-semibold text-[#1E1B3C]">
                   Specify which milestones apply:
                 </p>
                 <div className="space-y-2">
-                  {milestoneOptions.map((milestone) => (
+                  {MILESTONE_OPTIONS.map((milestone) => (
                     <label
                       key={milestone.value}
+                      htmlFor={`standardMilestones_${milestone.value}`}
                       className="flex cursor-pointer items-center gap-2.5 text-sm text-[#1E1B3C]"
                     >
                       <input
                         type="checkbox"
-                        checked={formData.standardMilestones.includes(milestone.value)}
-                        onChange={(e) => handleMilestone(milestone.value, e.target.checked)}
+                        id={`standardMilestones_${milestone.value}`}
+                        value={milestone.value}
                         className="rounded text-[#6D28D9] focus:ring-[#6D28D9]"
+                        {...register("standardMilestones")}
                       />
                       <span>{milestone.label}</span>
                     </label>
                   ))}
                 </div>
-                <FieldMessage
-                  error={errors.standardMilestones}
+                <FieldError
                   path="standardMilestones"
+                  error={errorAt(errors, "standardMilestones")}
                   className="mt-2"
                 />
               </NestedBlock>
             )}
 
-            {formData.reviewTriggerType === "Custom" && (
+            {values.reviewTriggerType === "Custom" && (
               <NestedBlock>
-                <label className={nestedLabelClasses}>Our review milestones:</label>
+                <label htmlFor="customReviewTriggers" className={nestedLabelClasses}>
+                  Our review milestones:
+                </label>
                 <textarea
+                  id="customReviewTriggers"
                   rows={3}
                   required
-                  value={formData.customReviewTriggers}
-                  onChange={(e) => setField("customReviewTriggers", e.target.value)}
                   placeholder="e.g., Every 3 years, or if we relocate outside the UK permanently..."
-                  className={fieldClassesFor(fieldClasses, errors.customReviewTriggers)}
+                  className={fieldClass(!!errors.customReviewTriggers)}
+                  {...register("customReviewTriggers")}
                 />
-                <FieldMessage error={errors.customReviewTriggers} path="customReviewTriggers" />
+                <FieldError
+                  path="customReviewTriggers"
+                  error={errors.customReviewTriggers?.message}
+                />
               </NestedBlock>
             )}
-          </div>
+          </Question>
         </div>
       </div>
 
-      {/* ============================================================== */}
-      {/* SPECIAL CIRCUMSTANCES & CASE COMPLEXITY                         */}
-      {/* ============================================================== */}
+      {/* ============ Special circumstances & case complexity =============== */}
       <div className="border-t border-[#EDEDF5] pt-8">
         <TrackHeader>Special Circumstances &amp; Case Complexity</TrackHeader>
 
@@ -1248,15 +1669,15 @@ export default function MatrimonialAgreementPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          {complexityGates.map((gate, idx) => {
+          {COMPLEXITY_GATES.map((gate, index) => {
             const Icon = gate.icon;
             return (
               <div key={gate.key} className={groupClasses}>
                 <div className="flex items-center gap-3.5 mb-3.5">
                   <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${getBadgeGradient(
-                      idx
-                    )} text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${
+                      SECTION_BADGES[index % SECTION_BADGES.length]
+                    } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
                   >
                     <Icon />
                   </div>
@@ -1269,8 +1690,8 @@ export default function MatrimonialAgreementPage() {
                 </label>
                 <YesNoCards
                   name={gate.key}
-                  value={formData.specialCircumstances[gate.key]}
-                  onChange={(value) => handleGate(gate.key, value)}
+                  value={values.specialCircumstances?.[gate.key] ?? "No"}
+                  registration={register(`specialCircumstances.${gate.key}` as Path)}
                 />
               </div>
             );
@@ -1283,24 +1704,24 @@ export default function MatrimonialAgreementPage() {
               Case Complexity Context
             </span>
             <div className="flex items-center gap-2">
-              <label className="block text-sm font-bold text-red-600">
+              <label
+                htmlFor="specialCircumstancesOverview"
+                className="block text-sm font-bold text-red-600"
+              >
                 Special Circumstances Overview
               </label>
-              <Tooltip text="Please provide any additional information that may assist your case manager and independent solicitors when reviewing your file." />
+              <Tooltip text={TIPS.overview} />
             </div>
             <textarea
+              id="specialCircumstancesOverview"
               rows={4}
-              value={formData.specialCircumstancesOverview}
-              onChange={(e) => setField("specialCircumstancesOverview", e.target.value)}
               placeholder="You have indicated one or more special circumstances above. Please provide a brief overview or summary of these items so your dedicated case manager and independent lawyers can prepare your file correctly..."
-              className={fieldClassesFor(
-                `mt-3 ${fieldClasses}`,
-                errors.specialCircumstancesOverview,
-              )}
+              className={fieldClass(!!errors.specialCircumstancesOverview, "mt-3")}
+              {...register("specialCircumstancesOverview")}
             />
-            <FieldMessage
-              error={errors.specialCircumstancesOverview}
+            <FieldError
               path="specialCircumstancesOverview"
+              error={errors.specialCircumstancesOverview?.message}
             />
           </div>
         )}
@@ -1308,10 +1729,11 @@ export default function MatrimonialAgreementPage() {
     </div>
   );
 
+  /** The same Back button on both the editable and the read-only footer. */
   const backButton = (
     <button
       type="button"
-      onClick={() => router.push("/dashboard/joint-liabilities-debts")}
+      onClick={() => router.push(PREVIOUS_STEP)}
       className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900"
     >
       ← Back
@@ -1321,12 +1743,12 @@ export default function MatrimonialAgreementPage() {
   return (
     <div className="min-h-full bg-[#F8FAFC] px-4 py-8 sm:px-8 lg:px-12">
       <div className="mx-auto max-w-5xl">
-        {/* Top Header Row matching Income & Revenue */}
-        <div className="mb-7 flex items-start justify-between gap-6">
+        {/* ------------------------------ Header ------------------------------ */}
+        <header className="mb-7 flex items-start justify-between gap-6">
           <div>
             <div className="mb-2 flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 px-3 py-1 text-[11.5px] font-semibold text-indigo-700 border border-indigo-100/90 shadow-2xs">
-                Step 4 of 4
+                {STEP_LABEL}
               </span>
             </div>
 
@@ -1340,25 +1762,26 @@ export default function MatrimonialAgreementPage() {
             </div>
 
             <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
-              Please define your joint intentions and agreed approach regarding future assets, gifts
-              and inheritances, ongoing maintenance, and regular agreement review under English law.
+              Please define your joint intentions and agreed approach regarding future assets,
+              gifts and inheritances, ongoing maintenance, and regular agreement review under
+              English law.
             </p>
           </div>
 
-          <FormShellIllustration />
-        </div>
+          <HeaderIllustration />
+        </header>
 
         <JointStatusBanner isReviewPage={false} />
 
         {canEdit ? (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+          <form onSubmit={onSubmit} className="mt-6 space-y-6">
             {formBody}
 
-            {/* Bottom Submit Bar matching other forms and Picture 3 */}
-            <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
+            {/* ---------------------------- Footer --------------------------- */}
+            <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
               <button
                 type="button"
-                onClick={() => router.push("/dashboard")}
+                onClick={() => router.push(DASHBOARD)}
                 className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
               >
                 Save and exit
@@ -1383,7 +1806,7 @@ export default function MatrimonialAgreementPage() {
                   {isSubmitting ? "Saving..." : "Save & Continue to Final Review →"}
                 </button>
               </div>
-            </div>
+            </footer>
           </form>
         ) : (
           <div className="mt-6 space-y-6">
@@ -1394,7 +1817,7 @@ export default function MatrimonialAgreementPage() {
             <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
               <button
                 type="button"
-                onClick={() => router.push("/dashboard")}
+                onClick={() => router.push(DASHBOARD)}
                 className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
               >
                 Save and exit
@@ -1404,7 +1827,7 @@ export default function MatrimonialAgreementPage() {
                 {backButton}
                 <button
                   type="button"
-                  onClick={() => router.push("/dashboard/final-review-confirmation")}
+                  onClick={() => router.push(NEXT_STEP)}
                   className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
                   Continue to Final Review →
@@ -1412,6 +1835,12 @@ export default function MatrimonialAgreementPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {livePayload && (
+          <pre className="mt-8 overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-emerald-300">
+            {JSON.stringify(livePayload, null, 2)}
+          </pre>
         )}
       </div>
     </div>

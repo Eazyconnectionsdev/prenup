@@ -1,30 +1,586 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+/**
+ * app/(root)/(routes)/dashboard/income_revenue/page.tsx
+ *
+ * Step 5 of 6 - Your Income & Revenue
+ * Stack: Next.js (App Router) + react-hook-form + zod + lucide-react + Tailwind
+ *
+ * DATA FLOW
+ *   1. LOAD     useQuestionnaire -> GET /cases/{caseId}/section/{section}
+ *                               -> fromApi() -> reset(form values)
+ *   2. EDIT     react-hook-form holds the answers; each income list is a useFieldArray
+ *   3. VALIDATE incomeSchema (below) through zodResolver, on "Continue" only
+ *   4. EXTRACT  toPayload(): the flat object the API expects
+ *   5. SAVE     useQuestionnaire.save() -> POST /cases/{caseId}/questionnaire/income-and-revenue
+ *   6. NAVIGATE save() raises the saved toast, whose countdown moves to the next step
+ *
+ * Three cards: the salary and how it should be treated, bonuses, and any other
+ * income. Everything this page needs is in this file.
+ */
+
+import React, { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Banknote, Loader2, TriangleAlert } from "lucide-react";
-import { useQuestionnaire } from "@/components/questionnaire/useQuestionnaire";
-import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
-import { useFormValidation } from "@/hooks/useFormValidation";
-import { incomeSchema } from "@/lib/validations/questionnaire";
-import { LoadingState } from "@/components/questionnaire/QuestionnaireUI";
 import {
-  IncomeFields,
-  initialIncome,
-  toIncome,
-} from "@/components/questionnaire/sections/IncomeFields";
-import type { IncomeData } from "@/types/questionnaire/income-fields";
+  useFieldArray,
+  useForm,
+  useWatch,
+  type FieldPath,
+  type UseFormRegisterReturn,
+  type UseFormReturn,
+} from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import {
+  ArrowLeft,
+  Banknote,
+  Briefcase,
+  ChevronDown,
+  Home,
+  Loader2,
+  Plus,
+  Trash2,
+  TrendingUp,
+  TriangleAlert,
+} from "lucide-react";
+import { useQuestionnaire } from "@/components/questionnaire/useQuestionnaire";
+import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
 
-/* ---------------------------------------------------------------------- */
-/* Decorative 3D-styled Illustrated Badge (Matching dashboard aesthetics) */
-/* ---------------------------------------------------------------------- */
-function IncomeGraphicIllustration() {
+/* -------------------------------------------------------------------------- */
+/*  Config                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const DASHBOARD = "/dashboard";
+
+/** Set to true while developing to see the extracted payload under the form. */
+const SHOW_PAYLOAD_PREVIEW = false;
+
+type Option = { value: string; label: string };
+
+/** Employment income cannot be split by contribution. */
+const SALARY_TREATMENTS: Option[] = [
+  { value: "KeepSeparate", label: "Keep it Separate" },
+  { value: "ShareEqually", label: "Share Equally (50/50)" },
+  { value: "Percentage", label: "Share by Percentage" },
+  { value: "Custom", label: "Custom Arrangement" },
+];
+
+const ALL_TREATMENTS: Option[] = [
+  { value: "KeepSeparate", label: "Keep it Separate" },
+  { value: "ShareEqually", label: "Share Equally (50/50)" },
+  { value: "Contribution", label: "Split by Contribution" },
+  { value: "Percentage", label: "Share by Percentage" },
+  { value: "Custom", label: "Custom Arrangement" },
+];
+
+const TIPS = {
+  employment:
+    "Include your annual salary or wages before tax. Do not include bonuses, commissions, dividends, rental income, or other income sources.",
+  grossIncome:
+    "Please provide your current annual income before tax and deductions. An estimate is acceptable if your income varies throughout the year.",
+  bonuses:
+    "Include regular bonuses, commissions, overtime payments, RSUs, share options, carried interest, and profit-sharing arrangements.",
+  alternative:
+    "Include any recurring income not received through employment, including rental income, dividends, royalties, maintenance payments, pension income, or trust distributions.",
+  sourceName:
+    "Examples include Rental Income, Dividend Payments, Pension Income, Child Maintenance, Royalty Payments, or Trust Distributions.",
+  annualAmount:
+    "Please provide your best estimate of the annual amount received from this income source.",
+  treatment:
+    "This records your current intentions. Your independent solicitor will discuss whether these arrangements are appropriate and legally workable.",
+  contribution:
+    "Explain how entitlement should be determined, for example, based on financial contributions or other agreed arrangements.",
+  percentage:
+    "Specify the percentage allocation you would like applied to this income stream (e.g., 60% / 40%).",
+  custom:
+    "Describe any bespoke arrangement you would like considered when preparing your agreement.",
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Validation schema                                                          */
+/* -------------------------------------------------------------------------- */
+
+const requiredText = (label: string, max: number) =>
+  z.string().trim().min(1, `${label} is required`).max(max, `${label} is too long`);
+
+const optionalText = (max: number) => z.string().trim().max(max, "This answer is too long");
+
+const requiredChoice = (label: string) =>
+  z.string().trim().min(1, `Select ${label.toLowerCase()}`);
+
+const amount = (raw: string) => Number(raw.replace(/[,£$\s]/g, ""));
+
+const requiredAmount = (label: string) =>
+  z
+    .string()
+    .trim()
+    .min(1, `${label} is required`)
+    .refine((v) => Number.isFinite(amount(v)), `${label} must be a number`)
+    .refine((v) => amount(v) >= 0, `${label} cannot be negative`);
+
+/** Every income stream records how it should be treated. */
+const treatmentShape = {
+  treatment: requiredChoice("How this should be treated"),
+  contributionText: optionalText(1000),
+  percentageValue: optionalText(10),
+  customText: optionalText(1000),
+};
+
+/** Choosing a treatment that asks a follow-up means the follow-up is required. */
+function checkTreatment(
+  row: {
+    treatment?: string;
+    contributionText?: string;
+    percentageValue?: string;
+    customText?: string;
+  },
+  ctx: z.RefinementCtx,
+) {
+  if (row.treatment === "Contribution" && !row.contributionText?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["contributionText"],
+      message: "Describe how contributions should be split",
+    });
+  }
+
+  if (row.treatment === "Percentage") {
+    const raw = row.percentageValue?.trim() ?? "";
+    const share = Number(raw);
+    if (!raw) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["percentageValue"],
+        message: "Enter the percentage share",
+      });
+    } else if (!Number.isFinite(share) || share <= 0 || share > 100) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["percentageValue"],
+        message: "Enter a percentage between 1 and 100",
+      });
+    }
+  }
+
+  if (row.treatment === "Custom" && !row.customText?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["customText"],
+      message: "Describe the arrangement you have in mind",
+    });
+  }
+}
+
+const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+
+/** One bonus or other income entry. */
+const incomeRow = z
+  .object({
+    id: z.string().optional(),
+    description: requiredText("A description", 300),
+    amount: requiredAmount("The amount"),
+    ...treatmentShape,
+  })
+  .superRefine(checkTreatment);
+
+export const incomeSchema = z
+  .object({
+    grossAnnualIncome: requiredAmount("Your gross annual income"),
+    salaryTreatment: z.object(treatmentShape).superRefine(checkTreatment),
+    hasPrimaryBonus: yesNo,
+    primaryIncomeRows: z.array(incomeRow),
+    hasAlternativeIncome: yesNo,
+    altIncomeRows: z.array(incomeRow),
+  })
+  .superRefine((values, ctx) => {
+    // Answering "yes" and then adding nothing leaves the question unanswered.
+    if (values.hasPrimaryBonus === "Yes" && values.primaryIncomeRows.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["primaryIncomeRows"],
+        message: "Add at least one bonus or commission entry",
+      });
+    }
+    if (values.hasAlternativeIncome === "Yes" && values.altIncomeRows.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["altIncomeRows"],
+        message: "Add at least one other income entry",
+      });
+    }
+  });
+
+type IncomeForm = z.infer<typeof incomeSchema>;
+type RowsKey = "primaryIncomeRows" | "altIncomeRows";
+
+/* -------------------------------------------------------------------------- */
+/*  Blank rows                                                                 */
+/* -------------------------------------------------------------------------- */
+
+const makeId = (prefix = "row") => `${prefix}_${Math.random().toString(36).substring(2, 9)}`;
+
+const blankTreatment = {
+  treatment: "",
+  contributionText: "",
+  percentageValue: "",
+  customText: "",
+};
+
+const blankIncomeRow = () => ({
+  id: makeId("row"),
+  description: "",
+  amount: "",
+  ...blankTreatment,
+});
+
+const EMPTY_FORM: IncomeForm = {
+  grossAnnualIncome: "",
+  salaryTreatment: { ...blankTreatment },
+  hasPrimaryBonus: "No",
+  primaryIncomeRows: [],
+  hasAlternativeIncome: "No",
+  altIncomeRows: [],
+};
+
+/* -------------------------------------------------------------------------- */
+/*  Data extraction: API section  <->  form values                             */
+/* -------------------------------------------------------------------------- */
+
+const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
+const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const rows = (value: unknown) =>
+  (Array.isArray(value) ? value : []) as Record<string, unknown>[];
+
+const treatmentFrom = (row: Record<string, unknown> | undefined) => ({
+  treatment: text(row?.treatment),
+  contributionText: text(row?.contributionText),
+  percentageValue: text(row?.percentageValue),
+  customText: text(row?.customText),
+});
+
+const incomeRowsFrom = (value: unknown, prefix: string) =>
+  rows(value).map((row) => ({
+    id: text(row.id) || makeId(prefix),
+    description: text(row.description),
+    amount: text(row.amount),
+    ...treatmentFrom(row),
+  }));
+
+/** `myInformation.incomeAndRevenue` -> the form values. */
+function fromApi(saved: Record<string, unknown> | undefined): IncomeForm {
+  if (!saved) return EMPTY_FORM;
+
+  return {
+    grossAnnualIncome: text(saved.grossAnnualIncome),
+    salaryTreatment: treatmentFrom(
+      saved.salaryTreatment as Record<string, unknown> | undefined,
+    ),
+    hasPrimaryBonus: choice(saved.hasPrimaryBonus),
+    primaryIncomeRows: incomeRowsFrom(saved.primaryIncomeRows, "row"),
+    hasAlternativeIncome: choice(saved.hasAlternativeIncome),
+    altIncomeRows: incomeRowsFrom(saved.altIncomeRows, "row"),
+  };
+}
+
+/** The form values -> the body posted to the questionnaire endpoint. */
+function toPayload(values: IncomeForm) {
+  return {
+    grossAnnualIncome: values.grossAnnualIncome,
+    salaryTreatment: values.salaryTreatment,
+    hasPrimaryBonus: values.hasPrimaryBonus,
+    primaryIncomeRows: values.primaryIncomeRows,
+    hasAlternativeIncome: values.hasAlternativeIncome,
+    altIncomeRows: values.altIncomeRows,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Reading the form                                                           */
+/* -------------------------------------------------------------------------- */
+
+type Form = UseFormReturn<IncomeForm>;
+type Path = FieldPath<IncomeForm>;
+
+/** The message on one field, found by its dotted path. */
+function errorAt(errors: unknown, path: string): string | undefined {
+  let node: unknown = errors;
+  for (const part of path.split(".")) {
+    if (!node || typeof node !== "object") return undefined;
+    node = (node as Record<string, unknown>)[part];
+  }
+  const leaf = node as { message?: string } | undefined;
+  return typeof leaf?.message === "string" ? leaf.message : undefined;
+}
+
+/** The message a list itself carries, e.g. "add at least one entry". */
+function listError(errors: unknown, key: RowsKey): string | undefined {
+  const node = (errors as Record<string, unknown> | undefined)?.[key] as
+    | { message?: string; root?: { message?: string } }
+    | undefined;
+  return node?.root?.message ?? (typeof node?.message === "string" ? node.message : undefined);
+}
+
+/** Whether anything in this row was refused, so the row can be outlined. */
+function rowHasError(errors: unknown, key: RowsKey, index: number): boolean {
+  const list = (errors as Record<string, unknown> | undefined)?.[key];
+  return Boolean(Array.isArray(list) ? list[index] : undefined);
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Small UI building blocks                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** The gross income box. */
+const incomeInputClass = (hasError: boolean) =>
+  [
+    "w-full rounded-xl border px-4 py-3 text-[13.5px] font-medium text-slate-900 placeholder:text-slate-400",
+    "transition-all duration-200 outline-none hover:border-slate-300 hover:bg-white focus:bg-white focus:ring-4",
+    "disabled:cursor-not-allowed disabled:opacity-70",
+    hasError
+      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
+      : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
+  ].join(" ");
+
+/** The smaller boxes inside a row. */
+const rowInputClass = (hasError: boolean) =>
+  [
+    "w-full rounded-xl border px-3.5 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-400",
+    "focus:bg-white focus:ring-4 outline-none transition-all",
+    hasError
+      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
+      : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
+  ].join(" ");
+
+/** The follow-up boxes under a treatment choice. */
+const followUpClass = (hasError: boolean, extra = "") =>
+  [
+    "w-full rounded-xl border px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400",
+    "focus:ring-4 outline-none transition-all",
+    hasError
+      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
+      : "border-slate-200 bg-white focus:border-[#6366F1] focus:ring-[#6366F1]/10",
+    extra,
+  ].join(" ");
+
+/** One message, under the answer it is about. */
+function FieldError({
+  path,
+  error,
+  className = "",
+}: {
+  path: string;
+  error?: string;
+  className?: string;
+}) {
+  if (!error) return null;
+  return (
+    <p
+      role="alert"
+      data-error-path={path}
+      className={`mt-1.5 text-[11.5px] font-medium leading-snug text-rose-600 ${className}`}
+    >
+      {error}
+    </p>
+  );
+}
+
+/** One card of the form: an icon badge, a heading with its note, the fields. */
+function Section({
+  icon,
+  iconClass,
+  title,
+  info,
+  headerGap = "mb-5",
+  children,
+}: {
+  icon: React.ReactNode;
+  iconClass: string;
+  title: React.ReactNode;
+  info: string;
+  headerGap?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(99,102,241,0.06)] hover:border-slate-300/90 transition-all duration-300">
+      <div className={`${headerGap} flex items-center gap-3.5`}>
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${iconClass} text-white ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
+        >
+          {icon}
+        </div>
+        <div className="flex items-center gap-2">
+          <h2 className="text-base sm:text-[17px] font-bold text-slate-900 tracking-tight">
+            {title}
+          </h2>
+          <Tooltip text={info} />
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * A Yes / No choice, as a pill. The radio itself is kept visually hidden
+ * inside the label, so the whole pill is clickable and can still take focus.
+ */
+function PillChoice({
+  id,
+  label,
+  checked,
+  registration,
+}: {
+  id: string;
+  label: "Yes" | "No";
+  checked: boolean;
+  registration: UseFormRegisterReturn;
+}) {
+  return (
+    <label
+      htmlFor={id}
+      className={`group relative flex items-center gap-3.5 rounded-xl px-5 py-3.5 text-left transition-all duration-200 outline-none cursor-pointer ${
+        checked
+          ? "border-2 border-[#6366F1] bg-[#F5F3FF] shadow-xs ring-2 ring-[#6366F1]/10"
+          : "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
+      }`}
+    >
+      <input type="radio" id={id} value={label} className="sr-only" {...registration} />
+      <span
+        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
+          checked
+            ? "border-2 border-[#6366F1] bg-[#6366F1] scale-105"
+            : "border-2 border-slate-300 bg-white group-hover:border-slate-400"
+        }`}
+      >
+        {checked && <span className="h-1.5 w-1.5 rounded-full bg-white shadow-xs" />}
+      </span>
+      <span
+        className={`text-[13.5px] transition-colors ${
+          checked
+            ? "font-bold text-[#4338CA]"
+            : "font-semibold text-slate-900 group-hover:text-black"
+        }`}
+      >
+        {label}
+      </span>
+    </label>
+  );
+}
+
+/**
+ * How one income stream should be treated. Three of the answers ask a
+ * follow-up question, which appears underneath once that answer is chosen.
+ */
+function TreatmentSelect({
+  form,
+  basePath,
+  treatment,
+  options = ALL_TREATMENTS,
+  placeholder = "How should this be shared?",
+}: {
+  form: Form;
+  basePath: string;
+  treatment: string;
+  options?: Option[];
+  placeholder?: string;
+}) {
+  const errors = form.formState.errors;
+  const path = (field: string) => `${basePath}.${field}` as Path;
+  const error = (field: string) => errorAt(errors, path(field));
+
+  return (
+    <div className="w-full">
+      <div className="relative group flex items-center">
+        <select
+          id={`treatment_${basePath.replace(/\./g, "_")}`}
+          title={TIPS.treatment}
+          className={[
+            "w-full appearance-none rounded-xl border px-4 py-3 pr-16 text-[13.5px] font-medium leading-relaxed",
+            "transition-all duration-200 outline-none hover:border-slate-300 hover:bg-white focus:bg-white focus:ring-4",
+            "disabled:cursor-not-allowed disabled:opacity-70",
+            error("treatment")
+              ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
+              : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
+            treatment ? "text-slate-900 font-semibold" : "text-slate-600",
+          ].join(" ")}
+          {...form.register(path("treatment"))}
+        >
+          <option value="" disabled className="text-slate-600 font-medium">
+            {placeholder}
+          </option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value} className="text-slate-900 font-medium">
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-9 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 group-hover:text-slate-600 transition-colors" />
+        <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+          <Tooltip text={TIPS.treatment} />
+        </div>
+      </div>
+      <FieldError path={path("treatment")} error={error("treatment")} />
+
+      {treatment === "Contribution" && (
+        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
+          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
+            <span>Define contribution (e.g., salary, initial deposit):</span>
+            <Tooltip text={TIPS.contribution} />
+          </label>
+          <input
+            type="text"
+            placeholder="Explain your contribution logic"
+            className={followUpClass(!!error("contributionText"))}
+            {...form.register(path("contributionText"))}
+          />
+          <FieldError path={path("contributionText")} error={error("contributionText")} />
+        </div>
+      )}
+
+      {treatment === "Percentage" && (
+        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
+          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
+            <span>Specify percentage (e.g., 60/40):</span>
+            <Tooltip text={TIPS.percentage} />
+          </label>
+          <input
+            type="number"
+            min={0}
+            max={100}
+            placeholder="Percentage (%)"
+            className={followUpClass(!!error("percentageValue"))}
+            {...form.register(path("percentageValue"))}
+          />
+          <FieldError path={path("percentageValue")} error={error("percentageValue")} />
+        </div>
+      )}
+
+      {treatment === "Custom" && (
+        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
+          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
+            <span>Custom arrangement details:</span>
+            <Tooltip text={TIPS.custom} />
+          </label>
+          <textarea
+            rows={3}
+            placeholder="Create your own arrangement..."
+            className={followUpClass(!!error("customText"), "resize-y")}
+            {...form.register(path("customText"))}
+          />
+          <FieldError path={path("customText")} error={error("customText")} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The decorative 3D £ card and coins beside the page heading. */
+function HeaderIllustration() {
   return (
     <div className="relative hidden md:flex items-center justify-center shrink-0 select-none">
-      {/* Soft Ambient Glow */}
       <div className="absolute -inset-2 bg-gradient-to-tr from-indigo-200/40 via-purple-200/30 to-pink-200/20 rounded-3xl blur-xl" />
-
       <svg
         width="136"
         height="98"
@@ -32,94 +588,43 @@ function IncomeGraphicIllustration() {
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className="relative z-10 drop-shadow-[0_8px_20px_rgba(99,102,241,0.16)]"
+        aria-hidden="true"
       >
-        {/* Soft Sparkle stars */}
-        <path
-          d="M10 22L11.5 17L16.5 15.5L11.5 14L10 9L8.5 14L3.5 15.5L8.5 17L10 22Z"
-          fill="#818CF8"
-          opacity="0.9"
-        />
-        <path
-          d="M128 28L129 24L133 23L129 22L128 18L127 22L123 23L127 24L128 28Z"
-          fill="#A78BFA"
-          opacity="0.85"
-        />
-
-        {/* Document Sheet */}
-        <g>
-          <rect
-            x="24"
-            y="6"
-            width="68"
-            height="84"
-            rx="12"
-            fill="#FFFFFF"
-            stroke="#E0E7FF"
-            strokeWidth="1.5"
-          />
-          {/* Header strip */}
-          <rect x="32" y="16" width="24" height="4" rx="2" fill="#E2E8F0" />
-          <rect x="32" y="24" width="30" height="3" rx="1.5" fill="#EEF2F6" />
-          <rect x="32" y="30" width="24" height="3" rx="1.5" fill="#EEF2F6" />
-          {/* Divider */}
-          <line
-            x1="32"
-            y1="40"
-            x2="84"
-            y2="40"
-            stroke="#EEF2F6"
-            strokeWidth="1.5"
-            strokeDasharray="2 2"
-          />
-          {/* Content lines */}
-          <rect x="32" y="47" width="40" height="3" rx="1.5" fill="#EEF2F6" />
-          <rect x="32" y="54" width="46" height="3" rx="1.5" fill="#F1F5F9" />
-          <rect x="32" y="61" width="30" height="3" rx="1.5" fill="#F1F5F9" />
-          <rect x="32" y="68" width="42" height="3" rx="1.5" fill="#F8FAFC" />
-
-          {/* £ Badge on sheet with radiant gradient */}
-          <circle cx="74" cy="24" r="13" fill="url(#pound-grad)" />
-          <text
-            x="74"
-            y="29"
-            textAnchor="middle"
-            fill="#FFFFFF"
-            fontSize="13"
-            fontWeight="bold"
-            fontFamily="sans-serif"
-          >
-            £
-          </text>
-        </g>
-
-        {/* 3D Stacked Coins on bottom right */}
-        <g>
-          {/* Coin 1 (bottom) */}
-          <ellipse cx="98" cy="78" rx="15" ry="5.5" fill="#6366F1" />
-          <rect x="83" y="74" width="30" height="4" fill="#4F46E5" />
-          <ellipse cx="98" cy="74" rx="15" ry="5.5" fill="#818CF8" />
-
-          {/* Coin 2 (middle) */}
-          <rect x="83" y="67" width="30" height="4" fill="#6366F1" />
-          <ellipse cx="98" cy="67" rx="15" ry="5.5" fill="#818CF8" />
-          <ellipse cx="98" cy="65" rx="15" ry="5.5" fill="#A5B4FC" />
-
-          {/* Coin 3 (top) */}
-          <rect x="83" y="58" width="30" height="4" fill="#4338CA" />
-          <ellipse cx="98" cy="58" rx="15" ry="5.5" fill="#6366F1" />
-          <ellipse cx="98" cy="56" rx="15" ry="5.5" fill="#818CF8" />
-          <text
-            x="98"
-            y="59"
-            textAnchor="middle"
-            fill="#FFFFFF"
-            fontSize="8.5"
-            fontWeight="bold"
-          >
-            £
-          </text>
-        </g>
-
+        <path d="M10 22L11.5 17L16.5 15.5L11.5 14L10 9L8.5 14L3.5 15.5L8.5 17L10 22Z" fill="#818CF8" opacity="0.9" />
+        <path d="M128 28L129 24L133 23L129 22L128 18L127 22L123 23L127 24L128 28Z" fill="#A78BFA" opacity="0.85" />
+        <rect x="24" y="6" width="68" height="84" rx="12" fill="#FFFFFF" stroke="#E0E7FF" strokeWidth="1.5" />
+        <rect x="32" y="16" width="24" height="4" rx="2" fill="#E2E8F0" />
+        <rect x="32" y="24" width="30" height="3" rx="1.5" fill="#EEF2F6" />
+        <rect x="32" y="30" width="24" height="3" rx="1.5" fill="#EEF2F6" />
+        <line x1="32" y1="40" x2="84" y2="40" stroke="#EEF2F6" strokeWidth="1.5" strokeDasharray="2 2" />
+        <rect x="32" y="47" width="40" height="3" rx="1.5" fill="#EEF2F6" />
+        <rect x="32" y="54" width="46" height="3" rx="1.5" fill="#F1F5F9" />
+        <rect x="32" y="61" width="30" height="3" rx="1.5" fill="#F1F5F9" />
+        <rect x="32" y="68" width="42" height="3" rx="1.5" fill="#F8FAFC" />
+        <circle cx="74" cy="24" r="13" fill="url(#pound-grad)" />
+        <text
+          x="74"
+          y="29"
+          textAnchor="middle"
+          fill="#FFFFFF"
+          fontSize="13"
+          fontWeight="bold"
+          fontFamily="sans-serif"
+        >
+          £
+        </text>
+        <ellipse cx="98" cy="78" rx="15" ry="5.5" fill="#6366F1" />
+        <rect x="83" y="74" width="30" height="4" fill="#4F46E5" />
+        <ellipse cx="98" cy="74" rx="15" ry="5.5" fill="#818CF8" />
+        <rect x="83" y="67" width="30" height="4" fill="#6366F1" />
+        <ellipse cx="98" cy="67" rx="15" ry="5.5" fill="#818CF8" />
+        <ellipse cx="98" cy="65" rx="15" ry="5.5" fill="#A5B4FC" />
+        <rect x="83" y="58" width="30" height="4" fill="#4338CA" />
+        <ellipse cx="98" cy="58" rx="15" ry="5.5" fill="#6366F1" />
+        <ellipse cx="98" cy="56" rx="15" ry="5.5" fill="#818CF8" />
+        <text x="98" y="59" textAnchor="middle" fill="#FFFFFF" fontSize="8.5" fontWeight="bold">
+          £
+        </text>
         <defs>
           <linearGradient
             id="pound-grad"
@@ -138,77 +643,271 @@ function IncomeGraphicIllustration() {
   );
 }
 
-/* ---------------------------------------------------------------------- */
-/* IncomeRevenueForm Main Page Component                                  */
-/* ---------------------------------------------------------------------- */
-export default function IncomeRevenueForm() {
-  const router = useRouter();
-  const [data, setData] = useState<IncomeData>(initialIncome);
-  const { lockedOut: iAmWaitingForReview } = useJointSectionStatus();
+/* -------------------------------------------------------------------------- */
+/*  Helpers for a refused submit                                               */
+/* -------------------------------------------------------------------------- */
 
-  const { isLoading, isSaving, save, stepInfo } = useQuestionnaire({
-    step: "income_revenue",
-    onLoad: (section) => setData(toIncome(section.incomeAndRevenue)),
+/** Every answer that has a message, as the dotted paths of the payload. */
+function errorPaths(errors: unknown, prefix = ""): string[] {
+  const paths: string[] = [];
+  for (const [key, value] of Object.entries((errors ?? {}) as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") continue;
+    const path = prefix ? `${prefix}.${key}` : key;
+    if ("message" in value && (value as { message?: string }).message) {
+      paths.push(path);
+      continue;
+    }
+    paths.push(...errorPaths(value, path));
+  }
+  return paths;
+}
+
+/** The line beside the button: how many answers are still outstanding. */
+function errorSummary(errors: unknown) {
+  const count = errorPaths(errors).length;
+  if (count === 0) return null;
+  return count === 1
+    ? "One field still needs your attention before you can continue."
+    : `${count} fields still need your attention before you can continue.`;
+}
+
+/**
+ * Brings the first answer that failed into view and puts the cursor in it. A
+ * generated row field has no id of its own, so its message is found instead.
+ */
+function focusFirstError(errors: unknown) {
+  const path = errorPaths(errors)[0];
+  if (!path) return;
+  const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(path) : path;
+  const target =
+    document.querySelector<HTMLElement>(`[name="${escaped}"]`) ??
+    document.getElementById(path) ??
+    document.querySelector<HTMLElement>(`[data-error-path="${escaped}"]`);
+  if (!target) return;
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+  ) {
+    target.focus({ preventScroll: true });
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Page                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export default function IncomeRevenuePage() {
+  const router = useRouter();
+
+  const form = useForm<IncomeForm>({
+    resolver: zodResolver(incomeSchema),
+    defaultValues: EMPTY_FORM,
+    mode: "onSubmit",
+    reValidateMode: "onChange",
+    shouldFocusError: false,
   });
 
+  const { control, register, handleSubmit, reset, getValues, setValue, formState } = form;
+  const { errors } = formState;
+
+  const primaryRows = useFieldArray({ control, name: "primaryIncomeRows" });
+  const altRows = useFieldArray({ control, name: "altIncomeRows" });
+
+  // Nothing can be saved while the partner is reviewing or editing.
+  const { lockedOut: iAmWaitingForReview } = useJointSectionStatus();
+
+  /* 1. LOAD + 5. SAVE + 6. NAVIGATE all live in this one hook --------------- */
+  const { isLoading, isSaving, save, stepInfo } = useQuestionnaire({
+    step: "income_revenue",
+    onLoad: (section) => reset(fromApi(section?.incomeAndRevenue)),
+  });
+
+  // A form always opens at its first question, not wherever the last page was.
   useEffect(() => {
     const mainEl = document.querySelector("main");
     if (mainEl) mainEl.scrollTop = 0;
     if (typeof window !== "undefined") window.scrollTo(0, 0);
   }, []);
 
-  const { errors, validate, clearError, summary } = useFormValidation(incomeSchema);
+  /* 3. VALIDATE -> 4. EXTRACT -> 5. SAVE ----------------------------------- */
+  const onContinue = handleSubmit(
+    (values) => save(toPayload(values)),
+    (fieldErrors) => focusFirstError(fieldErrors),
+  );
 
-  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const payload = {
-      grossAnnualIncome: data.grossAnnualIncome,
-      salaryTreatment: data.salaryTreatment,
-      hasPrimaryBonus: data.hasPrimaryBonus,
-      primaryIncomeRows: data.primaryIncomeRows,
-      hasAlternativeIncome: data.hasAlternativeIncome,
-      altIncomeRows: data.altIncomeRows,
-    };
-
-    if (!validate(payload)) return;
-
-    await save(payload);
-  };
-
-  const handleSaveAndExit = async () => {
+  /**
+   * "Save and exit" keeps whatever is filled in without checking it, then
+   * leaves for the dashboard. This is the only form that saves on the way out.
+   */
+  const onSaveAndExit = async () => {
     try {
-      await save({
-        grossAnnualIncome: data.grossAnnualIncome,
-        salaryTreatment: data.salaryTreatment,
-        hasPrimaryBonus: data.hasPrimaryBonus,
-        primaryIncomeRows: data.primaryIncomeRows,
-        hasAlternativeIncome: data.hasAlternativeIncome,
-        altIncomeRows: data.altIncomeRows,
-      });
-      router.push("/dashboard");
+      await save(toPayload(getValues()));
+      router.push(DASHBOARD);
     } catch {
-      router.push("/dashboard");
+      router.push(DASHBOARD);
     }
   };
 
-  if (isLoading) return <LoadingState />;
+  /**
+   * Every answer, watched: the yes/no pills decide which lists are open, and
+   * each treatment choice decides whether a follow-up is asked.
+   */
+  const values = useWatch({ control, defaultValue: EMPTY_FORM }) as IncomeForm;
+
+  /** Answering "yes" opens the list with one row ready to fill, "no" closes it. */
+  const toggleList = (flag: "hasPrimaryBonus" | "hasAlternativeIncome", key: RowsKey) =>
+    register(flag, {
+      onChange: (event) => {
+        if (event.target.value === "Yes") {
+          if (getValues(key).length === 0) setValue(key, [blankIncomeRow()]);
+        } else {
+          setValue(key, []);
+        }
+      },
+    });
+
+  const summary = errorSummary(errors);
+  const livePayload = SHOW_PAYLOAD_PREVIEW ? toPayload(getValues()) : null;
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center gap-2 text-sm font-medium text-slate-500">
+        <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+        Loading your information...
+      </div>
+    );
+  }
+
+  /** One list of income entries, as rows inside a tinted box. */
+  const renderRows = (
+    key: RowsKey,
+    fieldArray: {
+      fields: { id: string }[];
+      onAdd: () => void;
+      onRemove: (index: number) => void;
+    },
+    boxTitle: string,
+    addLabel: string,
+    descriptionPlaceholder: string,
+    amountPlaceholder: string,
+  ) => {
+    const message = listError(errors, key);
+    const list = values[key] ?? [];
+
+    return (
+      <div
+        className={`mt-5 rounded-2xl border p-5 sm:p-6 ${
+          message ? "border-rose-300 bg-rose-50/40" : "border-slate-200 bg-slate-50/70"
+        }`}
+      >
+        <div className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-500">
+          {boxTitle}
+        </div>
+
+        <div className="space-y-4">
+          {fieldArray.fields.map((row, index) => {
+            const rowPath = `${key}.${index}`;
+            const current = list[index];
+            return (
+              <div
+                key={row.id}
+                className={`relative rounded-xl border bg-white p-5 shadow-xs ${
+                  rowHasError(errors, key, index) ? "border-rose-300" : "border-slate-200/90"
+                }`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="text-xs font-semibold text-slate-500">Entry #{index + 1}</div>
+                  <button
+                    type="button"
+                    onClick={() => fieldArray.onRemove(index)}
+                    aria-label="Remove item"
+                    title="Remove item"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-500 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 mb-3.5">
+                  <div>
+                    <label className="mb-1.5 flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>{key === "altIncomeRows" ? "Source Name" : "Description"}</span>
+                      {key === "altIncomeRows" && <Tooltip text={TIPS.sourceName} />}
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={descriptionPlaceholder}
+                      className={rowInputClass(
+                        !!errorAt(errors, `${rowPath}.description`),
+                      )}
+                      {...register(`${rowPath}.description` as Path)}
+                    />
+                    <FieldError
+                      path={`${rowPath}.description`}
+                      error={errorAt(errors, `${rowPath}.description`)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 flex items-center justify-between text-xs font-medium text-slate-600">
+                      <span>Estimated Annual Amount</span>
+                      <Tooltip text={TIPS.annualAmount} />
+                    </label>
+                    <input
+                      type="number"
+                      placeholder={amountPlaceholder}
+                      className={rowInputClass(!!errorAt(errors, `${rowPath}.amount`))}
+                      {...register(`${rowPath}.amount` as Path)}
+                    />
+                    <FieldError
+                      path={`${rowPath}.amount`}
+                      error={errorAt(errors, `${rowPath}.amount`)}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Treatment under agreement
+                  </label>
+                  <TreatmentSelect
+                    form={form}
+                    basePath={rowPath}
+                    treatment={current?.treatment ?? ""}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => fieldArray.onAdd()}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-indigo-300 bg-white/80 px-4 py-3 text-[13.5px] font-semibold text-[#5B4DF5] transition hover:border-[#6366F1] hover:bg-indigo-50/50"
+        >
+          <Plus className="h-4 w-4" />
+          {addLabel}
+        </button>
+        <FieldError path={key} error={message} className="mt-3" />
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-full bg-[#F8FAFC] px-4 py-8 sm:px-8 lg:px-12">
       <div className="mx-auto max-w-5xl">
-        {/* ============================================================== */}
-        {/* Top Header Row                                                 */}
-        {/* ============================================================== */}
-        <div className="mb-7 flex items-start justify-between gap-6">
+        {/* ------------------------------ Header ------------------------------ */}
+        <header className="mb-7 flex items-start justify-between gap-6">
           <div>
-            {/* Step Badge (above heading) */}
             <div className="mb-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 px-3 py-1 text-[11.5px] font-semibold text-indigo-700 border border-indigo-100/90 shadow-2xs">
                 Step {stepInfo.number} of {stepInfo.total}
               </span>
             </div>
 
-            {/* Icon and Heading placed in a straight line */}
             <div className="flex items-center gap-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F89AA8] via-[#E28691] to-[#C0374F] text-white shadow-md shadow-slate-900/10 ring-1 ring-white/30 ring-inset">
                 <Banknote className="h-5.5 w-5.5 text-white stroke-[2.2] drop-shadow-xs" />
@@ -218,41 +917,151 @@ export default function IncomeRevenueForm() {
               </h1>
             </div>
 
-            {/* Description text */}
             <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
-              Please tell us about all income you personally receive, including employment income, bonuses, investments, rental income and any other regular income sources.
+              Please tell us about all income you personally receive, including employment
+              income, bonuses, investments, rental income and any other regular income sources.
             </p>
           </div>
 
-          {/* Right decorative 3D £ card & coins graphic */}
-          <IncomeGraphicIllustration />
-        </div>
+          <HeaderIllustration />
+        </header>
 
-        {/* ============================================================== */}
-        {/* Form Body                                                      */}
-        {/* ============================================================== */}
-        <form onSubmit={handleSubmit} noValidate>
-          <IncomeFields
-            data={data}
-            onChange={setData}
-            errors={errors}
-            onClearError={clearError}
-          />
+        <form onSubmit={onContinue} noValidate className="space-y-6">
+          {/* ------------------------ Employment income ------------------------ */}
+          <Section
+            icon={<Briefcase className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+            iconClass="from-emerald-400 via-emerald-500 to-teal-600 shadow-md shadow-emerald-500/25"
+            title="Employment Income"
+            info={TIPS.employment}
+          >
+            <div className="mb-5">
+              <label
+                htmlFor="grossAnnualIncome"
+                className="mb-2 flex items-center justify-between gap-2 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900"
+              >
+                <span>
+                  What is your current annual gross employment income (before tax)?
+                </span>
+                <Tooltip text={TIPS.grossIncome} />
+              </label>
+              <input
+                id="grossAnnualIncome"
+                type="number"
+                min={0}
+                placeholder="£ Amount in GBP"
+                className={incomeInputClass(!!errors.grossAnnualIncome)}
+                {...register("grossAnnualIncome")}
+              />
+              <FieldError path="grossAnnualIncome" error={errors.grossAnnualIncome?.message} />
+            </div>
 
-          {/* ============================================================ */}
-          {/* Bottom Navigation                                           */}
-          {/* ============================================================ */}
-          <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-            {/* Left: Save and exit link */}
+            <div>
+              <label className="mb-2 block text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
+                How would you like your employment income to be treated under this agreement?
+              </label>
+              <TreatmentSelect
+                form={form}
+                basePath="salaryTreatment"
+                treatment={values.salaryTreatment?.treatment ?? ""}
+                options={SALARY_TREATMENTS}
+              />
+            </div>
+          </Section>
+
+          {/* ------------------ Bonuses & employment incentives ---------------- */}
+          <Section
+            icon={<TrendingUp className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+            iconClass="from-amber-400 via-orange-500 to-amber-600 shadow-md shadow-orange-500/25"
+            title={<>Bonuses &amp; Employment Incentives</>}
+            info={TIPS.bonuses}
+            headerGap="mb-4"
+          >
+            <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
+              Apart from your base salary, do you regularly receive bonuses, commissions, share
+              options, share awards (RSUs), profit-sharing payments, or other employment
+              incentives?
+            </p>
+
+            <div className="grid grid-cols-2 gap-4">
+              {(["Yes", "No"] as const).map((option) => (
+                <PillChoice
+                  key={option}
+                  id={`hasPrimaryBonus_${option}`}
+                  label={option}
+                  checked={values.hasPrimaryBonus === option}
+                  registration={toggleList("hasPrimaryBonus", "primaryIncomeRows")}
+                />
+              ))}
+            </div>
+            <FieldError
+              path="hasPrimaryBonus"
+              error={errors.hasPrimaryBonus?.message}
+              className="mt-2"
+            />
+
+            {values.hasPrimaryBonus === "Yes" &&
+              renderRows(
+                "primaryIncomeRows",
+                { fields: primaryRows.fields, onAdd: () => primaryRows.append(blankIncomeRow()), onRemove: primaryRows.remove },
+                "Bonus & incentive income",
+                "Add variable income",
+                "Description (e.g. Annual Bonus)",
+                "Estimated annual amount (£)",
+              )}
+          </Section>
+
+          {/* -------------------- Alternative income streams ------------------- */}
+          <Section
+            icon={<Home className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+            iconClass="from-blue-400 via-blue-500 to-indigo-600 shadow-md shadow-blue-500/25"
+            title="Alternative Income Streams"
+            info={TIPS.alternative}
+            headerGap="mb-4"
+          >
+            <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
+              Do you personally receive income from sources other than your employment, such as
+              rental property income, dividends, trust distributions, business income, royalties,
+              maintenance payments, pension income, or other investment income?
+            </p>
+
+            <div className="grid grid-cols-2 gap-4">
+              {(["Yes", "No"] as const).map((option) => (
+                <PillChoice
+                  key={option}
+                  id={`hasAlternativeIncome_${option}`}
+                  label={option}
+                  checked={values.hasAlternativeIncome === option}
+                  registration={toggleList("hasAlternativeIncome", "altIncomeRows")}
+                />
+              ))}
+            </div>
+            <FieldError
+              path="hasAlternativeIncome"
+              error={errors.hasAlternativeIncome?.message}
+              className="mt-2"
+            />
+
+            {values.hasAlternativeIncome === "Yes" &&
+              renderRows(
+                "altIncomeRows",
+                { fields: altRows.fields, onAdd: () => altRows.append(blankIncomeRow()), onRemove: altRows.remove },
+                "Alternative income sources",
+                "Add income source",
+                "Source name (e.g. Dividend, Rental Yield)",
+                "Annual income (£)",
+              )}
+          </Section>
+
+          {/* ------------------------------ Footer ----------------------------- */}
+          <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
             <button
               type="button"
-              onClick={handleSaveAndExit}
+              onClick={onSaveAndExit}
               className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
             >
               Save and exit
             </button>
 
-            {/* Right: Back & Continue Buttons */}
             <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
               {summary && (
                 <p
@@ -263,6 +1072,7 @@ export default function IncomeRevenueForm() {
                   {summary}
                 </p>
               )}
+
               {stepInfo.prevPath && (
                 <Link
                   href={stepInfo.prevPath}
@@ -282,8 +1092,14 @@ export default function IncomeRevenueForm() {
                 {isSaving ? "Saving..." : "Continue →"}
               </button>
             </div>
-          </div>
+          </footer>
         </form>
+
+        {livePayload && (
+          <pre className="mt-8 overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-emerald-300">
+            {JSON.stringify(livePayload, null, 2)}
+          </pre>
+        )}
       </div>
     </div>
   );

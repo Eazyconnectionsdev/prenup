@@ -6,6 +6,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import Axios from "@/lib/ApiConfig";
 import { getErrorMessage } from "@/lib/api/http-error";
+import { showSavedToast } from "@/lib/save-toast";
 import { AppDispatch, RootState } from "@/store/store";
 import { getCasesDetails } from "@/store/asyncThunk/casesThunk";
 import { FIRST_STEP_SLUG, getStep } from "./steps";
@@ -95,7 +96,6 @@ export function useQuestionnaire({ step, source = "own", onLoad }: Options) {
       // case is started here if the client hasn't got one yet.
       const activeCaseId = await ensureCaseId();
       await Axios.post(`/cases/${activeCaseId}/questionnaire/${apiStep}`, payload);
-      toast.success(`${stepInfo.title} saved.`);
 
       // Awaited, so what happens next is decided on the case as the server has
       // it -- a payment made in another tab is not missed, and a stale store
@@ -105,31 +105,55 @@ export function useQuestionnaire({ step, source = "own", onLoad }: Options) {
         .catch(() => null);
       const caseNow = fresh ?? cases;
 
-      // The first form is the only one open before the case is paid for, so
-      // finishing it leads to the service selector, where the client picks or
-      // confirms their agreement and goes on to pay, rather than to a form
-      // that is still locked. Choosing and paying are the owner's to do, so
-      // the invited partner goes back to their dashboard instead.
+      // Resolved before the toast is raised, because the toast's countdown is
+      // what performs the navigation -- so the destination has to be known by
+      // the time it is shown, and it names itself on the toast's second line.
+      let next: { href: string; label: string } | null = null;
+
       if (stepInfo.slug === FIRST_STEP_SLUG && !isCasePaid(caseNow)) {
-        router.push(isCaseOwner ? SERVICE_SELECTOR_HREF : "/dashboard");
+        // The first form is the only one open before the case is paid for, so
+        // finishing it leads to the service selector, where the client picks or
+        // confirms their agreement and goes on to pay, rather than to a form
+        // that is still locked. Choosing and paying are the owner's to do, so
+        // the invited partner goes back to their dashboard instead.
+        next = isCaseOwner
+          ? { href: SERVICE_SELECTOR_HREF, label: "your agreement options" }
+          : { href: "/dashboard", label: "your dashboard" };
+      } else if (stepInfo.nextPath && stepInfo.nextTitle) {
+        // Stay on the partner's pages while editing their answers
+        const isQuestionnairePath = stepInfo.nextPath !== "/dashboard/joint-assets";
+        next = {
+          href:
+            editingPartner && isQuestionnairePath
+              ? stepInfo.nextPath.replace("/dashboard/", "/dashboard/partner-")
+              : stepInfo.nextPath,
+          label: stepInfo.nextTitle,
+        };
+      }
+
+      // The last step has no next form, so stay on the page -- one line only,
+      // with the save button released again since nothing follows.
+      if (!next) {
+        showSavedToast({ title: `${stepInfo.title} saved.`, description: null });
+        setIsSaving(false);
         return;
       }
 
-      // The last step has no next form, so stay on the page
-      if (stepInfo.nextPath) {
-        // Stay on the partner's pages while editing their answers
-        const isQuestionnairePath = stepInfo.nextPath !== "/dashboard/joint-assets";
-        router.push(
-          editingPartner && isQuestionnairePath
-            ? stepInfo.nextPath.replace("/dashboard/", "/dashboard/partner-")
-            : stepInfo.nextPath,
-        );
-      }
+      // Held in a `const` so the closure below keeps the non-null narrowing.
+      const destination = next;
+
+      // Saving is deliberately left on until the toast closes and the next
+      // form opens, so the same answers cannot be posted twice while the
+      // countdown is still running.
+      showSavedToast({
+        title: `${stepInfo.title} saved.`,
+        description: `Moving to ${destination.label}...`,
+        onClose: () => router.push(destination.href),
+      });
     } catch (error) {
       toast.error(
         getErrorMessage(error, `Couldn't save ${stepInfo.title.toLowerCase()}.`),
       );
-    } finally {
       setIsSaving(false);
     }
   };
