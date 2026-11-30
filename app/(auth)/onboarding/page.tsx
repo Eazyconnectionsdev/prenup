@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useDispatch, useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
 import { HelpCircle } from 'lucide-react';
@@ -69,16 +69,28 @@ export const AGREEMENT_OPTIONS: AgreementOption[] = [
     legalNote: 'Provides clear legal structure for partners already in or entering a civil partnership shortly.'
   },
   {
-    id: 'cohabitation',
-    title: 'Cohabitation Agreement',
-    tags: ['Cohabitation', 'Cohabitation'],
+    id: 'cohabitation-living',
+    title: 'Cohabitation Agreement (Already Living Together)',
+    tags: ['Cohabitation', 'Living Together'],
     serviceName: 'Cohabitation',
     serviceTag: 'COHABITATION',
-    subTag: 'COHABITATION',
-    subtitle: 'I live with or Plan to live with my partner without marriage or civil partnership.',
-    overviewTitle: 'Cohabitation Agreement',
-    overviewDescription: 'Protects cohabiting couples who live together without marriage or civil partnership, detailing property ownership shares, bills, and joint financial responsibilities.',
+    subTag: 'ALREADY LIVING TOGETHER',
+    subtitle: 'We currently live together. We already share a home.',
+    overviewTitle: 'Cohabitation Agreement (Already Living Together)',
+    overviewDescription: 'Protects couples who already live together without marriage or civil partnership, detailing property ownership shares, bills, and joint financial responsibilities.',
     legalNote: 'Essential protection for unmarried couples sharing property or living expenses.'
+  },
+  {
+    id: 'cohabitation-planning',
+    title: 'Cohabitation Agreement (Planning to Live Together)',
+    tags: ['Cohabitation', 'Planning to Live Together'],
+    serviceName: 'Cohabitation',
+    serviceTag: 'COHABITATION',
+    subTag: 'NOT LIVING TOGETHER',
+    subtitle: 'We are planning to live together. We intend to share a home.',
+    overviewTitle: 'Cohabitation Agreement (Planning to Live Together)',
+    overviewDescription: 'For couples planning to move in together without marriage or civil partnership, setting out property shares, bills, and joint financial responsibilities before they share a home.',
+    legalNote: 'Agreeing arrangements before moving in avoids uncertainty later.'
   },
   {
     id: 'help-choose',
@@ -115,14 +127,18 @@ export const ONBOARDING_SERVICES: AgreementServiceItem[] = [
     title: 'Cohabitation Agreement',
     serviceTag: 'COHABITATION',
     subtitle: 'I live with or Plan to live with my partner without marriage or civil partnership.',
-    subOptionCountText: '1 option (Cohabitation)',
+    subOptionCountText: '2 options (Living Together, Planning to Live Together)',
   },
 ];
 
 export default function OnboardingPage () {
   const router = useRouter();
+  const pathname = usePathname();
   const dispatch = useDispatch<AppDispatch>();
   const { user } = useSelector((state: RootState) => state.auth);
+  // This flow is served at /onboarding and /dashboard2; Stripe returns to
+  // whichever one started the payment.
+  const returnPath = pathname?.startsWith('/dashboard2') ? '/dashboard2' : '/onboarding';
 
   // Steps: 1 = choose service, 2 = payment, 3 = confirmation.
   const [step, setStep] = useState<number>(1);
@@ -145,7 +161,7 @@ export default function OnboardingPage () {
       ? 'prenup'
       : selectedId.startsWith('postnup')
       ? 'postnup'
-      : selectedId === 'cohabitation'
+      : selectedId.startsWith('cohabitation')
       ? 'cohabitation'
       : 'guided';
 
@@ -202,7 +218,9 @@ export default function OnboardingPage () {
           return;
         }
         if (res.agreementType) {
-          setSelectedId(res.agreementType);
+          // Cases saved before the living-arrangement split start on the first
+          // cohabitation option.
+          setSelectedId(res.agreementType === 'cohabitation' ? 'cohabitation-living' : res.agreementType);
         }
         setIsChecking(false);
       })
@@ -219,7 +237,9 @@ export default function OnboardingPage () {
         setSelectedId('postnup-marriage');
       }
     } else if (serviceKey === 'cohabitation') {
-      setSelectedId('cohabitation');
+      if (!selectedId.startsWith('cohabitation')) {
+        setSelectedId('cohabitation-living');
+      }
     }
   };
 
@@ -325,7 +345,7 @@ export default function OnboardingPage () {
             </div>
           </section>
 
-          {/* Right Column: Sub-options (2 in Prenup/Postnup, 1 in Cohabitation) & Service Overview & Confirmation */}
+          {/* Right Column: Sub-options (2 in each service) & Service Overview & Confirmation */}
           <aside className="lg:col-span-7 sticky top-24">
             <ServiceOverview
               selectedOption={selectedOption}
@@ -346,6 +366,7 @@ export default function OnboardingPage () {
           selectedOption={selectedOption}
           isPaid={Boolean(user?.paymentDone)}
           isVerifying={isVerifying}
+          returnPath={returnPath}
           onBack={() => {
             setStep(1);
             window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -2,9 +2,11 @@ export interface Props {
   caseData: any;
   isCmEditing: boolean;
   setIsCmEditing: (value: boolean) => void;
+  /** View only: hides the edit / submit / revert bar (the lawyer portal). */
+  readOnly?: boolean;
 }
 
-export type ActiveParty = "user1" | "user2" | "joint";
+export type ActiveParty = "user1" | "user2" | "joint" | "prelawyer";
 
 export type ActiveSection =
   | "personal"
@@ -17,4 +19,5 @@ export type ActiveSection =
 export type ActiveJointSection =
   | "assets"
   | "income"
-  | "liabilities";
+  | "liabilities"
+  | "matrimonial";

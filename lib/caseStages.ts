@@ -237,7 +237,9 @@ export const SERVICE_TYPES: { value: string; label: string }[] = [
   { value: "prenup-civil", label: "Prenuptial Agreement – Civil Partnership" },
   { value: "postnup-marriage", label: "Postnuptial Agreement – Marriage" },
   { value: "postnup-civil", label: "Postnuptial Agreement – Civil Partnership" },
-  { value: "cohabitation", label: "Cohabitation Agreement" },
+  { value: "cohabitation-planning", label: "Cohabitation – Not Living Together" },
+  { value: "cohabitation-living", label: "Cohabitation – Already Living Together" },
+  { value: "cohabitation", label: "Cohabitation (no living arrangement recorded)" },
 ];
 
 export function serviceLabel(type?: string | null): string {

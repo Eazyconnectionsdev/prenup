@@ -236,7 +236,8 @@ const inheritanceEntry = rowShape({
   composition: requiredText("What the inheritance consists of", 1000),
   originalAmount: optionalAmount("Original amount"),
   originalCurrency: optionalText(10),
-  gbpEquivalent: requiredAmount("The GBP equivalent"),
+  // Optional: the amount may not be known yet (in GBP it is copied from the amount).
+  gbpEquivalent: optionalAmount("Estimated value (£)"),
   basisOfEstimate: optionalText(1000),
   ...treatmentShape,
 }).superRefine((row, ctx) => checkTreatment(row, ctx));

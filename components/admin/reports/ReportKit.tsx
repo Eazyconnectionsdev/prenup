@@ -38,7 +38,9 @@ export const SERVICE_TYPES = [
   { value: "all", label: "All services" },
   { value: "PRENUPTIAL", label: "Prenuptial" },
   { value: "POSTNUPTIAL", label: "Postnuptial" },
-  { value: "COHABITATION", label: "Cohabitation" },
+  { value: "COHABITATION", label: "Cohabitation (all)" },
+  { value: "COHABITATION_PLANNING", label: "Cohabitation – Not Living Together" },
+  { value: "COHABITATION_LIVING", label: "Cohabitation – Already Living Together" },
   { value: "UNDECIDED", label: "Not yet chosen" },
 ];
 

@@ -22,6 +22,10 @@ import {
 import { initialPersonalInfo } from "@/components/questionnaire/sections/PersonalInfoFields";
 import type { personalInfoFormData } from "@/types/questionnaire/personal-info";
 
+const WEDDING_DATE_TOOLTIP =
+  "Please enter the planned date of your wedding or civil partnership registration. This date helps us assess whether there is sufficient time for both parties to complete financial disclosure, obtain independent legal advice, review and agree the terms, and sign the agreement well in advance of the ceremony.\n\n" +
+  "If your date has not yet been confirmed, please enter your best estimate and update it when known.";
+
 const fieldClasses =
   "w-full rounded-xl border border-slate-200 bg-[#FBFBFE] px-4 py-3 text-[13.5px] font-medium text-slate-900 transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:outline-none focus:border-[#6366F1] focus:ring-4 focus:ring-[#6366F1]/10 disabled:cursor-not-allowed disabled:opacity-60 min-h-[46px]";
 
@@ -309,7 +313,7 @@ export default function PersonalInfoForm() {
                 <Field
                   label="Planned wedding date"
                   htmlFor="marriageDate" error={errors.marriageDate}
-                  tooltip="Prenuptial agreements are generally strongest when completed well in advance of the ceremony. If your wedding or registration is within 28 days, additional legal considerations may apply."
+                  tooltip={WEDDING_DATE_TOOLTIP}
                 >
                   <input
                     id="marriageDate"

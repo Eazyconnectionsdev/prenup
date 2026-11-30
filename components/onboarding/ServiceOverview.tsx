@@ -43,10 +43,10 @@ export const ServiceOverview: React.FC<ServiceOverviewProps> = ({
       <div className="space-y-3 pt-1">
         <div className="flex items-center justify-between">
           <span className="text-[0.65rem] font-bold tracking-[0.18em] uppercase text-[#C5A880]">
-            {selectedService === 'cohabitation' ? 'Agreement Option' : 'Select Option'}
+            Select Option
           </span>
           <span className="text-[0.62rem] text-primary-foreground/60">
-            {selectedService === 'cohabitation' ? '1 option' : '2 options available'}
+            2 options available
           </span>
         </div>
 
@@ -284,28 +284,117 @@ export const ServiceOverview: React.FC<ServiceOverviewProps> = ({
           </div>
         )}
 
-        {/* Cohabitation Sub-option (1 option) */}
+        {/* Cohabitation Sub-options (2 options) */}
         {selectedService === 'cohabitation' && (
           <div className="space-y-2.5">
+            {/* Cohabitation: already living together */}
             <div
               role="radio"
-              aria-checked={true}
-              className="p-3.5 md:p-4 rounded-xl border-2 border-[#8B3A3A] bg-white text-primary shadow-lg ring-1 ring-[#8B3A3A]/20 flex items-start space-x-3.5"
+              aria-checked={selectedId === 'cohabitation-living'}
+              tabIndex={0}
+              onClick={() => onSelectSubOption('cohabitation-living')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectSubOption('cohabitation-living');
+                }
+              }}
+              className={`p-3.5 md:p-4 rounded-xl border transition-all duration-200 cursor-pointer flex items-start space-x-3.5 ${
+                selectedId === 'cohabitation-living'
+                  ? 'bg-white border-2 border-[#8B3A3A] text-primary shadow-lg ring-1 ring-[#8B3A3A]/20'
+                  : 'bg-[#1E293B]/70 border-[#334155] text-white hover:border-[#C5A880]/60 hover:bg-[#1E293B]'
+              }`}
             >
-              <div className="mt-0.5 w-4 h-4 rounded-full border-2 border-[#8B3A3A] bg-white flex items-center justify-center flex-shrink-0">
-                <div className="w-2 h-2 rounded-full bg-[#8B3A3A]" />
+              <div
+                className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                  selectedId === 'cohabitation-living'
+                    ? 'border-[#8B3A3A] bg-white'
+                    : 'border-[#64748B] bg-transparent'
+                }`}
+              >
+                <div
+                  className={`w-2 h-2 rounded-full bg-[#8B3A3A] transition-all duration-200 ${
+                    selectedId === 'cohabitation-living' ? 'opacity-100 scale-100' : 'opacity-0 scale-50'
+                  }`}
+                />
               </div>
               <div className="flex-1 space-y-0.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs md:text-sm text-primary tracking-wide">
-                    Cohabitation Agreement
+                  <span
+                    className={`font-bold text-xs md:text-sm tracking-wide ${
+                      selectedId === 'cohabitation-living' ? 'text-primary' : 'text-white'
+                    }`}
+                  >
+                    We currently live together
                   </span>
-                  <span className="text-[0.6rem] font-extrabold uppercase tracking-wider text-[#8B3A3A] bg-[#8B3A3A]/10 px-2 py-0.5 rounded">
-                    Selected
-                  </span>
+                  {selectedId === 'cohabitation-living' && (
+                    <span className="text-[0.6rem] font-extrabold uppercase tracking-wider text-[#8B3A3A] bg-[#8B3A3A]/10 px-2 py-0.5 rounded">
+                      Selected
+                    </span>
+                  )}
                 </div>
-                <p className="text-[11px] md:text-xs text-primary/75 leading-relaxed">
-                  I live with or Plan to live with my partner without marriage or civil partnership.
+                <p
+                  className={`text-[11px] md:text-xs leading-relaxed ${
+                    selectedId === 'cohabitation-living' ? 'text-primary/75' : 'text-primary-foreground/70'
+                  }`}
+                >
+                  We already share a home.
+                </p>
+              </div>
+            </div>
+
+            {/* Cohabitation: planning to live together */}
+            <div
+              role="radio"
+              aria-checked={selectedId === 'cohabitation-planning'}
+              tabIndex={0}
+              onClick={() => onSelectSubOption('cohabitation-planning')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectSubOption('cohabitation-planning');
+                }
+              }}
+              className={`p-3.5 md:p-4 rounded-xl border transition-all duration-200 cursor-pointer flex items-start space-x-3.5 ${
+                selectedId === 'cohabitation-planning'
+                  ? 'bg-white border-2 border-[#8B3A3A] text-primary shadow-lg ring-1 ring-[#8B3A3A]/20'
+                  : 'bg-[#1E293B]/70 border-[#334155] text-white hover:border-[#C5A880]/60 hover:bg-[#1E293B]'
+              }`}
+            >
+              <div
+                className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all duration-200 ${
+                  selectedId === 'cohabitation-planning'
+                    ? 'border-[#8B3A3A] bg-white'
+                    : 'border-[#64748B] bg-transparent'
+                }`}
+              >
+                <div
+                  className={`w-2 h-2 rounded-full bg-[#8B3A3A] transition-all duration-200 ${
+                    selectedId === 'cohabitation-planning' ? 'opacity-100 scale-100' : 'opacity-0 scale-50'
+                  }`}
+                />
+              </div>
+              <div className="flex-1 space-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`font-bold text-xs md:text-sm tracking-wide ${
+                      selectedId === 'cohabitation-planning' ? 'text-primary' : 'text-white'
+                    }`}
+                  >
+                    We are planning to live together
+                  </span>
+                  {selectedId === 'cohabitation-planning' && (
+                    <span className="text-[0.6rem] font-extrabold uppercase tracking-wider text-[#8B3A3A] bg-[#8B3A3A]/10 px-2 py-0.5 rounded">
+                      Selected
+                    </span>
+                  )}
+                </div>
+                <p
+                  className={`text-[11px] md:text-xs leading-relaxed ${
+                    selectedId === 'cohabitation-planning' ? 'text-primary/75' : 'text-primary-foreground/70'
+                  }`}
+                >
+                  We intend to share a home.
                 </p>
               </div>
             </div>

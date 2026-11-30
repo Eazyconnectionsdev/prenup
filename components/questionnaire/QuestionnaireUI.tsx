@@ -434,9 +434,15 @@ export function Tooltip({ text }: { text: string }) {
           </span>
 
           {/* Content */}
-          <span className="block text-[12.5px] font-normal leading-relaxed text-slate-200 antialiased normal-case tracking-normal">
-            {text}
-          </span>
+          {/* A blank line in the text starts a new paragraph. */}
+          {text.split(/\n\s*\n/).map((para, i) => (
+            <span
+              key={i}
+              className={`block text-[12.5px] font-normal leading-relaxed text-slate-200 antialiased normal-case tracking-normal ${i ? "mt-2" : ""}`}
+            >
+              {para}
+            </span>
+          ))}
 
           {/* Bottom pointer arrow */}
           <span className="absolute top-full left-1/2 -translate-x-1/2 -mt-[1px] border-[6px] border-transparent border-t-slate-950" />

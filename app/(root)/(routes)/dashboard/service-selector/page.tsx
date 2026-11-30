@@ -79,7 +79,7 @@ const SERVICES: Service[] = [
       },
       {
         id: "civil-partnership",
-        title: "We are civil partners",
+        title: "We are in a civil partnership",
         description: "We are in a registered civil partnership.",
       },
     ],
@@ -91,15 +91,73 @@ const SERVICES: Service[] = [
       "For couples who live together or plan to live together without marrying.",
     heading: "Cohabitation Agreement",
     subheading: "Tell us a little more about your living arrangements.",
-    question: null,
+    question: "Which best describes your situation?",
     accent: "from-emerald-400 to-teal-600",
-    situations: null,
+    situations: [
+      {
+        id: "living-together",
+        title: "We currently live together",
+        description: "We already share a home.",
+      },
+      {
+        id: "planning",
+        title: "We are planning to live together",
+        description: "We intend to share a home.",
+      },
+    ],
   },
 ];
 
-const CONFIRMATIONS = [
-  { id: "residency", label: "I reside in England or Wales." },
+const SETUP_HEADINGS: Record<ServiceId, { title: string; subtitle: string; section1: string }> = {
+  prenup: {
+    title: "Let's Set Up Your Prenuptial Agreement",
+    subtitle: "Tell us a little about your plans so we can prepare the right agreement for you.",
+    section1: "Ceremony Type",
+  },
+  postnup: {
+    title: "Let's Set Up Your Postnuptial Agreement",
+    subtitle: "Tell us a little about your situation so we can prepare the right agreement for you.",
+    section1: "Your Relationship",
+  },
+  cohabitation: {
+    title: "Let's Set Up Your Cohabitation Agreement",
+    subtitle: "Tell us a little about your living arrangements so we can prepare the right agreement for you.",
+    section1: "Living Arrangements",
+  },
+};
+
+// Shown on the summary panel; the amount charged always comes from the server
+// (the payment page reads it from GET /payments/cases/:id).
+const SERVICE_PRICE: Record<ServiceId, string> = {
+  prenup: "£499",
+  postnup: "£549",
+  cohabitation: "£399",
+};
+
+const SUMMARY_INCLUDES = [
+  "Guided online questionnaires",
+  "Professionally prepared agreement",
+  "Financial disclosure process",
+  "Independent legal advice",
+  "Final document for review and signing",
 ];
+
+const RESIDENCY = { id: "residency", label: "I reside in England or Wales." };
+
+/** The confirmations asked for each service. */
+function confirmationsFor(service: ServiceId) {
+  if (service === "prenup") {
+    return [
+      {
+        id: "ceremonyTiming",
+        label:
+          "My wedding or ceremony is more than 28 days away, and there is sufficient time to complete the prenuptial agreement process before the date.",
+      },
+      RESIDENCY,
+    ];
+  }
+  return [RESIDENCY];
+}
 
 function ServiceIcon({ id }: { id: ServiceId }) {
   const common = "h-5 w-5 text-white";
@@ -258,7 +316,9 @@ export default function ServiceSelector({
   const existingType = savedType ?? cases.agreementType;
   const existingChoice = fromAgreementType(existingType);
 
-  const serviceId: ServiceId = choice?.service ?? existingChoice?.service ?? defaultService;
+  // The normal flow offers the Prenuptial Agreement only. A case that already
+  // holds another service (chosen before, or via /dashboard2) still shows it.
+  const serviceId: ServiceId = existingChoice?.service ?? choice?.service ?? defaultService;
   const situation: string = choice?.situation ?? existingChoice?.situation ?? "";
 
   const service = useMemo(
@@ -266,6 +326,8 @@ export default function ServiceSelector({
     [serviceId],
   );
   
+  const CONFIRMATIONS = confirmationsFor(serviceId);
+  const setup = SETUP_HEADINGS[serviceId];
   const allConfirmed = CONFIRMATIONS.every((c) => confirmed[c.id]);
 
   const requiresSituation = Boolean(service.situations?.length);
@@ -274,11 +336,6 @@ export default function ServiceSelector({
   const chosenLabel = agreementTypeLabel(existingType);
   const canContinue =
     (!requiresSituation || Boolean(situation)) && allConfirmed && !isSaving;
-
-  const selectService = (id: ServiceId) => {
-    if (id === serviceId || isReadOnly) return;
-    setChoice({ service: id, situation: "" });
-  };
 
   const selectSituation = (id: string) => {
     if (isReadOnly) return;
@@ -344,12 +401,32 @@ export default function ServiceSelector({
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50">
       <div className="relative mx-auto max-w-5xl px-4 py-6 sm:px-20 lg:py-8">
+        <div className="mb-6 flex items-center justify-between border-b border-slate-200 pb-3">
+          <span className="text-base font-bold tracking-tight text-slate-900">Let&apos;s Prenup</span>
+          <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5 text-emerald-500" aria-hidden>
+              <path
+                fillRule="evenodd"
+                d="M10 1.9 3.5 4.3v5c0 4.2 2.8 7.6 6.5 8.8 3.7-1.2 6.5-4.6 6.5-8.8v-5zm3.2 6.3-4 4a.8.8 0 0 1-1.1 0l-2-2a.8.8 0 1 1 1.1-1.1l1.5 1.4 3.4-3.4a.8.8 0 0 1 1.1 1.1z"
+                clipRule="evenodd"
+              />
+            </svg>
+            Secure &amp; Confidential
+          </span>
+        </div>
+
         <div className="mb-6 text-center lg:mb-8">
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            {isReadOnly
-              ? "Your selected service"
-              : "Which agreement is right for you?"}
+            {isReadOnly ? "Your selected service" : setup.title}
           </h1>
+          {!isReadOnly && (
+            <>
+              <p className="mt-2 text-sm text-slate-500">{setup.subtitle}</p>
+              <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-violet-600">
+                Progress: 1 of 2
+              </p>
+            </>
+          )}
         </div>
 
         {isReadOnly && (
@@ -374,62 +451,40 @@ export default function ServiceSelector({
         )}
 
         <div className="grid gap-5 lg:grid-cols-[minmax(0,320px)_1fr] lg:gap-6">
-          <div
-            role="radiogroup"
-            aria-label="Service"
-            className="flex flex-col gap-2.5"
-          >
-            {SERVICES.map((s) => {
-              const active = s.id === serviceId;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={isReadOnly}
-                  onClick={() => selectService(s.id)}
-                  className={`group relative flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-all duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 ${
-                    active
-                      ? "border-violet-500 bg-white shadow-xl shadow-violet-200/60"
-                      : isReadOnly
-                        ? "border-slate-200 bg-white/60 opacity-60"
-                        : "border-slate-200 bg-white/60 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-white hover:shadow-lg hover:shadow-slate-200/70"
-                  } ${isReadOnly ? "cursor-default" : ""}`}
-                >
-                  {active && (
-                    <span className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-violet-500 to-indigo-600" />
-                  )}
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${s.accent} shadow-md transition-transform duration-200 ${
-                      active ? "scale-105" : "group-hover:scale-105"
-                    }`}
-                  >
-                    <ServiceIcon id={s.id} />
+          {/* Agreement summary */}
+          <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-lg shadow-slate-200/60 sm:p-6">
+            <div className="flex items-center gap-3">
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${service.accent} shadow-md`}
+              >
+                <ServiceIcon id={service.id} />
+              </span>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Agreement Summary
+                </p>
+                <h2 className="text-base font-bold text-slate-900">{service.title}</h2>
+              </div>
+            </div>
+            <div className="mt-5 flex items-baseline gap-2">
+              <span className="text-3xl font-bold tracking-tight text-slate-900">
+                {SERVICE_PRICE[service.id]}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">One-time payment per couple</p>
+            <div className="my-5 h-px bg-slate-100" />
+            <p className="mb-3 text-sm font-semibold text-slate-900">Your agreement includes:</p>
+            <ul className="space-y-2.5">
+              {SUMMARY_INCLUDES.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-[13px] text-slate-700">
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
+                    <CheckIcon className="h-2.5 w-2.5" />
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={`block text-sm font-semibold ${active ? "text-violet-700" : "text-slate-900"}`}
-                    >
-                      {s.title}
-                    </span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
-                      {s.short}
-                    </span>
-                  </span>
-                  <span
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
-                      active
-                        ? "border-violet-600 bg-violet-600 text-white"
-                        : "border-slate-300 text-transparent"
-                    }`}
-                  >
-                    <CheckIcon />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </aside>
 
           <div
             key={service.id}
@@ -457,7 +512,10 @@ export default function ServiceSelector({
             {requiresSituation && (
               <fieldset>
                 <legend className="mb-3 text-sm font-semibold text-slate-900">
-                  {service.question}
+                  <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Section 1 – {setup.section1}
+                  </span>
+                  1. {service.question}
                 </legend>
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {service?.situations?.map((opt) => {
@@ -511,7 +569,10 @@ export default function ServiceSelector({
             {/* Confirmations — only asked when the selection can still be made */}
             <fieldset className={`mt-6 ${isReadOnly ? "hidden" : ""}`}>
               <legend className="mb-3 text-sm font-semibold text-slate-900">
-                Please confirm the following
+                <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Section 2 – Confirmations
+                </span>
+                2. Please confirm the following
               </legend>
               <div className="space-y-2.5">
                 {CONFIRMATIONS?.map((c) => {
@@ -581,7 +642,7 @@ export default function ServiceSelector({
                   onClick={handleContinue}
                   className="group mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-violet-300/50 transition-all hover:shadow-xl hover:shadow-violet-300/70 hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
                 >
-                  {isSaving ? "Saving..." : "Continue"}
+                  {isSaving ? "Saving..." : isPaid ? "Continue" : "Continue to Payment"}
                   {!isSaving && <ArrowRight />}
                 </button>
                 {!canContinue && (

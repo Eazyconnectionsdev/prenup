@@ -355,41 +355,41 @@ const complexityGates: {
     key: "pregnancyOrAdoption",
     tag: "Pregnancy",
     question:
-      "Is either partner currently pregnant, or are you in the active stages of adopting a child?",
+      "Is either of you currently pregnant, or actively pursuing adoption?",
     icon: Baby,
   },
   {
     key: "sharedBusiness",
     tag: "Shared Commerce",
-    question: "Are you and your partner both involved in owning or running the same company?",
+    question: "Do you jointly own, operate or manage a business?",
     icon: Briefcase,
   },
   {
     key: "financialReliance",
     tag: "Financial Reliance",
     question:
-      "Is one of you currently out of work, on extended sick leave, or relying on the other partner for financial support?",
+      "Is either of you financially dependent on the other, unable to work, or on extended sick leave?",
     icon: HelpingHand,
   },
   {
     key: "coOwnedRealEstate",
     tag: "Co-Owned Real Estate",
     question:
-      "Is your primary home (or shared property) co-owned with a third party, like a parent or outside investor?",
+      "Is your family home or another property jointly owned with someone outside your relationship?",
     icon: Home,
   },
   {
     key: "highValueAssets",
     tag: "High-Value Threshold",
     question:
-      "To the best of your knowledge, do your combined net global assets exceed a total valuation of £3,000,000 (3 million Pounds)?",
+      "Do your combined worldwide net assets have an estimated value of £3 million or more?",
     icon: Gem,
   },
   {
     key: "priorDependents",
-    tag: "Prior Dependents",
+    tag: "Prior Dependants",
     question:
-      "Do you have any children from previous relationships, or from your current relationship, living inside your household?",
+      "Does a child from either of your current or previous relationships live with you, either full-time or part-time?",
     icon: Users,
   },
 ];
@@ -397,6 +397,9 @@ const complexityGates: {
 /* ---------------------------------------------------------------------- */
 /* Defaults                                                                */
 /* ---------------------------------------------------------------------- */
+
+const INHERITANCE_AMOUNT_TOOLTIP =
+  "Enter the inheritance amount in the currency in which it is expected to be received or has been received. If the inheritance is in a foreign currency, select that currency and provide an approximate equivalent value in GBP (£), if known. If the inheritance amount is not yet known, you can leave these fields blank.";
 
 function makeInheritanceEntry(): InheritanceEntry {
   return {
@@ -457,6 +460,20 @@ export default function MatrimonialAgreementPage() {
   const user = useSelector((state: RootState) => state.auth.user);
   const cases = useSelector((state: RootState) => state.cases);
   const caseId = cases.caseId || user?.inviteCaseId;
+
+  // The recipient list shows each partner by name; the stored value stays
+  // "Partner 1" / "Partner 2".
+  const nameOf = (u: any) =>
+    u && typeof u === "object"
+      ? [u.firstName, u.middleName, u.lastName].filter(Boolean).join(" ").trim()
+      : "";
+  const partnerLabel = (side: "Partner 1" | "Partner 2") => {
+    const name =
+      side === "Partner 1"
+        ? nameOf((cases as any).owner)
+        : nameOf((cases as any).invitedUser) || (cases as any).invitedEmail || "";
+    return name ? `${name} (${side})` : side;
+  };
 
   // The joint section is read-only while the partner holds the pen or once
   // both partners have approved
@@ -602,9 +619,7 @@ export default function MatrimonialAgreementPage() {
         formData.reviewTriggerType === "Standard" ? formData.standardMilestones : [],
       customReviewTriggers:
         formData.reviewTriggerType === "Custom" ? formData.customReviewTriggers : "",
-      specialCircumstancesOverview: hasSpecialCircumstances
-        ? formData.specialCircumstancesOverview
-        : "",
+      specialCircumstancesOverview: formData.specialCircumstancesOverview,
     };
 
     // Checked on what will actually be sent, so a "Custom" box that was filled
@@ -811,8 +826,8 @@ export default function MatrimonialAgreementPage() {
                           className={fieldClasses}
                         >
                           <option value="">Select Recipient</option>
-                          <option value="Partner 1">Partner 1</option>
-                          <option value="Partner 2">Partner 2</option>
+                          <option value="Partner 1">{partnerLabel("Partner 1")}</option>
+                          <option value="Partner 2">{partnerLabel("Partner 2")}</option>
                         </select>
                       </div>
 
@@ -854,29 +869,47 @@ export default function MatrimonialAgreementPage() {
                       />
                     </div>
 
-                    <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                    <div
+                      className={`mb-1.5 grid grid-cols-1 gap-3.5 ${
+                        row.originalCurrency === "GBP" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                      }`}
+                    >
                       <div>
-                        <label className={subLabelClasses}>Original Amount</label>
+                        <div className="flex items-center">
+                          <label className={subLabelClasses}>Inheritance Amount</label>
+                          <Tooltip text={INHERITANCE_AMOUNT_TOOLTIP} />
+                        </div>
                         <input
                           type="number"
                           min={0}
-                          required
                           value={row.originalAmount}
                           onChange={(e) =>
-                            updateRow(setEntries, row.id, { originalAmount: e.target.value })
+                            updateRow(setEntries, row.id, {
+                              originalAmount: e.target.value,
+                              // In pounds the amount is its own GBP value.
+                              ...(row.originalCurrency === "GBP"
+                                ? { gbpEquivalent: e.target.value }
+                                : {}),
+                            })
                           }
-                          placeholder="Value"
+                          placeholder="Amount (if known)"
                           className={fieldClasses}
                         />
                       </div>
                       <div>
-                        <label className={subLabelClasses}>Original Currency</label>
+                        <label className={subLabelClasses}>Currency</label>
                         <select
-                          required
                           value={row.originalCurrency}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, { originalCurrency: e.target.value })
-                          }
+                          onChange={(e) => {
+                            const currency = e.target.value;
+                            updateRow(setEntries, row.id, {
+                              originalCurrency: currency,
+                              // GBP copies the amount across; another currency
+                              // needs the user's own approximate GBP figure,
+                              // never a live conversion.
+                              gbpEquivalent: currency === "GBP" ? row.originalAmount : "",
+                            });
+                          }}
                           className={fieldClasses}
                         >
                           {currencyOptions.map((currency) => (
@@ -886,20 +919,31 @@ export default function MatrimonialAgreementPage() {
                           ))}
                         </select>
                       </div>
-                      <div>
-                        <label className={subLabelClasses}>Est. GBP Value</label>
-                        <input
-                          type="number"
-                          min={0}
-                          required
-                          value={row.gbpEquivalent}
-                          onChange={(e) =>
-                            updateRow(setEntries, row.id, { gbpEquivalent: e.target.value })
-                          }
-                          placeholder="£ Equivalent"
-                          className={fieldClasses}
-                        />
-                      </div>
+                      {row.originalCurrency !== "GBP" && (
+                        <div>
+                          <label className={subLabelClasses}>Estimated Value (£)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={row.gbpEquivalent}
+                            onChange={(e) =>
+                              updateRow(setEntries, row.id, { gbpEquivalent: e.target.value })
+                            }
+                            placeholder="Approximate GBP equivalent"
+                            className={fieldClasses}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div className={`${captionClasses} mb-3.5`}>
+                      {row.originalCurrency === "GBP"
+                        ? "The amount entered is used as the estimated value in pounds (£)."
+                        : "Please enter an approximate equivalent value in pounds (£), if known. We do not convert it using a live exchange rate."}{" "}
+                      {row.inheritanceStatus === "FutureExpectation"
+                        ? "As this inheritance is only expected, the amount and value are estimates."
+                        : row.inheritanceStatus === "PendingProbate"
+                          ? "You can enter the actual amount or its current estimated value."
+                          : ""}
                     </div>
 
                     <div className="mb-3.5">
@@ -1277,22 +1321,39 @@ export default function MatrimonialAgreementPage() {
           })}
         </div>
 
-        {hasSpecialCircumstances && (
-          <div className="mt-6 rounded-r-xl border border-[#FBD5D5] border-l-4 border-l-red-500 bg-red-50/40 p-5 md:p-6">
-            <span className="mb-3 inline-block rounded-full bg-red-500 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider text-white">
-              Case Complexity Context
+        {/* Always shown; required only when a circumstance above is flagged. */}
+        <div
+          className={`mt-6 rounded-r-xl border border-l-4 p-5 md:p-6 ${
+            hasSpecialCircumstances
+              ? "border-[#FBD5D5] border-l-red-500 bg-red-50/40"
+              : "border-[#E7E7F2] border-l-indigo-500 bg-slate-50/60"
+          }`}
+        >
+            <span
+              className={`mb-3 inline-block rounded-full px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider text-white ${
+                hasSpecialCircumstances ? "bg-red-500" : "bg-indigo-500"
+              }`}
+            >
+              Additional context
             </span>
-            <div className="flex items-center gap-2">
-              <label className="block text-sm font-bold text-red-600">
-                Special Circumstances Overview
-              </label>
-              <Tooltip text="Please provide any additional information that may assist your case manager and independent solicitors when reviewing your file." />
-            </div>
+            <label
+              className={`block text-sm font-bold ${hasSpecialCircumstances ? "text-red-600" : "text-slate-900"}`}
+            >
+              Additional Information for Your Legal Team
+              {!hasSpecialCircumstances && (
+                <span className="ml-1 font-normal text-slate-500">(optional)</span>
+              )}
+            </label>
+            <p className="mt-1 text-xs text-slate-600">
+              Please provide any additional information about the circumstances you have
+              identified above. This will help your legal team understand your situation and
+              determine whether further information or legal consideration is required.
+            </p>
             <textarea
               rows={4}
               value={formData.specialCircumstancesOverview}
               onChange={(e) => setField("specialCircumstancesOverview", e.target.value)}
-              placeholder="You have indicated one or more special circumstances above. Please provide a brief overview or summary of these items so your dedicated case manager and independent lawyers can prepare your file correctly..."
+              placeholder="Add any details your legal team should know..."
               className={fieldClassesFor(
                 `mt-3 ${fieldClasses}`,
                 errors.specialCircumstancesOverview,
@@ -1302,8 +1363,7 @@ export default function MatrimonialAgreementPage() {
               error={errors.specialCircumstancesOverview}
               path="specialCircumstancesOverview"
             />
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );
