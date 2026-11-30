@@ -325,8 +325,9 @@ export default function PaymentPage() {
         <div className="mx-auto max-w-md lg:ml-auto lg:mr-10">
           <div className="flex items-center justify-between">
             <Link
-              href={BACK_HREF}
+              href={SERVICE_SELECTOR_HREF}
               className="inline-flex items-center gap-2 text-sm text-white/80 transition hover:text-white"
+              aria-label="Back to service selection"
             >
               <BackArrow />
               LetsPrenup

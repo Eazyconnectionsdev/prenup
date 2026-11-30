@@ -527,9 +527,11 @@ export default function MatrimonialAgreementPage() {
       ?.personalInformation;
     return [p?.firstName, p?.lastName].filter(Boolean).join(" ").trim();
   };
+  const labelFor = (name: string, side: "Partner 1" | "Partner 2") =>
+    name ? `${name} (${side})` : side;
   const recipientOptions = [
-    { value: "Partner 1", label: fullNameOf(cases.myInformation) || "Partner 1" },
-    { value: "Partner 2", label: fullNameOf(cases.partnerInformation) || "Partner 2" },
+    { value: "Partner 1", label: labelFor(fullNameOf(cases.myInformation), "Partner 1") },
+    { value: "Partner 2", label: labelFor(fullNameOf(cases.partnerInformation), "Partner 2") },
   ];
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -679,9 +681,8 @@ export default function MatrimonialAgreementPage() {
         formData.reviewTriggerType === "Standard" ? formData.standardMilestones : [],
       customReviewTriggers:
         formData.reviewTriggerType === "Custom" ? formData.customReviewTriggers : "",
-      specialCircumstancesOverview: hasSpecialCircumstances
-        ? formData.specialCircumstancesOverview
-        : "",
+      // Always sent: the box is shown (optional) even when nothing is flagged.
+      specialCircumstancesOverview: formData.specialCircumstancesOverview,
     };
 
     // Checked on what will actually be sent, so a "Custom" box that was filled
@@ -1419,16 +1420,29 @@ export default function MatrimonialAgreementPage() {
           })}
         </div>
 
-        {hasSpecialCircumstances && (
-          <div className="mt-6 rounded-r-xl border border-[#FBD5D5] border-l-4 border-l-red-500 bg-red-50/40 p-5 md:p-6">
-            <span className="mb-3 inline-block rounded-full bg-red-100 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider text-red-700">
+        {/* Always shown; required only when a circumstance above is flagged. */}
+        <div
+          className={`mt-6 rounded-r-xl border border-l-4 p-5 md:p-6 ${
+            hasSpecialCircumstances
+              ? "border-[#FBD5D5] border-l-red-500 bg-red-50/40"
+              : "border-[#E7E7F2] border-l-indigo-500 bg-slate-50/60"
+          }`}
+        >
+            <span
+              className={`mb-3 inline-block rounded-full px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider ${
+                hasSpecialCircumstances ? "bg-red-100 text-red-700" : "bg-indigo-100 text-indigo-700"
+              }`}
+            >
               Additional context
             </span>
             <label
               htmlFor="specialCircumstancesOverview"
-              className="block text-sm font-bold text-red-700"
+              className={`block text-sm font-bold ${hasSpecialCircumstances ? "text-red-700" : "text-slate-900"}`}
             >
               Additional Information for Your Legal Team
+              {!hasSpecialCircumstances && (
+                <span className="ml-1 font-normal text-slate-500">(optional)</span>
+              )}
             </label>
             <p className="mt-1 text-[12.5px] leading-relaxed text-slate-600">
               Please provide any additional information about the circumstances you have identified
@@ -1450,8 +1464,7 @@ export default function MatrimonialAgreementPage() {
               error={errors.specialCircumstancesOverview}
               path="specialCircumstancesOverview"
             />
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );

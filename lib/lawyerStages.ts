@@ -14,7 +14,10 @@ export type LawyerStage =
 export interface LawyerAssignment {
   _id: string;
   caseNumber: string;
-  side: "P1" | "P2";
+  /** null on an archived case this lawyer did not act on. */
+  side: "P1" | "P2" | null;
+  /** false only on archived cases this lawyer did not act on (scope=archived). */
+  assignedToMe?: boolean;
   stage: LawyerStage;
   workflowStatus: string;
   agreementType: string | null;
@@ -22,6 +25,7 @@ export interface LawyerAssignment {
   applicantName: string;
   applicantEmail: string;
   partnerName: string;
+  partnerEmail?: string;
   dateAssigned: string | null;
   stageEnteredAt: string | null;
   daysInStage: number | null;

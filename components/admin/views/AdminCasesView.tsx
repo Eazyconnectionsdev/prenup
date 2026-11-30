@@ -48,6 +48,9 @@ interface RawCaseItem {
   [key: string]: any;
 }
 
+const emailOf = (u: RawCaseItem["owner"]) =>
+  (u && typeof u === "object" ? u.email || "" : "").toLowerCase();
+
 interface FormattedCase {
   id: string;
   caseNumber: string;
@@ -192,6 +195,9 @@ export const AdminCasesView: React.FC = () => {
         c.caseNumber.toLowerCase().includes(query) ||
         c.p1.toLowerCase().includes(query) ||
         c.p2.toLowerCase().includes(query) ||
+        emailOf(c.raw.owner).includes(query) ||
+        emailOf(c.raw.invitedUser).includes(query) ||
+        String(c.raw.invitedEmail || "").toLowerCase().includes(query) ||
         c.workflowStatus.toLowerCase().includes(query) ||
         c.caseManager.toLowerCase().includes(query)
     );
@@ -231,7 +237,7 @@ export const AdminCasesView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by case #, partner, or status..."
+              placeholder="Search by case #, applicant, partner, email or status..."
               className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-violet-500 bg-slate-50/50"
             />
             {searchQuery && (

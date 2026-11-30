@@ -238,6 +238,7 @@ const inheritanceEntry = rowShape({
   // The amount may not be known yet, especially for an expected inheritance.
   originalAmount: optionalAmount("Inheritance amount"),
   originalCurrency: optionalText(10),
+  // Optional: the amount may not be known yet (in GBP it is copied from the amount).
   gbpEquivalent: optionalAmount("Estimated value (£)"),
   basisOfEstimate: optionalText(1000),
   ...treatmentShape,

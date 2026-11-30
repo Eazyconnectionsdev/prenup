@@ -15,6 +15,7 @@ import {
   Save,
   CheckCircle2,
   Loader2,
+  ClipboardList,
 } from "lucide-react";
 
 import PersonalInformation from "./forms/PersonalInformation";
@@ -28,6 +29,10 @@ import JointIncome from "./forms/JointIncome";
 import JointLiabilities from "./forms/JointLiabilities";
 
 import Axios from "@/lib/ApiConfig";
+import {
+  MatrimonialAgreementView,
+  PreLawyerQuestionnaireView,
+} from "@/components/caseShared/QuestionnaireReadOnly";
 import type { ActiveJointSection, ActiveParty, ActiveSection, Props } from "@/types/case-detail/tabs/forms-tab";
 
 /**
@@ -110,6 +115,11 @@ const STEP_MAP = {
     field: "jointLiabilitiesAndDebts",
   },
 
+  "matrimonial-agreement": {
+    section: "jointInformation",
+    field: "matrimonialAgreement",
+  },
+
   "solicitor-details": {
     section: "independentLegalAdvice",
     field: "solicitorDetails",
@@ -132,6 +142,7 @@ export default function FormsViewTab({
   caseData,
   isCmEditing,
   setIsCmEditing,
+  readOnly = false,
 }: Props) {
   const [activeParty, setActiveParty] =
     useState<ActiveParty>("user1");
@@ -311,6 +322,10 @@ export default function FormsViewTab({
       return map[activeSection];
     }
 
+    if (activeParty === "prelawyer") {
+      return "lawyer-questionnaire";
+    }
+
     const jointMap: Record<
       ActiveJointSection,
       StepKey
@@ -318,6 +333,7 @@ export default function FormsViewTab({
       assets: "joint-assets",
       income: "joint-income-and-revenue",
       liabilities: "joint-liabilities-and-debts",
+      matrimonial: "matrimonial-agreement",
     };
 
     return jointMap[activeJointSection];
@@ -501,11 +517,14 @@ export default function FormsViewTab({
       "joint-liabilities-and-debts":
         "Joint Liabilities & Debts",
 
+      "matrimonial-agreement":
+        "Matrimonial Agreement & Intentions",
+
       "solicitor-details":
         "Solicitor Details",
 
       "lawyer-questionnaire":
-        "Lawyer Questionnaire",
+        "Pre-Lawyer Questionnaire",
 
       "review-and-sign":
         "Review & Sign",
@@ -513,6 +532,11 @@ export default function FormsViewTab({
 
     return titles[currentStep];
   }, [currentStep]);
+
+  // Matrimonial Agreement and the pre-lawyer questionnaire are shown read-only.
+  const readOnlySection =
+    activeParty === "prelawyer" ||
+    (activeParty === "joint" && activeJointSection === "matrimonial");
 
   return (
     <div className="max-w-7xl mx-auto p-6 space-y-6">
@@ -539,7 +563,9 @@ export default function FormsViewTab({
           </div>
         </div>
 
-        {!isCmEditing ? (
+        {readOnly ? (
+          <span className="text-xs font-semibold text-slate-600">Read only</span>
+        ) : !isCmEditing ? (
           <button
             type="button"
             onClick={enableCmEdit}
@@ -581,7 +607,7 @@ export default function FormsViewTab({
           PARTY CARDS
       ====================================================== */}
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
 
         <button
           type="button"
@@ -663,6 +689,33 @@ export default function FormsViewTab({
           </p>
         </button>
 
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveParty("prelawyer");
+            setSaved(false);
+            setSaveError("");
+          }}
+          className={`border rounded-xl p-5 text-left transition ${
+            activeParty === "prelawyer"
+              ? "bg-slate-900 text-white"
+              : "bg-white hover:bg-slate-50"
+          }`}
+        >
+          <div className="flex items-center gap-2 mb-2">
+            <ClipboardList size={18} />
+
+            <h3 className="font-bold">
+              Pre-Lawyer
+            </h3>
+          </div>
+
+          <p className="text-sm opacity-80">
+            Questionnaires (read only)
+          </p>
+        </button>
+
       </div>
 
 
@@ -670,7 +723,7 @@ export default function FormsViewTab({
           USER / PARTNER NAVIGATION
       ====================================================== */}
 
-      {activeParty !== "joint" && (
+      {(activeParty === "user1" || activeParty === "user2") && (
         <div className="flex flex-wrap gap-2">
 
           <button
@@ -840,6 +893,23 @@ export default function FormsViewTab({
             Joint Liabilities
           </button>
 
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveJointSection("matrimonial");
+              setSaved(false);
+              setSaveError("");
+            }}
+            className={`border rounded-lg px-4 py-2 ${
+              activeJointSection === "matrimonial"
+                ? "bg-slate-900 text-white"
+                : "bg-white"
+            }`}
+          >
+            Matrimonial Agreement
+          </button>
+
         </div>
       )}
 
@@ -867,7 +937,7 @@ export default function FormsViewTab({
 
           {/* SAVE FORM BUTTON */}
 
-          {isCmEditing && (
+          {isCmEditing && !readOnlySection && (
             <button
               type="button"
               onClick={saveCurrentForm}
@@ -926,7 +996,7 @@ export default function FormsViewTab({
               USER 1 / PARTNER FORMS
           ================================================== */}
 
-          {activeParty !== "joint" && (
+          {(activeParty === "user1" || activeParty === "user2") && (
             <>
 
               {activeSection === "personal" && (
@@ -1034,6 +1104,11 @@ export default function FormsViewTab({
           )}
 
 
+          {activeParty === "prelawyer" && (
+            <PreLawyerQuestionnaireView caseData={caseData} />
+          )}
+
+
           {/* =================================================
               JOINT FORMS
           ================================================== */}
@@ -1073,6 +1148,14 @@ export default function FormsViewTab({
               )}
 
 
+              {activeJointSection === "matrimonial" && (
+                <MatrimonialAgreementView
+                  data={joint?.matrimonialAgreement}
+                  caseData={caseData}
+                />
+              )}
+
+
               {activeJointSection === "liabilities" && (
                 <JointLiabilities
                   data={
@@ -1099,7 +1182,7 @@ export default function FormsViewTab({
             BOTTOM SAVE BUTTON
         ================================================== */}
 
-        {isCmEditing && (
+        {isCmEditing && !readOnlySection && (
           <div className="border-t bg-slate-50 px-6 py-4 flex justify-end">
 
             <button

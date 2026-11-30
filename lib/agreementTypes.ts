@@ -9,7 +9,9 @@ export type AgreementType =
   | "prenup-civil"
   | "postnup-marriage"
   | "postnup-civil"
-  | "cohabitation"
+  | "cohabitation" // legacy: before the living-arrangement question
+  | "cohabitation-living"
+  | "cohabitation-planning"
   | "help-choose";
 
 export type ServiceId = "prenup" | "postnup" | "cohabitation";
@@ -20,6 +22,8 @@ export const AGREEMENT_TYPE_LABELS: Record<AgreementType, string> = {
   "postnup-marriage": "Postnuptial Agreement (Marriage)",
   "postnup-civil": "Postnuptial Agreement (Civil Partnership)",
   cohabitation: "Cohabitation Agreement",
+  "cohabitation-living": "Cohabitation Agreement (Already Living Together)",
+  "cohabitation-planning": "Cohabitation Agreement (Planning to Live Together)",
   "help-choose": "Help Me Choose",
 };
 
@@ -30,6 +34,8 @@ export const AGREEMENT_TYPE_SHORT_LABELS: Record<AgreementType, string> = {
   "postnup-marriage": "Postnup (Marriage)",
   "postnup-civil": "Postnup (Civil Partnership)",
   cohabitation: "Cohabitation",
+  "cohabitation-living": "Cohabitation (Living Together)",
+  "cohabitation-planning": "Cohabitation (Planning to Live Together)",
   "help-choose": "Help Me Choose",
 };
 
@@ -41,6 +47,8 @@ export const AGREEMENT_TYPE_SERVICE_LABELS: Record<AgreementType, string> = {
   "postnup-marriage": "Postnup",
   "postnup-civil": "Postnup",
   cohabitation: "Cohabitation",
+  "cohabitation-living": "Cohabitation",
+  "cohabitation-planning": "Cohabitation",
   "help-choose": "Help Me Choose",
 };
 
@@ -50,6 +58,8 @@ export const AGREEMENT_TYPE_SITUATION_LABELS: Record<AgreementType, string> = {
   "postnup-marriage": "Marriage agreement",
   "postnup-civil": "Civil partnership agreement",
   cohabitation: "Living together agreement",
+  "cohabitation-living": "Already living together",
+  "cohabitation-planning": "Planning to live together",
   "help-choose": "We will help you choose",
 };
 
@@ -73,21 +83,19 @@ const TO_AGREEMENT_TYPE: Record<string, AgreementType> = {
   "prenup:civil-partnership": "prenup-civil",
   "postnup:married": "postnup-marriage",
   "postnup:civil-partnership": "postnup-civil",
+  "cohabitation:living-together": "cohabitation-living",
+  "cohabitation:planning": "cohabitation-planning",
 };
 
 export function toAgreementType(
   service: ServiceId,
   situation: string,
 ): AgreementType | null {
-  // Cohabitation is one agreement in law however the couple describe their
-  // living arrangements, so whichever situation the selector asks about, the
-  // backend enum has a single id for it.
-  if (service === "cohabitation") return "cohabitation";
   return TO_AGREEMENT_TYPE[`${service}:${situation}`] ?? null;
 }
 
-// What the backend stores -> the selector's own two choices. Cohabitation
-// cannot say which of its situations was picked, so it falls back to the first.
+// What the backend stores -> the selector's own two choices. Legacy
+// "cohabitation" cases never recorded a situation, so they show none.
 export function fromAgreementType(
   value?: string | null,
 ): { service: ServiceId; situation: string } | null {
@@ -100,8 +108,12 @@ export function fromAgreementType(
       return { service: "postnup", situation: "married" };
     case "postnup-civil":
       return { service: "postnup", situation: "civil-partnership" };
-    case "cohabitation":
+    case "cohabitation-living":
       return { service: "cohabitation", situation: "living-together" };
+    case "cohabitation-planning":
+      return { service: "cohabitation", situation: "planning" };
+    case "cohabitation":
+      return { service: "cohabitation", situation: "" };
     default:
       // "help-choose" has no equivalent here: the selector asks outright.
       return null;

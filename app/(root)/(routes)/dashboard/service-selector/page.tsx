@@ -118,8 +118,8 @@ const SERVICES: Service[] = [
     question: "Which best describes your situation?",
     asksCeremonyDate: false,
     accent: "from-emerald-400 to-teal-600",
-    // Both are the same agreement (see toAgreementType); the first id is the
-    // one fromAgreementType reads a saved cohabitation case back as.
+    // Each is its own agreement type (cohabitation-living / -planning, see
+    // toAgreementType); legacy "cohabitation" cases show neither selected.
     situations: [
       {
         id: "living-together",
@@ -127,7 +127,7 @@ const SERVICES: Service[] = [
         description: "We already share a home.",
       },
       {
-        id: "planning-to-live-together",
+        id: "planning",
         title: "We are planning to live together",
         description: "We intend to share a home.",
       },
@@ -143,6 +143,7 @@ const AGREEMENT_INCLUDES = [
   "Guided online questionnaires",
   "Professionally prepared agreement",
   "Financial disclosure process",
+  "Independent legal advice",
   "Final document for review and signing",
 ];
 
@@ -602,6 +603,20 @@ export default function ServiceSelector({
   return (
     <div className="relative min-h-screen overflow-hidden bg-slate-50">
       <div className="relative mx-auto max-w-5xl px-4 py-6 sm:px-20 lg:py-8">
+        <div className="mb-6 flex items-center justify-between border-b border-slate-200 pb-3">
+          <span className="text-base font-bold tracking-tight text-slate-900">Let&apos;s Prenup</span>
+          <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5 text-emerald-500" aria-hidden>
+              <path
+                fillRule="evenodd"
+                d="M10 1.9 3.5 4.3v5c0 4.2 2.8 7.6 6.5 8.8 3.7-1.2 6.5-4.6 6.5-8.8v-5zm3.2 6.3-4 4a.8.8 0 0 1-1.1 0l-2-2a.8.8 0 1 1 1.1-1.1l1.5 1.4 3.4-3.4a.8.8 0 0 1 1.1 1.1z"
+                clipRule="evenodd"
+              />
+            </svg>
+            Secure &amp; Confidential
+          </span>
+        </div>
+
         <div className="mb-6 text-center lg:mb-8">
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             {heading}

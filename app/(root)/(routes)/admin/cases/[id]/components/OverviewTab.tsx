@@ -10,6 +10,8 @@ function formatAgreementType(type?: string | null): string {
     "postnup-marriage": "Postnup — Marriage",
     "postnup-civil": "Postnup — Civil Partnership",
     cohabitation: "Cohabitation Agreement",
+    "cohabitation-living": "Cohabitation — Already Living Together",
+    "cohabitation-planning": "Cohabitation — Not Living Together",
     "help-choose": "Custom Prenuptial Agreement",
   };
   return map[type] || type.replace(/-/g, " ");
