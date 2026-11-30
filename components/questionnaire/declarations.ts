@@ -1,10 +1,14 @@
-import type { DeclarationKey, DeclarationsFormData } from "@/types/questionnaire/declarations";
+import type {
+  DeclarationsFormData,
+  RenderedDeclarationKey,
+} from "@/types/questionnaire/declarations";
 
-// Legal declaration fields and wording, shared by the couple's form, the
-// partner's read-only view and the case manager / admin / lawyer views.
+// Legal declaration fields, shared by the editable form and the partner's read-only view
 export const initialDeclarations: DeclarationsFormData = {
   agreementObjectives: "",
   livingSituationFuture: "",
+  // Asked by the staff views (via `sections/LegalDeclarationFields`) only; the
+  // couple's own page does not collect these yet, so they stay blank there.
   hasPreviousAgreement: "",
   previousAgreementType: "",
   previousAgreementStatus: "",
@@ -17,14 +21,104 @@ export const initialDeclarations: DeclarationsFormData = {
   confirmCostSharing: false,
   confirmUndueInfluence: false,
   confirmIla: false,
-  confirmFinancialDisclosure: false,
   confirmPlatformDisclaimer: false,
   confirmAccuracy: false,
 };
 
-/* ---------------------------------------------------------------------- */
-/* Background questions                                                    */
-/* ---------------------------------------------------------------------- */
+export const DECLARATIONS: {
+  id: string;
+  name: RenderedDeclarationKey;
+  title: string;
+  description: string;
+  tooltip?: string;
+  /**
+   * What ticking the box confirms, shown under the description. Optional
+   * because these entries carry the wording in `tooltip` instead; the shared
+   * `CheckCard` renders whichever is given.
+   */
+  acknowledgement?: string;
+}[] = [
+  {
+    id: "confirm_personal_effects",
+    name: "confirmPersonalEffects",
+    title: "Personal Possessions",
+    description:
+      "Do you agree that each person's clothing, jewellery, personal belongings, and other personal possessions should remain their own separate property unless you both agree otherwise?",
+    tooltip:
+      "Personal possessions typically include clothing, jewellery, watches, mobile phones, and other items acquired for personal use.",
+  },
+  {
+    id: "confirm_household_division",
+    name: "confirmHouseholdDivision",
+    title: "Division of Household Items",
+    description:
+      "Do you agree that household items and shared possessions (excluding separately owned property) should be dealt with fairly and reasonably, or otherwise in accordance with the terms of this agreement?",
+    tooltip:
+      "Household items generally include shared furniture, appliances, electronics, and other jointly used possessions.",
+  },
+  {
+    id: "acknowledge_court_children",
+    name: "acknowledgeCourtChildren",
+    title: "Children's Welfare",
+    description:
+      "We understand that no agreement can restrict the power of a court to make decisions that are in the best interests of any children.",
+    tooltip:
+      "UK courts always retain the power to make decisions in the best interests of a child, regardless of any agreement between the parties.",
+  },
+  {
+    id: "confirm_cost_sharing",
+    name: "confirmCostSharing",
+    title: "Agreement Costs",
+    description:
+      "Do you agree that the costs associated with preparing this agreement will normally be shared equally unless otherwise agreed between you?",
+    tooltip:
+      "Parties may agree to share costs equally or in another manner agreed between them.",
+  },
+  {
+    id: "confirm_undue_influence",
+    name: "confirmUndueInfluence",
+    title: "Undue Influence",
+    description:
+      "Do you understand that one person contributing more towards the costs of preparing this agreement does not, by itself, indicate pressure, coercion, or undue influence?",
+    tooltip:
+      "One party contributing more financially towards the agreement does not automatically mean the agreement was entered into under pressure or coercion.",
+  },
+  {
+    id: "confirm_ila",
+    name: "confirmIla",
+    title: "Independent Legal Advice",
+    description:
+      "We understand that each party is strongly encouraged to obtain independent legal advice before signing any agreement and that failure to do so may affect its enforceability.",
+    tooltip:
+      "Each party is strongly encouraged to obtain independent legal advice before signing, and failure to do so may affect enforceability.",
+  },
+  {
+    id: "confirm_platform_disclaimer",
+    name: "confirmPlatformDisclaimer",
+    title: "Platform Disclaimer",
+    description:
+      "We understand that Let's Prenup assists in preparing an initial draft of our agreement and does not provide legal advice. We acknowledge that independent legal advice should be obtained before signing any agreement.",
+    tooltip:
+      "Let's Prenup assists in preparing an initial draft of your agreement but does not provide legal advice or representation. Independent legal advice should be obtained before signing any agreement.",
+  },
+  {
+    id: "confirm_accuracy",
+    name: "confirmAccuracy",
+    title: "Final Confirmation",
+    description:
+      "I confirm that I have read and understood the declarations above and that the information provided throughout this section is true, complete, and accurate to the best of my knowledge.",
+    tooltip:
+      "By proceeding, you confirm that you have read and understood the declarations above and that the information you have provided throughout this section is true, complete, and accurate to the best of your knowledge.",
+  },
+];
+/* -------------------------------------------------------------------------- */
+/*  Wording for the questions the staff views ask                             */
+/*                                                                            */
+/*  Used by `components/questionnaire/sections/LegalDeclarationFields`. Kept   */
+/*  here so the couple's page can adopt the same wording when it takes these   */
+/*  questions on.                                                             */
+/* -------------------------------------------------------------------------- */
+
 
 export const BACKGROUND_INTRO =
   "These questions help identify matters that may need to be considered by your solicitor. They are not, by themselves, terms of your agreement.";
@@ -99,100 +193,6 @@ export const INTERNATIONAL_TOOLTIP =
 export const INTERNATIONAL_DETAIL_LABEL =
   "Briefly describe the countries, assets, or relocation plans involved";
 
-/* ---------------------------------------------------------------------- */
-/* Declarations of understanding                                           */
-/* ---------------------------------------------------------------------- */
 
 export const DECLARATIONS_INTRO =
   "Please read each statement and confirm your understanding. These acknowledgements record your understanding; they do not replace independent legal advice.";
-
-export const DECLARATIONS: {
-  id: string;
-  name: DeclarationKey;
-  title: string;
-  /** The information the person reads. */
-  description: string;
-  /** What ticking the box confirms. */
-  acknowledgement: string;
-}[] = [
-  {
-    id: "confirm_personal_effects",
-    name: "confirmPersonalEffects",
-    title: "Personal Possessions",
-    description:
-      "Personal belongings, such as clothing, footwear, jewellery, personal accessories and items used exclusively by one person, may be treated as that person's separate property. The agreement should make clear how you intend these items to be treated.",
-    acknowledgement:
-      "I understand that the treatment of personal possessions should be addressed in the terms of the agreement, where relevant.",
-  },
-  {
-    id: "confirm_household_division",
-    name: "confirmHouseholdDivision",
-    title: "Division of Household Items",
-    description:
-      "Household contents and shared items may need to be dealt with separately from individually owned property or major assets. Their treatment should be clearly addressed in the agreement where relevant.",
-    acknowledgement:
-      "I understand that the treatment of household items should be addressed in the terms of the agreement, where relevant.",
-  },
-  {
-    id: "acknowledge_court_children",
-    name: "acknowledgeCourtChildren",
-    title: "Children's Welfare",
-    description:
-      "A prenuptial agreement cannot determine or restrict decisions a court may need to make about the welfare, care or financial needs of any children. The court retains its legal powers in relation to children.",
-    acknowledgement: "I understand this principle.",
-  },
-  {
-    id: "confirm_cost_sharing",
-    name: "confirmCostSharing",
-    title: "Agreement & Legal Advice Costs",
-    description:
-      "The parties can agree how the costs of preparing the agreement will be shared. Each person is generally responsible for their own independent solicitor's fees unless another arrangement is agreed.",
-    acknowledgement:
-      "I understand how agreement preparation and legal advice costs may be dealt with.",
-  },
-  {
-    id: "confirm_undue_influence",
-    name: "confirmUndueInfluence",
-    title: "Voluntariness & Absence of Undue Influence",
-    description:
-      "You should be able to participate in this process freely, without pressure, threats, coercion or undue influence. A difference in who pays the costs does not, by itself, establish whether pressure or undue influence has occurred.",
-    acknowledgement:
-      "I confirm that I am participating in this process voluntarily and without pressure or coercion.",
-  },
-  {
-    id: "confirm_ila",
-    name: "confirmIla",
-    title: "Independent Legal Advice",
-    description:
-      "Each person should obtain independent legal advice from their own solicitor before signing. A solicitor can explain the proposed terms, their legal effect and the possible consequences for that person.",
-    acknowledgement:
-      "I understand the importance of obtaining independent legal advice from my own solicitor.",
-  },
-  {
-    id: "confirm_financial_disclosure",
-    name: "confirmFinancialDisclosure",
-    title: "Full & Frank Financial Disclosure",
-    description:
-      "You should provide complete, accurate and up-to-date information about your financial circumstances, including relevant assets, income, business interests and liabilities in the UK and abroad. You should also disclose any material changes before the agreement is signed.",
-    acknowledgement:
-      "I understand my responsibility to provide full and accurate financial disclosure.",
-  },
-  {
-    id: "confirm_platform_disclaimer",
-    name: "confirmPlatformDisclaimer",
-    title: "Platform Scope & Non-Binding Draft",
-    description:
-      "Let's Prenup provides document-preparation and case-administration tools, not legal advice. Completing this questionnaire or generating a draft does not, by itself, create a legally binding prenuptial agreement. The final document should be reviewed with independent solicitors and properly completed and signed.",
-    acknowledgement:
-      "I understand the role of the platform and that this step does not finalise an agreement.",
-  },
-  {
-    id: "confirm_accuracy",
-    name: "confirmAccuracy",
-    title: "Final Confirmation",
-    description:
-      "I confirm that I have read and understood the declarations above and that the information I have provided in this section is true, complete and accurate to the best of my knowledge and belief.",
-    acknowledgement:
-      "I confirm that my answers and acknowledgements in this section are accurate and complete.",
-  },
-];

@@ -176,3 +176,82 @@
   animation: sunset-aurora 15s ease-in-out infinite;
 }
 
+
+/* ================================================================== */
+/* Save confirmation toast -- see lib/save-toast.tsx                   */
+/*                                                                     */
+/* Everything here is scoped behind .save-toast, so the app's other    */
+/* toasts keep the react-toastify defaults. Each override also names   */
+/* the Toastify class it replaces: react-toastify v11 injects its      */
+/* stylesheet into <head> at runtime, which lands *after* this file,   */
+/* so these rules have to win on specificity rather than on order.     */
+/* ================================================================== */
+
+.Toastify__toast-container .Toastify__toast.save-toast {
+  align-items: flex-start;
+  min-height: 0;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+  font-family: var(--font-sans), sans-serif;
+  overflow: hidden;
+}
+
+/* Belt and braces: `icon: false` already stops the element being rendered. */
+.save-toast .Toastify__toast-icon {
+  display: none;
+}
+
+.save-toast-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.save-toast-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #0f172a;
+}
+
+.save-toast-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: #16a34a;
+}
+
+/* Indented past the icon so it lines up under the title, not under the check. */
+.save-toast-description {
+  margin: 0;
+  padding-left: 26px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #64748b;
+}
+
+/* 6px countdown bar across the full width of the card's bottom edge. */
+.save-toast .Toastify__progress-bar--wrp {
+  height: 6px;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
+/* No faded trail behind the bar -- it empties against the white card. */
+.save-toast .Toastify__progress-bar--bg {
+  display: none;
+}
+
+.save-toast .Toastify__progress-bar.save-toast-progress {
+  height: 100%;
+  background: #16a34a;
+  opacity: 1;
+}
