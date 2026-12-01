@@ -1,9 +1,8 @@
 "use client";
 
-import { UpdateCaseSectionForm } from "@/components/caseManager/UpdateCaseSectionForm";
-import PersonalInformation from "../../components/forms/PersonalInformation";
+import { UpdateCasePersonalInformation } from "@/components/caseManager/UpdateCasePersonalInformation";
 
-// Same form the case detail Forms tab shows, so staff edit one version of it.
+// The same Personal Information form the couple fills in, saved to this case.
 export default function PersonalInformationPage() {
-  return <UpdateCaseSectionForm step="personal-information" field="personalInformation" Form={PersonalInformation} />;
+  return <UpdateCasePersonalInformation />;
 }

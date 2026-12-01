@@ -39,10 +39,15 @@ export interface VersionDetail {
   statusLabel?: string;
   uploadedByName: string;
   uploadedByRole: string;
+  /** Bucket URL, kept for provenance display. Not downloadable -- see hasPdf. */
   pdfUrl: string | null;
   roleTag?: string;
   uploadedAt: string;
-  fileUrl: string;
+  /** Bucket URL, kept for provenance display. Not downloadable -- see hasDocx. */
+  fileUrl: string | null;
+  /** Whether the API can serve each file. The download buttons use these. */
+  hasDocx?: boolean;
+  hasPdf?: boolean;
   fileName: string;
   fileSizeLabel: string;
   checksum: string;

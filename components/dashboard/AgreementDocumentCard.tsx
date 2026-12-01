@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, Loader2, RefreshCw } from "lucide-react";
 import {
+  downloadVersionFile,
   fetchAllVersions,
   fetchVersionDetail,
   generateUserAgreement,
+  saveBlob,
 } from "@/lib/api/agreement";
 import { agreementTypeLabel } from "@/lib/agreementTypes";
 import type { VersionDetail, VersionEntry } from "@/types/agreement";
@@ -110,30 +112,45 @@ export default function AgreementDocumentCard({
   const handleDownload = async (kind: FileKind) => {
     if (!caseId || !current) return;
     setDownloadError(null);
+    setDownloading(kind);
 
-    let version = detail;
-    if (!version || version.id !== current.id) {
-      setDownloading(kind);
-      const result = await fetchVersionDetail(caseId, current.id);
-      setDownloading(null);
-      if (!result.success) {
-        setDownloadError(result.error);
+    try {
+      // The detail call is still made first so a version with no PDF says so
+      // without a round trip that can only fail.
+      let version = detail;
+      if (!version || version.id !== current.id) {
+        const result = await fetchVersionDetail(caseId, current.id);
+        if (!result.success) {
+          setDownloadError(result.error);
+          return;
+        }
+        version = result.data;
+        setDetail(version);
+      }
+
+      const available = kind === "pdf" ? version.hasPdf : version.hasDocx;
+      if (available === false) {
+        setDownloadError(
+          kind === "pdf"
+            ? "This version has no PDF yet. Generating the agreement again will add one."
+            : "This version has no Word file.",
+        );
         return;
       }
-      version = result.data;
-      setDetail(version);
-    }
 
-    const url = kind === "pdf" ? version.pdfUrl : version.fileUrl;
-    if (!url) {
-      setDownloadError(
-        kind === "pdf"
-          ? "This version has no PDF to download yet."
-          : "This version has no Word file to download yet.",
-      );
-      return;
+      // Fetched from the API and saved here, rather than opening the bucket
+      // URL in a tab. The old call did that after awaiting the detail above,
+      // by which point the click's user activation was gone and the browser
+      // blocked the popup -- which is why the buttons appeared to do nothing.
+      const file = await downloadVersionFile(caseId, current.id, kind);
+      if (!file.success) {
+        setDownloadError(file.error);
+        return;
+      }
+      saveBlob(file.data.blob, file.data.fileName);
+    } finally {
+      setDownloading(null);
     }
-    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const rows: Row[] = [

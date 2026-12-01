@@ -19,6 +19,7 @@ import {
   releaseCheckout,
   checkInDocument,
   downloadVersionFile,
+  saveBlob,
   compareDocumentVersions,
   fetchCaseDetails,
 } from "@/lib/api/agreement";
@@ -139,10 +140,18 @@ export default function AgreementPage() {
     if (checkOutResult.success) {
       await refreshLockStatus();
 
-      const { url, fileName } = checkOutResult.data;
-      const downloadResult = await downloadVersionFile(url, fileName);
-      if (!downloadResult.success) {
-        setDownloadError(downloadResult.error);
+      // Fetched through the API by version id rather than from the `url` the
+      // check-out returns: that is a bucket URL with no Content-Disposition,
+      // and reading it from the page would need CORS on the bucket.
+      const download = await downloadVersionFile(
+        CASE_ID,
+        checkOutResult.data.versionId,
+        "docx",
+      );
+      if (download.success) {
+        saveBlob(download.data.blob, download.data.fileName);
+      } else {
+        setDownloadError(download.error);
       }
     } else {
       setCheckOutError(checkOutResult.error);
