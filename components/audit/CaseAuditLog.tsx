@@ -5,6 +5,7 @@ import { Eye, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { Modal } from "@/components/modals";
 import {
   auditActionLabel,
+  auditEntityLabel,
   auditRoleLabel,
   auditUser,
   fetchCaseAuditLog,
@@ -276,12 +277,8 @@ export default function CaseAuditLog({
                   ["Event", auditActionLabel(selected.action)],
                   ["Stage", selected.stage || "—"],
                   [
-                    "Entity",
-                    selected.entityType
-                      ? `${selected.entityType}${
-                          selected.entityId ? ` · ${selected.entityId}` : ""
-                        }`
-                      : "—",
+                    "Record",
+                    auditEntityLabel(selected.entityType, selected.entityId as string | undefined),
                   ],
                   ["IP address", selected.ipAddress || "—"],
                 ] as [string, string][]

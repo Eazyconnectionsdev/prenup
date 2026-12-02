@@ -96,6 +96,7 @@ const CasesSlice = createSlice({
           state.partnerInformation = payload.partnerInformation ?? {};
           state.jointInformation = payload.jointInformation ?? {};
           state.stages = payload.stages ?? null;
+          state.cmReturnNotes = payload.cmReturnNotes ?? null;
         },
       )
       .addCase(getCasesDetails.rejected, (state) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import type { Props } from "@/types/case-detail/tabs/overview-tab";
+import WorkflowProgress from "@/components/caseShared/WorkflowProgress";
 
 function formatAgreementType(type?: string | null): string {
   if (!type) return "Prenuptial Agreement";
@@ -175,108 +176,8 @@ export default function OverviewTab({ caseData }: Props) {
         </div>
       </div>
 
-      {/* ── Workflow Progress Section ── */}
-      <WorkflowSection caseData={caseData} />
-    </div>
-  );
-}
-
-function WorkflowSection({ caseData }: { caseData: any }) {
-  const isPaid =
-    Boolean(caseData?.paymentCompleted) ||
-    String(caseData?.paymentStatus).toUpperCase() === "COMPLETED";
-
-  type WorkflowStatus = "Completed" | "In Progress" | "Pending" | "Not Enabled";
-  interface WorkflowItem { no: string; title: string; status: WorkflowStatus; }
-
-  const s01: WorkflowStatus = isPaid ? "Completed" : String(caseData?.paymentStatus).toUpperCase() === "INITIATED" ? "In Progress" : "Pending";
-  const s02: WorkflowStatus = caseData?.invitedUser?._id || caseData?.invitedUser ? "Completed" : caseData?.partnerInvited || caseData?.invitedEmail ? "In Progress" : "Pending";
-  const myDone = Boolean(caseData?.status?.myInformation?.submitted);
-  const partnerDone = Boolean(caseData?.status?.partnerInformation?.submitted);
-  const s03: WorkflowStatus = myDone && partnerDone ? "Completed" : myDone || partnerDone ? "In Progress" : "Pending";
-  const s04: WorkflowStatus =
-    caseData?.approval?.mutualApprovalAndSnapshot === "COMPLETED" || (Boolean(caseData?.approval?.user1Approved) && Boolean(caseData?.approval?.user2Approved))
-      ? "Completed" : caseData?.approval?.user1Approved || caseData?.approval?.user2Approved ? "In Progress" : "Pending";
-  const s05: WorkflowStatus =
-    caseData?.cmApproved || ["CM_APPROVED","PRE_LAWYER_PENDING","PRE_LAWYER_COMPLETED","LAWYERS_ASSIGNED","LAWYER_REVIEW"].includes(caseData?.workflowStatus)
-      ? "Completed" : caseData?.assignedCaseManager || caseData?.workflowStatus === "COUPLE_SUBMITTED" ? "In Progress" : "Pending";
-  const p1Pre = Boolean(caseData?.preQuestionnaireUser1?.submitted);
-  const p2Pre = Boolean(caseData?.preQuestionnaireUser2?.submitted);
-  const isPreEnabled = Boolean(caseData?.cmApproved || ["CM_APPROVED","PRE_LAWYER_PENDING","PRE_LAWYER_COMPLETED","LAWYERS_ASSIGNED"].includes(caseData?.workflowStatus));
-  const s06: WorkflowStatus = p1Pre && p2Pre ? "Completed" : p1Pre || p2Pre ? "In Progress" : !isPreEnabled ? "Not Enabled" : "Pending";
-  const s07: WorkflowStatus = caseData?.assignedLawyerP1 && caseData?.assignedLawyerP2 ? "Completed" : caseData?.workflowStatus === "LAWYERS_ASSIGNED" ? "In Progress" : "Pending";
-  const s08: WorkflowStatus = caseData?.p1Confirmed && caseData?.p2Confirmed ? "Completed" : caseData?.workflowStatus === "LAWYER_REVIEW" ? "In Progress" : "Pending";
-  const s09: WorkflowStatus = caseData?.p1ILACompleted && caseData?.p2ILACompleted ? "Completed" : caseData?.workflowStatus === "LAWYER_ILA_PENDING" ? "In Progress" : "Pending";
-  const s10: WorkflowStatus = caseData?.workflowStatus === "COMPLETED" || caseData?.executionPackGenerated ? "Completed" : caseData?.workflowStatus === "LAWYER_SIGNOFF_COMPLETE" ? "In Progress" : "Pending";
-
-  const items: WorkflowItem[] = [
-    { no: "01", title: "Payment", status: s01 },
-    { no: "02", title: "Partner Invitation", status: s02 },
-    { no: "03", title: "Questionnaires & Disclosures", status: s03 },
-    { no: "04", title: "Mutual Approval", status: s04 },
-    { no: "05", title: "Case Manager Review", status: s05 },
-    { no: "06", title: "Pre-Lawyer Questionnaire", status: s06 },
-    { no: "07", title: "Lawyer Assignment", status: s07 },
-    { no: "08", title: "Lawyer Review", status: s08 },
-    { no: "09", title: "Independent Legal Advice (ILA)", status: s09 },
-    { no: "10", title: "Completion & Execution", status: s10 },
-  ];
-
-  const completedCount = items.filter((i) => i.status === "Completed").length;
-
-  const getBadge = (status: WorkflowStatus) => {
-    switch (status) {
-      case "Completed":
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">Completed</span>;
-      case "In Progress":
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">In Progress</span>;
-      case "Not Enabled":
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">Not Enabled</span>;
-      default:
-        return <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100 text-orange-700">Pending</span>;
-    }
-  };
-
-  return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Workflow Progress
-        </h3>
-        <span className="text-[11px] text-slate-400 font-medium">
-          {completedCount} / {items.length} completed
-        </span>
-      </div>
-
-      {/* Progress bar */}
-      <div className="w-full h-1.5 bg-slate-100 rounded-full mb-5 overflow-hidden">
-        <div
-          className="h-full bg-emerald-500 rounded-full transition-all"
-          style={{ width: `${(completedCount / items.length) * 100}%` }}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {items.map((item) => {
-          const isCompleted = item.status === "Completed";
-          const isInProgress = item.status === "In Progress";
-          const isNotEnabled = item.status === "Not Enabled";
-          const borderColor = isCompleted ? "border-emerald-200" : isInProgress ? "border-amber-200" : "border-slate-200";
-          const bgColor = isCompleted ? "bg-emerald-50/60" : isInProgress ? "bg-amber-50/60" : "bg-slate-50/60";
-          const dotColor = isCompleted ? "bg-emerald-500" : isInProgress ? "bg-amber-400" : "bg-slate-300";
-
-          return (
-            <div key={item.no} className={`flex flex-col gap-2 rounded-xl border p-3.5 ${borderColor} ${bgColor}`}>
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold text-slate-400 tracking-widest">{item.no}</span>
-                <span className={`w-2 h-2 rounded-full ${dotColor}`} />
-              </div>
-              <p className="text-[12px] font-bold text-slate-800 leading-snug">{item.title}</p>
-              <div>{getBadge(item.status)}</div>
-            </div>
-          );
-        })}
-      </div>
+      {/* ── Workflow Progress: the same table and rules as the case manager's ── */}
+      <WorkflowProgress caseData={caseData} />
     </div>
   );
 }
