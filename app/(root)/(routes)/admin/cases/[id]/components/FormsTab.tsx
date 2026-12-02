@@ -29,6 +29,8 @@ import JointIncome from "./forms/JointIncome";
 import JointLiabilities from "./forms/JointLiabilities";
 
 import Axios from "@/lib/ApiConfig";
+import { toast } from "react-toastify";
+import { getErrorMessage } from "@/lib/api/http-error";
 import {
   MatrimonialAgreementView,
   PreLawyerQuestionnaireView,
@@ -142,6 +144,7 @@ export default function FormsViewTab({
   caseData,
   isCmEditing,
   setIsCmEditing,
+  onSaved,
 }: Props) {
   const [activeParty, setActiveParty] =
     useState<ActiveParty>("user1");
@@ -157,6 +160,7 @@ export default function FormsViewTab({
   const [joint, setJoint] = useState<any>({});
 
   const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
 
@@ -439,28 +443,58 @@ export default function FormsViewTab({
    * using Save Form before this action.
    */
   const submitChanges = async () => {
+    if (!caseData?._id) {
+      toast.error("Case ID is missing.");
+      return;
+    }
+    if (submitting) return;
+
+    // Every form whose answers differ from the case as it was loaded is saved
+    // first -- not only the one on screen -- so edits made on other forms
+    // without pressing "Save Form" are not lost.
+    const answersOf = (section: string) =>
+      section === "myInformation"
+        ? user1
+        : section === "partnerInformation"
+        ? user2
+        : section === "jointInformation"
+        ? joint
+        : null;
+    const changed = (Object.keys(STEP_MAP) as StepKey[]).filter((step) => {
+      const { section, field } = STEP_MAP[step];
+      const now = answersOf(section)?.[field];
+      return (
+        now !== undefined &&
+        JSON.stringify(now) !== JSON.stringify(caseData?.[section]?.[field])
+      );
+    });
+
     try {
-      if (!caseData?._id) {
-        alert("Case ID is missing.");
-        return;
+      setSubmitting(true);
+      for (const step of changed) {
+        const { section, field } = STEP_MAP[step];
+        await Axios.post(
+          `/cases/${caseData._id}/questionnaire/${step}`,
+          answersOf(section)?.[field] ?? {},
+        );
       }
 
-      await Axios.post(`/agreement/${caseData?._id}/document/cm/generate`); 
+      await Axios.post(`/agreement/${caseData._id}/document/cm/generate`);
 
       setIsCmEditing(false);
-
-      alert(
-        "Document generated successfully."
+      toast.success(
+        changed.length
+          ? `${changed.length} form${changed.length === 1 ? "" : "s"} saved and the agreement document created.`
+          : "Agreement document created.",
       );
+      onSaved?.();
     } catch (error) {
-      console.error(
-        "Failed to generate document:",
-        error
+      console.error("Failed to submit changes:", error);
+      toast.error(
+        getErrorMessage(error, "Couldn't save the changes and create the document. Please try again."),
       );
-
-      alert(
-        "Failed to generate document. Please try again."
-      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -554,7 +588,7 @@ export default function FormsViewTab({
 
             {isCmEditing && (
               <p className="text-xs text-slate-600 mt-1">
-                CM editing mode is enabled.
+                Admin editing mode is enabled.
               </p>
             )}
           </div>
@@ -568,7 +602,7 @@ export default function FormsViewTab({
           >
             <Edit3 size={16} />
 
-            Enable CM Edit
+            Enable Admin Edit
           </button>
         ) : (
           <div className="flex gap-3">
@@ -576,11 +610,12 @@ export default function FormsViewTab({
             <button
               type="button"
               onClick={submitChanges}
-              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+              disabled={submitting}
+              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <FileText size={16} />
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
 
-              Submit Changes & Create Document
+              {submitting ? "Saving..." : "Submit Changes & Create Document"}
             </button>
 
             <button

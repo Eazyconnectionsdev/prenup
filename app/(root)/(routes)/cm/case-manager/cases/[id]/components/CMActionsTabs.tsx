@@ -1,7 +1,8 @@
 "use client";
 
 import { isCasePaid } from "@/lib/casePayment";
-import { useEffect, useState } from "react";
+import { caseLawyers } from "@/lib/caseStages";
+import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import type { RootState } from "@/store/store";
 import { Button } from "@/components/ui/button";
@@ -123,9 +124,15 @@ function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadPro
   );
 }
 
-export default function CMActionsTab({ caseData }: Props) {
+export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const caseId = caseData?._id;
   const [loading, setLoading] = useState(false);
+  // A ref, not state: it stops a second click in the same moment, before
+  // `loading` has re-rendered the buttons as disabled.
+  const decisionInFlight = useRef(false);
+  // Every action changes the case, so the page (header, overview, workflow,
+  // this tab's own buttons) is reloaded from the server afterwards.
+  const refreshCase = () => onCaseUpdated?.();
 
   // Redux user role check (Admin check for re-assignment)
   const currentUser = useSelector((state: RootState) => state.auth?.user);
@@ -180,6 +187,10 @@ export default function CMActionsTab({ caseData }: Props) {
 
   // 1. Case Details / Priority
   const [priority, setPriority] = useState<string>(caseData?.priority || "LOW");
+  // Follow the saved value when the case is reloaded.
+  useEffect(() => {
+    if (caseData?.priority) setPriority(caseData.priority);
+  }, [caseData?.priority]);
   const [savingPriority, setSavingPriority] = useState(false);
 
   // 2. Case Assignment
@@ -189,8 +200,9 @@ export default function CMActionsTab({ caseData }: Props) {
   const alreadyAssigned = Boolean(caseData?.assignedCaseManager);
   const canAssign = !alreadyAssigned || isAdmin;
 
-  // 3. Return To Draft
-  const [draftReason, setDraftReason] = useState("");
+  // 3. Return To Draft -- a separate note for each partner
+  const [draftNoteP1, setDraftNoteP1] = useState("");
+  const [draftNoteP2, setDraftNoteP2] = useState("");
   const [draftFiles, setDraftFiles] = useState<File[]>([]);
 
   // 3. Approval
@@ -199,6 +211,30 @@ export default function CMActionsTab({ caseData }: Props) {
   const [p1Notes, setP1Notes] = useState("");
   const [p2Notes, setP2Notes] = useState("");
   const isApproved = Boolean(caseData?.cmApproved);
+
+  // 5. Change a partner's lawyer (after approval, while the lawyers work)
+  const LAWYER_CHANGE_STAGES = [
+    "CM_APPROVED",
+    "PRE_LAWYER_PENDING",
+    "PRE_LAWYER_COMPLETED",
+    "LAWYERS_ASSIGNED",
+    "LAWYER_REVIEW",
+    "LAWYER_REVIEW_COMPLETED",
+    "LAWYER_ILA_PENDING",
+    "LAWYER_SIGNOFF_COMPLETE",
+    "LAWYER_CLIENT_CONFIRMATION",
+  ];
+  const canChangeLawyer = LAWYER_CHANGE_STAGES.includes(caseData?.workflowStatus);
+  const [lawyerOptions, setLawyerOptions] = useState<any[]>([]);
+  const [changeSide, setChangeSide] = useState<"P1" | "P2">("P1");
+  const [changeLawyerId, setChangeLawyerId] = useState("");
+  const [changeReason, setChangeReason] = useState("");
+  const [changingLawyer, setChangingLawyer] = useState(false);
+  const lawyerName = (l: any) =>
+    l && typeof l === "object"
+      ? [l.firstName, l.lastName].filter(Boolean).join(" ").trim() || l.name || "Lawyer"
+      : "";
+  const currentLawyers = caseLawyers(caseData);
 
   // 4. Notes
   const [notes, setNotes] = useState<any[]>([]);
@@ -238,12 +274,52 @@ export default function CMActionsTab({ caseData }: Props) {
     loadCaseManagers();
   }, [caseId]);
 
+  useEffect(() => {
+    if (!caseId || !canChangeLawyer) return;
+    Axios.get(`/case-manager/${caseId}/available-lawyers`)
+      .then(({ data }) => setLawyerOptions(Array.isArray(data) ? data : []))
+      .catch(() => setLawyerOptions([]));
+  }, [caseId, canChangeLawyer]);
+
+  // ── 5. Change a partner's lawyer ──────────────────────────────────────────────
+  const handleChangeLawyer = async () => {
+    if (!changeLawyerId) {
+      toast.error("Choose the new lawyer.");
+      return;
+    }
+    const sideName = changeSide === "P1" ? `${p1Name} (Partner 1)` : `${p2Name} (Partner 2)`;
+    if (
+      !window.confirm(
+        `Change the lawyer for ${sideName}? Their lawyer review, ILA and sign-off start again with the new lawyer. The other partner's lawyer and progress are not affected.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      setChangingLawyer(true);
+      await Axios.post(`/case-manager/${caseId}/reassign-lawyer`, {
+        side: changeSide,
+        lawyerId: changeLawyerId,
+        reason: changeReason.trim() || undefined,
+      });
+      toast.success(`Lawyer changed for ${sideName}.`);
+      setChangeLawyerId("");
+      setChangeReason("");
+      refreshCase();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Couldn't change the lawyer."));
+    } finally {
+      setChangingLawyer(false);
+    }
+  };
+
   // ── 1. Save Priority ──────────────────────────────────────────────────────────
   const handleSavePriority = async () => {
     try {
       setSavingPriority(true);
       await Axios.put(`/cases/${caseId}`, { priority });
       toast.success("Case priority updated successfully");
+      refreshCase();
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to update priority"));
     } finally {
@@ -267,6 +343,7 @@ export default function CMActionsTab({ caseData }: Props) {
       const label = alreadyAssigned ? "Case re-assigned successfully." : "Case assigned to Case Manager successfully.";
       toast.success(label);
       setSelectedCm("");
+      refreshCase();
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to assign Case Manager"));
     } finally {
@@ -276,14 +353,17 @@ export default function CMActionsTab({ caseData }: Props) {
 
   // ── 3. Return to Draft ────────────────────────────────────────────────────────
   const handleReturnToDraft = async () => {
-    if (!draftReason.trim()) {
-      alert("Reason is required to return to draft");
+    if (draftNoteP1.trim().length < 5 && draftNoteP2.trim().length < 5) {
+      toast.error("Write a note (at least 5 characters) for at least one partner.");
       return;
     }
+    if (decisionInFlight.current) return;
+    decisionInFlight.current = true;
     try {
       setLoading(true);
       await Axios.post(`/case-manager/${caseId}/return-draft`, {
-        reason: draftReason,
+        p1Note: draftNoteP1.trim(),
+        p2Note: draftNoteP2.trim(),
       });
 
       // Upload supporting attachments
@@ -296,18 +376,23 @@ export default function CMActionsTab({ caseData }: Props) {
       }
 
       toast.success("Case returned to draft successfully");
-      setDraftReason("");
+      setDraftNoteP1("");
+      setDraftNoteP2("");
       setDraftFiles([]);
     } catch (error) {
       console.error(error);
       toast.error(getErrorMessage(error, "Failed to return draft"));
     } finally {
       setLoading(false);
+      decisionInFlight.current = false;
+      refreshCase();
     }
   };
 
   // ── 3. Approve Case ───────────────────────────────────────────────────────────
   const handleApproveCase = async () => {
+    if (decisionInFlight.current) return;
+    decisionInFlight.current = true;
     try {
       setLoading(true);
 
@@ -359,16 +444,22 @@ export default function CMActionsTab({ caseData }: Props) {
         });
       }
 
-      // The case manager's draft is what the solicitors receive on approval,
-      // so generate it first (the API refuses to approve without one).
-      await Axios.post(`/agreement/${caseId}/document/cm/generate`);
+      // The case manager's current draft is what the solicitors receive; the
+      // API carries it over (or drafts one from the answers if there is none),
+      // so approving never replaces a draft the case manager has edited.
       await Axios.post(`/case-manager/${caseId}/approve`, {});
       toast.success("Case approved successfully");
+      setP1Files([]);
+      setP2Files([]);
+      setP1Notes("");
+      setP2Notes("");
     } catch (error) {
       console.error(error);
       toast.error(getErrorMessage(error, "Approval failed"));
     } finally {
       setLoading(false);
+      decisionInFlight.current = false;
+      refreshCase();
     }
   };
 
@@ -414,7 +505,7 @@ export default function CMActionsTab({ caseData }: Props) {
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="LOW">Default</SelectItem>
+                  <SelectItem value="LOW">Low</SelectItem>
                   <SelectItem value="MEDIUM">Medium</SelectItem>
                   <SelectItem value="HIGH">High</SelectItem>
                   <SelectItem value="URGENT">Urgent</SelectItem>
@@ -625,19 +716,34 @@ export default function CMActionsTab({ caseData }: Props) {
                       </h4>
                     </div>
                     <p className="text-xs text-rose-800">
-                      Provide a clear reason. The case will be unlocked and returned to the couple for corrections.
+                      Write a note for each partner explaining what they need to change. The case will be
+                      unlocked and returned to the couple; each partner sees and is emailed only their own
+                      note. Leave a note empty if that partner has nothing to change.
                     </p>
 
-                    <div>
-                      <Label className="text-xs font-bold text-slate-900 block mb-1">
-                        Reason for Returning to Draft
-                      </Label>
-                      <Textarea
-                        value={draftReason}
-                        onChange={(e) => setDraftReason(e.target.value)}
-                        placeholder="State exact reasons and instructions for the couple..."
-                        className="bg-white text-xs min-h-[130px] resize-y"
-                      />
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div>
+                        <Label className="text-xs font-bold text-slate-900 block mb-1">
+                          Note for {p1Name} (Partner 1)
+                        </Label>
+                        <Textarea
+                          value={draftNoteP1}
+                          onChange={(e) => setDraftNoteP1(e.target.value)}
+                          placeholder={`What ${p1Name} needs to change...`}
+                          className="bg-white text-xs min-h-[130px] resize-y"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-bold text-slate-900 block mb-1">
+                          Note for {p2Name} (Partner 2)
+                        </Label>
+                        <Textarea
+                          value={draftNoteP2}
+                          onChange={(e) => setDraftNoteP2(e.target.value)}
+                          placeholder={`What ${p2Name} needs to change...`}
+                          className="bg-white text-xs min-h-[130px] resize-y"
+                        />
+                      </div>
                     </div>
 
                     <div className="p-3.5 bg-white rounded-xl border border-slate-200 space-y-2">
@@ -726,6 +832,87 @@ export default function CMActionsTab({ caseData }: Props) {
                   </div>
                 </CardContent>
           </Card>
+
+          {/* ── 5. Change a Partner's Lawyer ── */}
+          {canChangeLawyer && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm font-bold flex items-center justify-between">
+                  <span>5. Change a Partner&apos;s Lawyer</span>
+                  <span className="text-[11px] font-normal text-slate-500">
+                    Only the chosen partner&apos;s lawyer steps start again
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
+                    <span className="font-semibold text-slate-500">{p1Name} (Partner 1):</span>{" "}
+                    <span className="text-slate-900">{lawyerName(currentLawyers.p1) || "No lawyer yet"}</span>
+                  </div>
+                  <div className="p-3 rounded-lg border border-slate-200 bg-slate-50">
+                    <span className="font-semibold text-slate-500">{p2Name} (Partner 2):</span>{" "}
+                    <span className="text-slate-900">{lawyerName(currentLawyers.p2) || "No lawyer yet"}</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs mb-1 block">Partner</Label>
+                    <select
+                      value={changeSide}
+                      onChange={(e) => setChangeSide(e.target.value as "P1" | "P2")}
+                      className="w-full border border-slate-200 rounded-md p-2 bg-white text-xs"
+                    >
+                      <option value="P1">{p1Name} (Partner 1)</option>
+                      <option value="P2">{p2Name} (Partner 2)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs mb-1 block">New lawyer</Label>
+                    <select
+                      value={changeLawyerId}
+                      onChange={(e) => setChangeLawyerId(e.target.value)}
+                      className="w-full border border-slate-200 rounded-md p-2 bg-white text-xs"
+                    >
+                      <option value="">Select a lawyer</option>
+                      {lawyerOptions
+                        .filter((l) => {
+                          const id = String(l._id);
+                          const mine = changeSide === "P1" ? currentLawyers.p1 : currentLawyers.p2;
+                          const theirs = changeSide === "P1" ? currentLawyers.p2 : currentLawyers.p1;
+                          const idOf = (x: any) => (x && typeof x === "object" ? String(x._id) : x ? String(x) : "");
+                          return id !== idOf(mine) && id !== idOf(theirs);
+                        })
+                        .map((l) => (
+                          <option key={l._id} value={l._id}>
+                            {lawyerName(l)}
+                            {l.company?.name ? ` — ${l.company.name}` : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs mb-1 block">Reason (optional)</Label>
+                  <Textarea
+                    value={changeReason}
+                    onChange={(e) => setChangeReason(e.target.value)}
+                    placeholder="Why the lawyer is being changed..."
+                    className="text-xs min-h-[70px] bg-white resize-y"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <Button
+                    onClick={handleChangeLawyer}
+                    disabled={changingLawyer || !changeLawyerId}
+                    className="font-bold text-xs"
+                  >
+                    {changingLawyer ? "Changing..." : "Change Lawyer"}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </>
       ) : (
         <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-xs text-amber-900 space-y-1">

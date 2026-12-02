@@ -889,6 +889,38 @@ export default function PrenupDashboard() {
           </p>
         </div>
 
+        {/* The case manager sent the case back: each partner sees only the
+            note written for them. */}
+        {cases?.workflowStatus === "DRAFT" &&
+          (cases?.cmReturnNotes?.p1 || cases?.cmReturnNotes?.p2) && (
+            <div
+              role="status"
+              className="mt-6 rounded-xl border border-rose-200 border-l-4 border-l-rose-500 bg-rose-50/60 p-5"
+            >
+              <p className="text-sm font-bold text-rose-800">
+                Your case manager has returned your case for changes
+              </p>
+              {(isUser2 ? cases.cmReturnNotes?.p2 : cases.cmReturnNotes?.p1) ? (
+                <>
+                  <p className="mt-2 text-[12px] font-semibold uppercase tracking-wide text-rose-700">
+                    Note for you
+                  </p>
+                  <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-800">
+                    {isUser2 ? cases.cmReturnNotes?.p2 : cases.cmReturnNotes?.p1}
+                  </p>
+                  <p className="mt-3 text-[12.5px] text-slate-600">
+                    Please update your answers, then approve the final review again.
+                  </p>
+                </>
+              ) : (
+                <p className="mt-2 text-sm leading-relaxed text-slate-700">
+                  There is nothing specific for you to change. Your partner has been asked to make some
+                  changes; please approve the final review again once they have.
+                </p>
+              )}
+            </div>
+          )}
+
         {/* Until the case is paid for, what to buy and what it unlocks stand
             in for the progress cards and the journey. */}
         {!isPaymentDone && (

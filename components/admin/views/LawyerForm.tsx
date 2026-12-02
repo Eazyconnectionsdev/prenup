@@ -648,14 +648,6 @@ export function LawyerForm({
               <Field label="Qualification details" className="md:col-span-2">
                 <textarea rows={2} value={values.qualifications} onChange={set("qualifications")} placeholder="Degrees, professional qualifications, specialisms…" className={inputCls} />
               </Field>
-              <Field
-                label="Fee shown to clients"
-                hint="Optional. Included in the email clients receive when this lawyer is assigned to their case."
-                hintId="lawyer-fee-hint"
-                className="md:col-span-2"
-              >
-                <input value={values.priceText} onChange={set("priceText")} placeholder="e.g. £300 including VAT" aria-describedby="lawyer-fee-hint" className={inputCls} />
-              </Field>
             </div>
           </section>
 

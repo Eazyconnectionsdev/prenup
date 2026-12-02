@@ -9,6 +9,7 @@ import {
   Briefcase,
   Settings,
   BarChart3,
+  Database,
   LogOut,
 } from "lucide-react";
 import { RootState, AppDispatch } from "@/store/store";
@@ -19,6 +20,7 @@ const MENU_ITEMS = [
   { path: "/admin/cases", label: "Cases", icon: Briefcase },
   { path: "/admin/admin-settings", label: "Admin Settings", icon: Settings },
   { path: "/admin/reports", label: "Reports", icon: BarChart3 },
+  { path: "/admin/data-management", label: "Data Management", icon: Database },
 ];
 
 export const AdminSidebar: React.FC = () => {

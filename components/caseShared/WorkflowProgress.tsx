@@ -66,14 +66,19 @@ export function phase1Rows(c: any): Row[] {
   const u2 = Boolean(c?.approval?.user2Approved);
   const mutual = c?.approval?.mutualApprovalAndSnapshot === "COMPLETED" || (u1 && u2);
 
+  // The steps run in order: the case manager's review can only be in
+  // progress or done once the couple's mutual approval (step 4) is done.
   const cmApproved = Boolean(c?.cmApproved) || AFTER_CM.includes(status);
-  const cm: Cell = cmApproved
-    ? done("Approved")
-    : status === "COUPLE_SUBMITTED"
-    ? progress("In Review")
-    : status === "DRAFT" && c?.cmReturnReason
-    ? { text: "Returned for Correction", tone: "failed" }
-    : pending();
+  const cm: Cell =
+    status === "DRAFT" && c?.cmReturnReason
+      ? { text: "Returned for Correction", tone: "failed" }
+      : !mutual
+      ? pending()
+      : cmApproved
+      ? done("Approved")
+      : status === "COUPLE_SUBMITTED"
+      ? progress("In Review")
+      : pending();
 
   return [
     {
@@ -128,10 +133,16 @@ export function phase2Rows(c: any): Row[] {
   const sel1 = a1;
   const sel2 = a2;
 
-  const reviewDone = Boolean(c?.lawyerReviewCompleted) || REVIEW_DONE.includes(status);
-  // Each lawyer completes their own review (p1/p2LawyerApproved).
+  // Each lawyer completes their own review (p1/p2LawyerApproved). A side's
+  // review can only be done once that side has a lawyer (step 7), so a later
+  // status alone never shows step 8 complete while step 7 is pending.
+  const bothReviewed =
+    a1 && a2 && (Boolean(c?.lawyerReviewCompleted) || REVIEW_DONE.includes(status));
   const review = (assigned: boolean, mine: boolean): Cell =>
-    reviewDone || mine ? done() : assigned ? progress() : pending();
+    !assigned ? pending() : mine || bothReviewed ? done() : progress();
+  const review1 = review(a1, Boolean(c?.p1LawyerApproved));
+  const review2 = review(a2, Boolean(c?.p2LawyerApproved));
+  const reviewDone = review1.tone === "done" && review2.tone === "done";
 
   const ila = (p: "p1" | "p2"): Cell => {
     const ilaDone = Boolean(c?.[`${p}ILACompleted`]);
@@ -164,8 +175,8 @@ export function phase2Rows(c: any): Row[] {
     {
       no: 8,
       stage: "Lawyer Review",
-      p1: review(a1, Boolean(c?.p1LawyerApproved)),
-      p2: review(a2, Boolean(c?.p2LawyerApproved)),
+      p1: review1,
+      p2: review2,
       overall: reviewDone ? done() : a1 || a2 ? progress() : pending(),
     },
     {
