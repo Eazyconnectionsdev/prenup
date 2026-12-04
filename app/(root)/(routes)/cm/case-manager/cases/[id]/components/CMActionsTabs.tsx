@@ -123,7 +123,7 @@ function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadPro
   );
 }
 
-export default function CMActionsTab({ caseData }: Props) {
+export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const caseId = caseData?._id;
   const [loading, setLoading] = useState(false);
 
@@ -267,6 +267,7 @@ export default function CMActionsTab({ caseData }: Props) {
       const label = alreadyAssigned ? "Case re-assigned successfully." : "Case assigned to Case Manager successfully.";
       toast.success(label);
       setSelectedCm("");
+      onCaseUpdated?.();
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to assign Case Manager"));
     } finally {

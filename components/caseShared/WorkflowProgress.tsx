@@ -54,6 +54,18 @@ export function phase1Rows(c: any): Row[] {
   const raw = String(c?.paymentStatus || "").toUpperCase();
   const paid = isCasePaid(c);
 
+  const idOf = (v: any) =>
+    v && typeof v === "object" ? String(v._id ?? v.id ?? "") : v ? String(v) : "";
+  const ownerId = idOf(c?.owner);
+  const invitedId = idOf(c?.invitedUser);
+  const paidById = idOf(c?.payment?.paidBy);
+
+  // EstablishCaseRoles swaps the payer into `owner` (P1) on first payment;
+  // if `payment.paidBy` is recorded explicitly, match directly against each partner.
+  const p1Paid =
+    paid && (paidById ? Boolean(ownerId && paidById === ownerId) : c?.rolesEstablishedBy !== "staff");
+  const p2Paid = paid && Boolean(paidById && invitedId && paidById === invitedId);
+
   const invited = Boolean(c?.invitedUser || c?.partnerInvited || c?.invitedEmail);
   const joined = Boolean(c?.invitedUser);
 
@@ -66,6 +78,14 @@ export function phase1Rows(c: any): Row[] {
   const u2 = Boolean(c?.approval?.user2Approved);
   const mutual = c?.approval?.mutualApprovalAndSnapshot === "COMPLETED" || (u1 && u2);
 
+  const cmAssigned = Boolean(c?.assignedCaseManager?._id || c?.assignedCaseManager);
+  const cmAssignmentPartner: Cell = cmAssigned ? done() : pending();
+  const cmAssignment: Cell = cmAssigned
+    ? done()
+    : status === "COUPLE_SUBMITTED"
+    ? progress()
+    : pending();
+
   const cmApproved = Boolean(c?.cmApproved) || AFTER_CM.includes(status);
   const cm: Cell = cmApproved
     ? done("Approved")
@@ -74,13 +94,14 @@ export function phase1Rows(c: any): Row[] {
     : status === "DRAFT" && c?.cmReturnReason
     ? { text: "Returned for Correction", tone: "failed" }
     : pending();
+  const cmReviewPartner: Cell = cmApproved ? done() : pending();
 
   return [
     {
       no: 1,
       stage: "Payment",
-      p1: none,
-      p2: none,
+      p1: p1Paid ? done("Paid") : none,
+      p2: p2Paid ? done("Paid") : none,
       overall: paid
         ? done("Successful")
         : raw === "FAILED"
@@ -110,7 +131,8 @@ export function phase1Rows(c: any): Row[] {
       p2: u2 ? done("Approved") : pending(),
       overall: mutual ? done() : pending(),
     },
-    { no: 5, stage: "Case Manager Review", p1: none, p2: none, overall: cm },
+    { no: 5, stage: "Case Manager Assignment", p1: cmAssignmentPartner, p2: cmAssignmentPartner, overall: cmAssignment },
+    { no: 6, stage: "Case Manager Review", p1: cmReviewPartner, p2: cmReviewPartner, overall: cm },
   ];
 }
 
@@ -148,28 +170,28 @@ export function phase2Rows(c: any): Row[] {
 
   return [
     {
-      no: 6,
+      no: 7,
       stage: "Pre-Lawyer Questionnaire",
       p1: q1 ? done() : pending(),
       p2: q2 ? done() : pending(),
       overall: overallOf(q1, q2),
     },
     {
-      no: 7,
+      no: 8,
       stage: "Lawyer Selection & Assignment",
       p1: sel1 ? done("Lawyer selected") : pending(),
       p2: sel2 ? done("Lawyer selected") : pending(),
       overall: overallOf(a1, a2, sel1 || sel2),
     },
     {
-      no: 8,
+      no: 9,
       stage: "Lawyer Review",
       p1: review(a1, Boolean(c?.p1LawyerApproved)),
       p2: review(a2, Boolean(c?.p2LawyerApproved)),
       overall: reviewDone ? done() : a1 || a2 ? progress() : pending(),
     },
     {
-      no: 9,
+      no: 10,
       stage: "Independent Legal Advice (ILA)",
       p1: ila1,
       p2: ila2,
@@ -181,7 +203,7 @@ export function phase2Rows(c: any): Row[] {
           : pending(),
     },
     {
-      no: 10,
+      no: 11,
       stage: "Final Confirmation & Execution",
       p1: f1 ? done() : pending(),
       p2: f2 ? done() : pending(),
@@ -266,7 +288,7 @@ function PhaseTable({
 }
 
 const firstName = (u: any, fallback: string) =>
-  (u && typeof u === "object" && (u.firstName || u.email)) || fallback;
+  (u && typeof u === "object" && (u.firstName?.trim() || u.name?.trim() || u.email)) || fallback;
 
 export default function WorkflowProgress({
   caseData,
@@ -278,23 +300,26 @@ export default function WorkflowProgress({
   const p1 = firstName(caseData?.owner, "Partner 1");
   const p2 = firstName(caseData?.invitedUser, "Partner 2");
   return (
-    <div className="flex flex-col gap-4">
-      {phases.includes(1) && (
-        <PhaseTable
-          title="Phase 1 – Applicant Submission & Case Manager Approval"
-          rows={phase1Rows(caseData)}
-          p1Label="Partner 1"
-          p2Label="Partner 2"
-        />
-      )}
-      {phases.includes(2) && (
-        <PhaseTable
-          title="Phase 2 – Pre-Lawyer Questionnaire, Lawyer Assignment & Legal Process"
-          rows={phase2Rows(caseData)}
-          p1Label={`${p1} (Partner 1)`}
-          p2Label={`${p2} (Partner 2)`}
-        />
-      )}
+    <div className="flex flex-col gap-3">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Timeline</h3>
+      <div className="flex flex-col gap-4">
+        {phases.includes(1) && (
+          <PhaseTable
+            title="Phase 1 – Applicant Submission & Case Manager Approval"
+            rows={phase1Rows(caseData)}
+            p1Label={p1}
+            p2Label={p2}
+          />
+        )}
+        {phases.includes(2) && (
+          <PhaseTable
+            title="Phase 2 – Pre-Lawyer Questionnaire, Lawyer Assignment & Legal Process"
+            rows={phase2Rows(caseData)}
+            p1Label={p1}
+            p2Label={p2}
+          />
+        )}
+      </div>
     </div>
   );
 }

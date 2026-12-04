@@ -148,7 +148,7 @@ export default function CaseDetailPage() {
           )}
 
           {activeTab === "lawyers" && (
-            <CMActionsTab caseData={caseData} />
+            <CMActionsTab caseData={caseData} onCaseUpdated={loadCase} />
           )}
 
           {activeTab === "timeline" && (
