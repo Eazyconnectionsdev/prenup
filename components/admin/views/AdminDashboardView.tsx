@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Axios from "@/lib/ApiConfig";
+import { WORKFLOW_STATUSES } from "@/lib/workflowStatus";
 import {
   Briefcase,
   Users,
@@ -32,22 +33,8 @@ interface StageSummaryItem {
   count: number;
 }
 
-const STAGE_LABELS: Record<string, { label: string; group: string; color: string }> = {
-  DRAFT: { label: "Draft / Partner Filling", group: "Intake", color: "border-amber-400/80 bg-amber-50/50 text-amber-700" },
-  PARTNER_NOT_INVITED: { label: "Partner Not Invited", group: "Intake", color: "border-slate-300 bg-slate-50 text-slate-700" },
-  PARTNER_FILLING: { label: "Partner Filling", group: "Intake", color: "border-amber-400/80 bg-amber-50/50 text-amber-700" },
-  RETURNED_TO_DRAFT: { label: "Returned To Draft", group: "Review", color: "border-rose-400 bg-rose-50/50 text-rose-700" },
-  COUPLE_SUBMITTED: { label: "Awaiting CM Review", group: "Review", color: "border-blue-400 bg-blue-50/50 text-blue-700" },
-  AWAITING_CM_REVIEW: { label: "Awaiting CM Review", group: "Review", color: "border-blue-400 bg-blue-50/50 text-blue-700" },
-  PRE_LAWYER_PENDING: { label: "Pre-Lawyer Pending", group: "Legal", color: "border-indigo-400 bg-indigo-50/50 text-indigo-700" },
-  LAWYER_REVIEW: { label: "Lawyer Review", group: "Legal", color: "border-purple-400 bg-purple-50/50 text-purple-700" },
-  LAWYER_ILA_PENDING: { label: "ILA Pending", group: "Legal", color: "border-violet-400 bg-violet-50/50 text-violet-700" },
-  NEGOTIATION: { label: "Negotiation", group: "Negotiation", color: "border-cyan-400 bg-cyan-50/50 text-cyan-700" },
-  EXECUTION_PACK_GENERATED: { label: "Execution Pack Ready", group: "Completion", color: "border-emerald-400 bg-emerald-50/50 text-emerald-700" },
-  COMPLETED: { label: "Completed", group: "Completion", color: "border-emerald-500 bg-emerald-50 text-emerald-800" },
-  READY_FOR_ARCHIVE: { label: "Ready For Archive", group: "Archive", color: "border-slate-400 bg-slate-100 text-slate-800" },
-  ARCHIVED: { label: "Archived", group: "Archive", color: "border-slate-300 bg-slate-50 text-slate-500" },
-};
+// Every defined workflow status, in workflow order, with its defined name.
+const STAGE_ORDER = WORKFLOW_STATUSES;
 
 export const AdminDashboardView: React.FC = () => {
   const router = useRouter();
@@ -64,15 +51,29 @@ export const AdminDashboardView: React.FC = () => {
       setError(null);
 
       const [kpiRes, stagesRes] = await Promise.all([
-        Axios.get<AdminKpis>("/admin/dashboard"),
-        Axios.get<StageSummaryItem[]>("/admin/dashboard/stages").catch((err) => {
+        Axios.get<any>("/admin/dashboard"),
+        Axios.get<any>("/admin/dashboard/stages").catch((err) => {
           console.warn("Stages endpoint warning:", err);
-          return { data: [] as StageSummaryItem[] };
+          return { data: { stages: [] } };
         }),
       ]);
 
-      setKpis(kpiRes.data);
-      setStages(Array.isArray(stagesRes.data) ? stagesRes.data : []);
+      // The API answers { totals: {...}, cases: { byStatus, activeCases } }.
+      const d = kpiRes.data ?? {};
+      const byStatus = d.cases?.byStatus ?? {};
+      setKpis({
+        totalCases: d.totals?.cases ?? d.totalCases ?? 0,
+        activeCases: d.cases?.activeCases ?? d.activeCases ?? 0,
+        completedCases: (byStatus.completed ?? 0) || (d.completedCases ?? 0),
+        totalUsers: d.totals?.users ?? d.totalUsers ?? 0,
+        totalLawyers: d.totals?.lawyers ?? d.totalLawyers ?? 0,
+        totalCompanies: d.totals?.companies ?? d.totalCompanies ?? 0,
+      });
+      // ...and { stages: [{ status, count }] }.
+      const raw = stagesRes.data;
+      const list: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.stages) ? raw.stages : [];
+      const counts = new Map(list.map((x) => [String(x._id ?? x.status), Number(x.count) || 0]));
+      setStages(STAGE_ORDER.map((st) => ({ _id: st.value, count: counts.get(st.value) ?? 0 })));
       setLastUpdated(new Date());
     } catch (err: any) {
       console.error("Admin dashboard fetch error:", err);
@@ -288,10 +289,8 @@ export const AdminDashboardView: React.FC = () => {
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
             {stages.map((stage) => {
-              const meta = STAGE_LABELS[stage._id] || {
-                label: stage._id.replace(/_/g, " "),
-                group: "Other",
-                color: "border-slate-300 bg-slate-50 text-slate-700",
+              const meta = {
+                label: STAGE_ORDER.find((st) => st.value === stage._id)?.label ?? stage._id.replace(/_/g, " "),
               };
 
               return (
@@ -303,9 +302,6 @@ export const AdminDashboardView: React.FC = () => {
                   <div className="flex items-start justify-between gap-1">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate group-hover:text-violet-700 transition-colors">
                       {meta.label}
-                    </span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 font-medium shrink-0">
-                      {stage._id}
                     </span>
                   </div>
 

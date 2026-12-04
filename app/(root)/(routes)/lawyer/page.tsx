@@ -43,8 +43,8 @@ const LawyerPage = () => {
 
   const tiles = [
     { filter: "ALL", title: "Total Assigned Cases", hint: "All assigned cases, excluding archived cases", dark: true },
-    { filter: "PENDING", title: "Total Pending Cases", hint: "Cases awaiting your action" },
-    { filter: "COMPLETED", title: "Completed Assignments", hint: "Your work on the case is completed" },
+    { filter: "PENDING", title: "Total Pending Cases", hint: "Cases awaiting the lawyer's action" },
+    { filter: "COMPLETED", title: "Completed Assignments", hint: "Lawyer's work completed" },
   ];
 
   return (

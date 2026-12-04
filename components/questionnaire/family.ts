@@ -4,22 +4,8 @@ import type {
   LegacyFamilyFields,
   ParentalIntention,
   ParentalRelationship,
-  PriorMarriageStatus,
   PriorRelationshipRow,
 } from "@/types/questionnaire/family";
-
-/**
- * The earlier form's prior-marriage options. Kept because the couple's own
- * Family page (`app/(root)/(routes)/dashboard/family`) and the partner view
- * still ask that question; the staff views ask PRIOR_SITUATION_OPTIONS below
- * instead and migrate these answers through `normalizeFamily`. Remove this
- * once those two pages move onto `FamilyFields`.
- */
-export const PRIOR_MARRIAGE_OPTIONS: { id: string; value: Exclude<PriorMarriageStatus, ""> }[] = [
-  { id: "pm_never", value: "No, never married" },
-  { id: "pm_divorced", value: "Yes, previously divorced" },
-  { id: "pm_widowed", value: "Yes, widowed" },
-];
 
 // Family & dependents fields and wording, shared by the couple's form, the
 // partner's read-only view and the case manager / admin / lawyer views.

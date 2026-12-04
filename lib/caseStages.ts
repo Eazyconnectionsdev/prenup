@@ -231,20 +231,24 @@ export function countByStageFilter(
 
 // ── Archived Cases ──────────────────────────────────────────────────────────
 
-/** Services, as the Service Type filters list them. */
+/**
+ * Services, as every Plans Type / Service Type filter lists them (admin, case
+ * manager and lawyer portals), after "All Services".
+ */
 export const SERVICE_TYPES: { value: string; label: string }[] = [
-  { value: "prenup-marriage", label: "Prenuptial Agreement – Marriage" },
-  { value: "prenup-civil", label: "Prenuptial Agreement – Civil Partnership" },
-  { value: "postnup-marriage", label: "Postnuptial Agreement – Marriage" },
-  { value: "postnup-civil", label: "Postnuptial Agreement – Civil Partnership" },
-  { value: "cohabitation-planning", label: "Cohabitation – Not Living Together" },
-  { value: "cohabitation-living", label: "Cohabitation – Already Living Together" },
-  { value: "cohabitation", label: "Cohabitation (no living arrangement recorded)" },
+  { value: "prenup-marriage", label: "Prenup — Marriage" },
+  { value: "prenup-civil", label: "Prenup — Civil Partnership" },
+  { value: "postnup-marriage", label: "Postnup — Marriage" },
+  { value: "postnup-civil", label: "Postnup — Civil Partnership" },
+  { value: "cohabitation-planning", label: "Cohabitation — Not Living Together" },
+  { value: "cohabitation-living", label: "Cohabitation — Already Living Together" },
 ];
 
 export function serviceLabel(type?: string | null): string {
-  if (!type) return "Prenuptial Agreement – Marriage";
-  if (type === "help-choose") return "Prenuptial Agreement (help me choose)";
+  if (!type) return "Prenup — Marriage";
+  if (type === "help-choose") return "Prenup (help me choose)";
+  // Cases from before the living arrangement was asked.
+  if (type === "cohabitation") return "Cohabitation";
   return SERVICE_TYPES.find((s) => s.value === type)?.label ?? type.replace(/-/g, " ");
 }
 

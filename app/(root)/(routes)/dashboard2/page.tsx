@@ -1,6 +1,12 @@
-// The earlier agreement-selection flow (three services on one screen, pick a
-// sub-option, then pay), kept reachable at /dashboard2 by typing the URL.
-// Nothing links here and the main /dashboard is unchanged. It is the same page
-// as /onboarding, which end users cannot open directly; Stripe returns here
-// after payment.
-export { default } from "../../../(auth)/onboarding/page";
+"use client";
+
+// The full agreement chooser: all three services (Prenuptial, Postnuptial,
+// Cohabitation) on today's service selector, with its ceremony-date check,
+// Agreement Summary and payment step. Reached by typing /dashboard2; the
+// normal flow (/dashboard/service-selector) still offers the prenup only.
+import ServiceSelector from "../dashboard/service-selector/page";
+import { ALL_SERVICES } from "@/lib/agreementTypes";
+
+export default function Dashboard2Page() {
+  return <ServiceSelector enabledServices={ALL_SERVICES} />;
+}

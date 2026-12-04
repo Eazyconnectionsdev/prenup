@@ -29,6 +29,11 @@ import JointIncome from "./forms/JointIncome";
 import JointLiabilities from "./forms/JointLiabilities";
 
 import Axios from "@/lib/ApiConfig";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store/store";
+import { workflowStatusLabel } from "@/lib/workflowStatus";
+import { toast } from "react-toastify";
+import { getErrorMessage } from "@/lib/api/http-error";
 import {
   MatrimonialAgreementView,
   PreLawyerQuestionnaireView,
@@ -142,6 +147,7 @@ export default function FormsViewTab({
   caseData,
   isCmEditing,
   setIsCmEditing,
+  onSaved,
 }: Props) {
   const [activeParty, setActiveParty] =
     useState<ActiveParty>("user1");
@@ -157,6 +163,37 @@ export default function FormsViewTab({
   const [joint, setJoint] = useState<any>({});
 
   const [saving, setSaving] = useState(false);
+
+  // Why "Enable CM Edit" is unavailable, shown next to the button (null when
+  // it can be used). Same rules as the API: only while the case is with the
+  // case manager for review, and only for the case manager it is assigned to
+  // (an admin may edit any case manager's case).
+  const signedInUser = useSelector((state: RootState) => state.auth?.user);
+  const editBlockedReason = (() => {
+    const status = String(caseData?.workflowStatus || "");
+    const stage = workflowStatusLabel(status);
+    if (["NOT_PAID", "DRAFT"].includes(status)) {
+      return "Editing is not available yet. The couple are still completing their questionnaire; it opens once both partners have approved the final review.";
+    }
+    if (["COMPLETED", "ARCHIVED", "CANCELLED"].includes(status)) {
+      return `Editing is not available. This case is ${stage.toLowerCase()}, so its answers can no longer be changed.`;
+    }
+    if (status !== "COUPLE_SUBMITTED") {
+      return `Editing is not available. The case has already been approved by the case manager (current stage: ${stage}). Answers can only be edited while the case is with the case manager for review.`;
+    }
+    const isAdmin = ["admin", "superadmin"].includes(String(signedInUser?.role));
+    const cm = caseData?.assignedCaseManager;
+    const cmId = cm && typeof cm === "object" ? String(cm._id || cm.id || "") : cm ? String(cm) : "";
+    const myId = String(signedInUser?._id || (signedInUser as any)?.id || "");
+    if (!isAdmin && !cmId) {
+      return "Editing is not available. Assign this case to a case manager first (CM Actions).";
+    }
+    if (!isAdmin && cmId !== myId) {
+      return "Editing is not available. This case is assigned to another case manager.";
+    }
+    return null;
+  })();
+  const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
 
@@ -439,28 +476,58 @@ export default function FormsViewTab({
    * using Save Form before this action.
    */
   const submitChanges = async () => {
+    if (!caseData?._id) {
+      toast.error("Case ID is missing.");
+      return;
+    }
+    if (submitting) return;
+
+    // Every form whose answers differ from the case as it was loaded is saved
+    // first -- not only the one on screen -- so edits made on other forms
+    // without pressing "Save Form" are not lost.
+    const answersOf = (section: string) =>
+      section === "myInformation"
+        ? user1
+        : section === "partnerInformation"
+        ? user2
+        : section === "jointInformation"
+        ? joint
+        : null;
+    const changed = (Object.keys(STEP_MAP) as StepKey[]).filter((step) => {
+      const { section, field } = STEP_MAP[step];
+      const now = answersOf(section)?.[field];
+      return (
+        now !== undefined &&
+        JSON.stringify(now) !== JSON.stringify(caseData?.[section]?.[field])
+      );
+    });
+
     try {
-      if (!caseData?._id) {
-        alert("Case ID is missing.");
-        return;
+      setSubmitting(true);
+      for (const step of changed) {
+        const { section, field } = STEP_MAP[step];
+        await Axios.post(
+          `/cases/${caseData._id}/questionnaire/${step}`,
+          answersOf(section)?.[field] ?? {},
+        );
       }
 
-      await Axios.post(`/agreement/${caseData?._id}/document/cm/generate`); 
+      await Axios.post(`/agreement/${caseData._id}/document/cm/generate`);
 
       setIsCmEditing(false);
-
-      alert(
-        "Document generated successfully."
+      toast.success(
+        changed.length
+          ? `${changed.length} form${changed.length === 1 ? "" : "s"} saved and the agreement document created.`
+          : "Agreement document created.",
       );
+      onSaved?.();
     } catch (error) {
-      console.error(
-        "Failed to generate document:",
-        error
+      console.error("Failed to submit changes:", error);
+      toast.error(
+        getErrorMessage(error, "Couldn't save the changes and create the document. Please try again."),
       );
-
-      alert(
-        "Failed to generate document. Please try again."
-      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -561,34 +628,40 @@ export default function FormsViewTab({
         </div>
 
         {!isCmEditing ? (
-          <button
-            type="button"
-            onClick={enableCmEdit}
-            // The case manager edits the couple's forms only while the case is
-            // with them for review (the API enforces the same rule).
-            disabled={caseData?.workflowStatus !== "COUPLE_SUBMITTED"}
-            title={
-              caseData?.workflowStatus !== "COUPLE_SUBMITTED"
-                ? "Available while the case is with the case manager for review"
-                : undefined
-            }
-            className="border border-slate-300 bg-white rounded-lg px-4 py-2 flex items-center gap-2 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Edit3 size={16} />
+          <div className="flex items-center gap-3">
+            {/* The reason stays on screen, not only in a hover tooltip. */}
+            {editBlockedReason && (
+              <p
+                role="status"
+                className="max-w-md rounded-lg border border-amber-300 bg-white/70 px-3 py-2 text-xs leading-relaxed text-amber-900"
+              >
+                {editBlockedReason}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={enableCmEdit}
+              disabled={Boolean(editBlockedReason)}
+              aria-describedby={editBlockedReason ? "cm-edit-blocked-reason" : undefined}
+              className="shrink-0 border border-slate-300 bg-white rounded-lg px-4 py-2 flex items-center gap-2 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Edit3 size={16} />
 
-            Enable CM Edit
-          </button>
+              Enable CM Edit
+            </button>
+          </div>
         ) : (
           <div className="flex gap-3">
 
             <button
               type="button"
               onClick={submitChanges}
-              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"
+              disabled={submitting}
+              className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <FileText size={16} />
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
 
-              Submit Changes & Create Document
+              {submitting ? "Saving..." : "Submit Changes & Create Document"}
             </button>
 
             <button

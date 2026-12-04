@@ -8,6 +8,7 @@ const PATH_TITLES: [string, string][] = [
   ["/admin/cases", "Cases Master List"],
   ["/admin/admin-settings", "Admin Settings"],
   ["/admin/reports", "Operational Reports"],
+  ["/admin/data-management", "Data Management"],
   ["/admin", "Dashboard Ledger"],
 ];
 

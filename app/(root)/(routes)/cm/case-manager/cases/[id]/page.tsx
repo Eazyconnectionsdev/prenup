@@ -24,20 +24,15 @@ export default function CaseDetailPage() {
   const [loading, setLoading] = useState(true);
   const [isCmEditing, setIsCmEditing] = useState(false);
 
-  useEffect(() => {
-    if (caseId) {
-      loadCase();
-    }
-  }, [caseId]);
-
-  const loadCase = async () => {
+  // `quiet` reloads after an action without swapping the page for the
+  // loading screen, so the open tab and its scroll position stay put.
+  const loadCase = async (quiet = false) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
 
       const { data } = await Axios.get(
         `/case-manager/${caseId}`
       );
-      console.log("case full data", data);
       setCaseData(data);
     } catch (err) {
       console.error("Case loading failed:", err);
@@ -45,6 +40,12 @@ export default function CaseDetailPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (caseId) {
+      loadCase();
+    }
+  }, [caseId]);
 
   const handleFormsSave = async (updatedData?: any) => {
     try {
@@ -55,7 +56,7 @@ export default function CaseDetailPage() {
         );
       }
 
-      await loadCase();
+      await loadCase(true);
       setIsCmEditing(false);
     } catch (err) {
       console.error("Forms save failed:", err);
@@ -110,7 +111,7 @@ export default function CaseDetailPage() {
     <div className="p-6">
       <CaseHeader caseData={caseData} backHref="/cm/cases" backLabel="Back to Active Cases" />
 
-      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={loadCase} />
+      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={() => loadCase(true)} />
 
       <div className="bg-white border rounded-xl overflow-hidden">
         <div className="flex overflow-auto border-b">
@@ -140,6 +141,7 @@ export default function CaseDetailPage() {
               caseData={caseData}
               isCmEditing={isCmEditing}
               setIsCmEditing={setIsCmEditing}
+              onSaved={() => loadCase(true)}
             />
           )}
 
@@ -148,7 +150,7 @@ export default function CaseDetailPage() {
           )}
 
           {activeTab === "lawyers" && (
-            <CMActionsTab caseData={caseData} onCaseUpdated={loadCase} />
+            <CMActionsTab caseData={caseData} onCaseUpdated={() => loadCase(true)} />
           )}
 
           {activeTab === "timeline" && (

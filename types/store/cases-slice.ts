@@ -164,6 +164,13 @@ export interface CaseDetails {
   partnerInformation?: InformationSection;
   jointInformation?: JointInformationSection;
   stages?: any;
+  /** The case manager's note to each partner when the case was returned to draft. */
+  cmReturnNotes?: CmReturnNotes | null;
+}
+
+export interface CmReturnNotes {
+  p1?: string;
+  p2?: string;
 }
 
 export interface CasesState {
@@ -203,4 +210,5 @@ export interface CasesState {
   partnerInformation: InformationSection;
   jointInformation : JointInformationSection;
   stages?: any;
+  cmReturnNotes?: CmReturnNotes | null;
 }
