@@ -12,7 +12,12 @@ export const useUpdateCaseRoutes = () => {
 
   const { status } = useSelector((state: RootState) => state.cases);
 
-  const basePath = `/cm/case-manager/cases/${id}/update-case`;
+  // The case manager and the lawyer each have their own "Update case" pages, so
+  // the links stay under whichever one is open.
+  const marker = "/update-case";
+  const basePath = pathname?.includes(marker)
+    ? pathname.slice(0, pathname.indexOf(marker) + marker.length)
+    : `/cm/case-manager/cases/${id}/update-case`;
 
   const steps = [
     {

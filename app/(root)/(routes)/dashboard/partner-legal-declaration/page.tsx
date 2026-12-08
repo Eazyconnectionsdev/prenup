@@ -1,47 +1,42 @@
 "use client";
 
-import OwnForm from "../legal-declaration/page";
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { useQuestionnaire } from "@/components/questionnaire/useQuestionnaire";
 import { EditingPartnerProvider } from "@/components/questionnaire/EditingPartnerContext";
 import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
-import { useState } from "react";
-import { FileText } from "lucide-react";
-import { useQuestionnaire } from "@/components/questionnaire/useQuestionnaire";
-import { FormShell, LoadingState } from "@/components/questionnaire/QuestionnaireUI";
-import { initialDeclarations } from "@/components/questionnaire/declarations";
-import { LegalDeclarationFields } from "@/components/questionnaire/sections/LegalDeclarationFields";
-import type { DeclarationsFormData } from "@/types/questionnaire/declarations";
+import LegalDeclarationForm from "@/components/questionnaire/forms/LegalDeclarationForm";
+import OwnForm from "../legal-declaration/page";
+import { LoadingState } from "@/components/questionnaire/QuestionnaireUI";
 
-function PartnerLegalDeclarationsView() {
-  const [formData, setFormData] = useState<DeclarationsFormData>(initialDeclarations);
+
+function PartnerLegalDeclarationView() {
+  const [saved, setSaved] = useState<Record<string, unknown> | undefined>();
 
   const { isLoading } = useQuestionnaire({
     step: "legal-declaration",
     source: "partner",
     onLoad: (section) => {
-      if (section.legalDeclaration) {
-        setFormData({ ...initialDeclarations, ...section.legalDeclaration });
-      }
+      if (section?.legalDeclaration) setSaved(section.legalDeclaration);
     },
   });
 
   if (isLoading) return <LoadingState />;
 
   return (
-    <FormShell
+    <LegalDeclarationForm
       readOnly
+      initialValues={saved}
       title="Partner's Legal Declarations"
-      icon={<FileText className="h-5 w-5" />}
       description="A read-only view of the legal declarations your partner has provided."
-    >
-      <LegalDeclarationFields data={formData} readOnly />
-    </FormShell>
+    />
   );
 }
 
-// The partner who sent the case back for changes edits their partner's answers
-// in the real form; everyone else sees the read-only view.
-export default function PartnerPage() {
+
+export default function PartnerLegalDeclarationPage() {
   const { iDisapproved } = useJointSectionStatus();
+
   if (iDisapproved) {
     return (
       <EditingPartnerProvider>
@@ -49,5 +44,6 @@ export default function PartnerPage() {
       </EditingPartnerProvider>
     );
   }
-  return <PartnerLegalDeclarationsView />;
+
+  return <PartnerLegalDeclarationView />;
 }

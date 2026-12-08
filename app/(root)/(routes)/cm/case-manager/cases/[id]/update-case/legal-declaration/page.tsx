@@ -1,9 +1,17 @@
 "use client";
 
-import { UpdateCaseSectionForm } from "@/components/caseManager/UpdateCaseSectionForm";
-import LegalDeclarations from "../../components/forms/LegalDeclarations";
+import { UpdateCaseSection } from "@/components/caseManager/UpdateCaseSection";
+import LegalDeclarationForm from "@/components/questionnaire/forms/LegalDeclarationForm";
 
-// Same form the case detail Forms tab shows, so staff edit one version of it.
-export default function LegalDeclarationPage() {
-  return <UpdateCaseSectionForm step="legal-declaration" field="legalDeclaration" Form={LegalDeclarations} />;
+// The same form the couple fills in, loaded from and saved to this case.
+export default function UpdateCasePage() {
+  return (
+    <UpdateCaseSection
+      step="legal-declaration"
+      section="myInformation"
+      field="legalDeclaration"
+      Form={LegalDeclarationForm}
+      description="Background questions and declarations of understanding, completed independently by this partner."
+    />
+  );
 }

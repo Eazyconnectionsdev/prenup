@@ -1,9 +1,17 @@
 "use client";
 
-import { UpdateCaseSectionForm } from "@/components/caseManager/UpdateCaseSectionForm";
-import PersonalInformation from "../../components/forms/PersonalInformation";
+import { UpdateCaseSection } from "@/components/caseManager/UpdateCaseSection";
+import PersonalInformationForm from "@/components/questionnaire/forms/PersonalInformationForm";
 
-// Same form the case detail Forms tab shows, so staff edit one version of it.
-export default function PersonalInformationPage() {
-  return <UpdateCaseSectionForm step="personal-information" field="personalInformation" Form={PersonalInformation} />;
+// The same form the couple fills in, loaded from and saved to this case.
+export default function UpdateCasePage() {
+  return (
+    <UpdateCaseSection
+      step="personal-information"
+      section="myInformation"
+      field="personalInformation"
+      Form={PersonalInformationForm}
+      description="This partner's own personal details, completed independently."
+    />
+  );
 }

@@ -1,83 +1,56 @@
 "use client";
 
-import React, { useState } from "react";
-import { UsersRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { useQuestionnaire } from "@/components/questionnaire/useQuestionnaire";
-import { useFormValidation } from "@/hooks/useFormValidation";
-import { familySchema } from "@/lib/validations/questionnaire";
-import {
-  FormShell,
-  LoadingState,
-  SubmitBar,
-} from "@/components/questionnaire/QuestionnaireUI";
-import {
-  FAMILY_DESCRIPTION,
-  FAMILY_FOOTNOTE,
-  initialFamilyData,
-  normalizeFamily,
-} from "@/components/questionnaire/family";
-import { FamilyFields } from "@/components/questionnaire/sections/FamilyFields";
-import type { FamilyFormData } from "@/types/questionnaire/family";
+import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
+import FamilyForm from "@/components/questionnaire/forms/FamilyForm";
+import FillDummyDataButton from "@/components/dev/FillDummyDataButton";
+import { dummyFamily } from "@/lib/dummyData/family";
 
-export default function FamilyDependentsForm() {
-  const [formData, setFormData] = useState<FamilyFormData>(initialFamilyData);
+export { familySchema } from "@/components/questionnaire/forms/FamilyForm";
+
+const DASHBOARD = "/dashboard";
+
+export default function FamilyPage() {
+  const [saved, setSaved] = useState<Record<string, unknown> | undefined>();
+
+  const { lockedOut: iAmWaitingForReview } = useJointSectionStatus();
 
   const { isLoading, isSaving, save, stepInfo } = useQuestionnaire({
     step: "family",
-    onLoad: (section) => setFormData(normalizeFamily(section.familyAndDependents)),
+    onLoad: (section) => setSaved(section?.familyAndDependents),
   });
 
-  const { errors, validate, clearError, summary } = useFormValidation(familySchema);
+  useEffect(() => {
+    const mainEl = document.querySelector("main");
+    if (mainEl) mainEl.scrollTop = 0;
+    if (typeof window !== "undefined") window.scrollTo(0, 0);
+  }, []);
 
-  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    // Follow-up answers behind a "No" are dropped so they cannot contradict it.
-    const payload: FamilyFormData = {
-      hasPriorRelationship: formData.hasPriorRelationship,
-      priorRelationships:
-        formData.hasPriorRelationship === "Yes" ? formData.priorRelationships : [],
-      hasLivingChildren: formData.hasLivingChildren,
-      children: formData.hasLivingChildren === "Yes" ? formData.children : [],
-      futureParentalIntentions: formData.futureParentalIntentions,
-      hasFamilyPets: formData.hasFamilyPets,
-      petsDetails: formData.hasFamilyPets === "Yes" ? formData.petsDetails : "",
-      hasOtherDependants: formData.hasOtherDependants,
-      dependantsDetails: formData.hasOtherDependants === "Yes" ? formData.dependantsDetails : "",
-    };
-
-    if (!validate(payload)) return;
-
-    await save(payload);
-  };
-
-  if (isLoading) return <LoadingState />;
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center gap-2 text-sm font-medium text-slate-500">
+        <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+        Loading your information...
+      </div>
+    );
+  }
 
   return (
-    <FormShell
-      title="Family & Dependents"
-      stepLabel={`Step ${stepInfo.number} of ${stepInfo.total}`}
-      icon={<UsersRound className="h-5 w-5" />}
-      description={FAMILY_DESCRIPTION}
-    >
-      <form onSubmit={handleSubmit} noValidate>
-        <FamilyFields
-          data={formData}
-          onChange={setFormData}
-          errors={errors}
-          clearError={clearError}
-        />
-
-        <p className="mt-6 text-[12px] leading-relaxed text-slate-500">{FAMILY_FOOTNOTE}</p>
-
-        <SubmitBar
-          isSaving={isSaving}
-          label="Save & continue"
-          withArrow
-          backHref={stepInfo.prevPath || "/dashboard/legal-declaration"}
-          errorSummary={summary}
-        />
-      </form>
-    </FormShell>
+    <>
+    <FillDummyDataButton
+      onFill={() => setSaved(dummyFamily())}
+      disabled={iAmWaitingForReview}
+    />
+    <FamilyForm
+      initialValues={saved}
+      onSubmit={save}
+      isSaving={isSaving}
+      submitDisabled={iAmWaitingForReview}
+      stepInfo={stepInfo}
+      exitHref={DASHBOARD}
+    />
+    </>
   );
 }
