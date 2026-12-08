@@ -49,7 +49,6 @@ import {
 import {
   PARENTAL_INTENTION_OPTIONS,
   PARENTAL_RELATIONSHIP_OPTIONS,
-  PRIOR_MARRIAGE_OPTIONS,
 } from "@/components/questionnaire/family";
 
 /* -------------------------------------------------------------------------- */
@@ -63,6 +62,12 @@ const SHOW_PAYLOAD_PREVIEW = false;
 
 /** The one answer that asks whether the divorce has gone through. */
 const PREVIOUSLY_DIVORCED = "Yes, previously divorced";
+
+const PRIOR_MARRIAGE_OPTIONS = [
+  { id: "prior-never", value: "No, never married" },
+  { id: "prior-divorced", value: PREVIOUSLY_DIVORCED },
+  { id: "prior-widowed", value: "Yes, widowed" },
+] as const;
 
 const TIPS = {
   priorMarriage:

@@ -86,6 +86,7 @@ export const legalDeclarationSchema = z.object({
   confirmCostSharing: mustConfirm("Confirm how the costs will be shared"),
   confirmUndueInfluence: mustConfirm("Confirm you understand the undue influence point"),
   confirmIla: mustConfirm("Confirm you understand the independent legal advice point"),
+  confirmFinancialDisclosure: mustConfirm("Confirm you understand the financial disclosure point"),
   confirmPlatformDisclaimer: mustConfirm("Confirm you have read the platform disclaimer"),
   confirmAccuracy: mustConfirm("Confirm the information you have given is accurate"),
 });
@@ -101,6 +102,7 @@ const EMPTY_FORM: LegalDeclarationForm = {
   confirmCostSharing: false,
   confirmUndueInfluence: false,
   confirmIla: false,
+  confirmFinancialDisclosure: false,
   confirmPlatformDisclaimer: false,
   confirmAccuracy: false,
 };
@@ -123,6 +125,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): LegalDeclar
     confirmCostSharing: flag(saved?.confirmCostSharing),
     confirmUndueInfluence: flag(saved?.confirmUndueInfluence),
     confirmIla: flag(saved?.confirmIla),
+    confirmFinancialDisclosure: flag(saved?.confirmFinancialDisclosure),
     confirmPlatformDisclaimer: flag(saved?.confirmPlatformDisclaimer),
     confirmAccuracy: flag(saved?.confirmAccuracy),
   };
@@ -139,6 +142,7 @@ export function toPayload(values: LegalDeclarationForm) {
     confirmCostSharing: values.confirmCostSharing,
     confirmUndueInfluence: values.confirmUndueInfluence,
     confirmIla: values.confirmIla,
+    confirmFinancialDisclosure: values.confirmFinancialDisclosure,
     confirmPlatformDisclaimer: values.confirmPlatformDisclaimer,
     confirmAccuracy: values.confirmAccuracy,
   };
@@ -534,7 +538,6 @@ export default function LegalDeclarationForm({
               id={declaration.name}
               title={declaration.title}
               description={declaration.description}
-              info={declaration.tooltip}
               checked={values[declaration.name] === true}
               error={errors[declaration.name]?.message}
               registration={register(declaration.name)}
