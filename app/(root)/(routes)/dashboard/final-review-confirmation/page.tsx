@@ -332,6 +332,7 @@ export default function FinalReviewConfirmationPage() {
       label: "Joint Income & Revenue",
       detail: "Shared income disclosed",
       href: canEdit ? "/dashboard/joint-income-revenue" : undefined,
+
     },
     {
       key: "jointLiabilitiesAndDebts",
@@ -369,6 +370,7 @@ export default function FinalReviewConfirmationPage() {
   // send it back, not here.
   const handleReviewerMakeChanges = async () => {
     if (!caseId || isUnlockingChanges) return;
+
     setIsUnlockingChanges(true);
     setActionError(null);
     try {
@@ -390,6 +392,7 @@ export default function FinalReviewConfirmationPage() {
     } catch (err) {
       setActionError(
         getErrorMessage(err, "Couldn't open the information for changes. Please try again."),
+
       );
     } finally {
       setIsUnlockingChanges(false);
@@ -410,6 +413,7 @@ export default function FinalReviewConfirmationPage() {
   // Filling in the forms only saves them. This is the explicit "send the
   // approval request", and it is what puts the case in front of the partner.
   const handleConfirmSubmitForPartnerReview = async () => {
+
     if (submitInFlight.current) return;
     submitInFlight.current = true;
     setIsSubmitting(true);
@@ -460,6 +464,7 @@ export default function FinalReviewConfirmationPage() {
 
   const handleConfirmApprove = async () => {
     if (!exhibitDConfirmed) return;
+
     // setIsApproving only disables the button on the next render, so a quick
     // double click used to send approve + generate twice. The second generate
     // raced the first for the same version number and came back as a 500.
@@ -475,6 +480,7 @@ export default function FinalReviewConfirmationPage() {
         try {
           await Axios.post(`/agreement/${caseId}/document/generate`);
           toast.success("Mutual confirmation complete!");
+
         } catch (error) {
           toast.error(
             getErrorMessage(
@@ -482,6 +488,7 @@ export default function FinalReviewConfirmationPage() {
               "Approved, but the agreement document couldn't be generated.",
             ),
           );
+
         }
         await dispatch(getCasesDetails(caseId));
       } else {
@@ -594,6 +601,7 @@ export default function FinalReviewConfirmationPage() {
             <div className="mt-3.5 space-y-3">
               <div className="flex items-center justify-between text-xs md:text-sm">
                 <span className="font-semibold text-[#1E1B3C]">{p1Name}</span>
+
                 <span className="rounded-full bg-[#DCFCE7] px-3 py-0.5 text-xs font-semibold text-[#16A34A]">
                   Approved
                 </span>
@@ -606,6 +614,7 @@ export default function FinalReviewConfirmationPage() {
                 </span>
               </div>
             </div>
+
 
             <div className="my-4 border-t border-[#EDEDF5]" />
 
@@ -628,10 +637,12 @@ export default function FinalReviewConfirmationPage() {
 
           {/* Bottom Button: Go to Dashboard */}
           <div className="mt-4">
+
             <Link
               href="/dashboard"
               className="flex w-full items-center justify-center rounded-full bg-[#16A34A] py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#15803D]"
             >
+
               Go to Dashboard
             </Link>
           </div>
@@ -662,6 +673,7 @@ export default function FinalReviewConfirmationPage() {
             </div>
           </div>
 
+
           {reason && (
             <div className="rounded-2xl border border-[#E7E7F2] bg-white p-5 shadow-sm md:p-6">
               <h3 className="text-sm font-bold text-[#1E1B3C]">
@@ -672,6 +684,7 @@ export default function FinalReviewConfirmationPage() {
               </p>
             </div>
           )}
+
 
           <div className="rounded-2xl border border-[#E7E7F2] bg-white p-5 shadow-sm md:p-6">
             <p className="text-sm text-[#6B6B80]">
@@ -777,6 +790,7 @@ export default function FinalReviewConfirmationPage() {
                           <svg
                             viewBox="0 0 24 24"
                             fill="none"
+
                             stroke="currentColor"
                             strokeWidth={2.5}
                             className="h-4 w-4"
@@ -789,6 +803,7 @@ export default function FinalReviewConfirmationPage() {
                           </svg>
                         </div>
                         <div className="flex-1">
+
                           <div className="flex items-center justify-between">
                             <span className="text-sm font-bold text-[#1E1B3C]">
                               {item.action}
@@ -810,6 +825,8 @@ export default function FinalReviewConfirmationPage() {
                             </span>
                             <span>•</span>
                             <span>
+
+
                               P2: <strong className="text-[#1E1B3C]">{item.p2Status}</strong>
                             </span>
                             <span>•</span>
@@ -838,6 +855,7 @@ export default function FinalReviewConfirmationPage() {
                             fill="none"
                             stroke="currentColor"
                             strokeWidth={2.5}
+
                             className="h-4 w-4"
                           >
                             <path
@@ -908,8 +926,10 @@ export default function FinalReviewConfirmationPage() {
 
   return (
     <div className="min-h-screen bg-[#F8F9FC] px-4 py-5 md:px-6">
+
       <div className="mx-auto max-w-[760px] space-y-3.5">
         {/* Top Header */}
+
         <div>
           <h1 className="text-lg font-bold tracking-tight text-[#1E1B3C] md:text-xl">
             Review &amp; Confirm Your Information
@@ -923,6 +943,7 @@ export default function FinalReviewConfirmationPage() {
         <PartnerMessageThread
           timeline={cases?.approval?.reviewTimeline}
           fallback={latestMessage}
+
           ownerName={ownerName}
           partnerName={invitedName}
           isOwner={isOwner}
@@ -952,6 +973,7 @@ export default function FinalReviewConfirmationPage() {
                   <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-[#6D28D9]">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
                       <circle cx="12" cy="8" r="4" />
+
                       <path d="M6 20c0-4 4-6 6-6s6 2 6 6" />
                     </svg>
                   </div>
@@ -1008,9 +1030,12 @@ export default function FinalReviewConfirmationPage() {
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#FB7185] to-[#E11D48] text-white text-sm font-bold shadow-xs">
                     2
+
                   </div>
 
+
                   <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#EDE9FE] text-[#6D28D9]">
+
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
                       <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
                       <circle cx="9" cy="7" r="4" />
@@ -1021,6 +1046,7 @@ export default function FinalReviewConfirmationPage() {
 
                   <div className="min-w-0 flex-1">
                     <div className="text-xs md:text-sm font-semibold text-[#1E1B3C]">Partner Questionnaire</div>
+
                   </div>
                 </div>
 
@@ -1070,6 +1096,7 @@ export default function FinalReviewConfirmationPage() {
                       >
                         Invite your partner →
                       </Link>
+
                     )}
                   </div>
                 </div>
@@ -1152,6 +1179,7 @@ export default function FinalReviewConfirmationPage() {
                       <>
                         <Link
                           href="/dashboard/joint-assets"
+
                           className="text-xs font-semibold text-[#6D28D9] hover:underline"
                         >
                           Edit Joint Information →
@@ -1168,6 +1196,7 @@ export default function FinalReviewConfirmationPage() {
                       <span className="text-xs text-[#9494AA]">
                         Your partner is editing the joint information (Read-only)
                       </span>
+
                     )}
                   </div>
                 </div>
