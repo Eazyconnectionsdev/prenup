@@ -34,14 +34,16 @@ export const DATE_RANGES = [
   { value: "custom", label: "Custom Range" },
 ];
 
+// The Plans Type list used across the portals; the values are the report
+// API's service sub-types.
 export const SERVICE_TYPES = [
-  { value: "all", label: "All services" },
-  { value: "PRENUPTIAL", label: "Prenuptial" },
-  { value: "POSTNUPTIAL", label: "Postnuptial" },
-  { value: "COHABITATION", label: "Cohabitation (all)" },
-  { value: "COHABITATION_PLANNING", label: "Cohabitation – Not Living Together" },
-  { value: "COHABITATION_LIVING", label: "Cohabitation – Already Living Together" },
-  { value: "UNDECIDED", label: "Not yet chosen" },
+  { value: "all", label: "All Services" },
+  { value: "PRENUP_MARRIAGE", label: "Prenup — Marriage" },
+  { value: "PRENUP_CIVIL", label: "Prenup — Civil Partnership" },
+  { value: "POSTNUP_MARRIAGE", label: "Postnup — Marriage" },
+  { value: "POSTNUP_CIVIL", label: "Postnup — Civil Partnership" },
+  { value: "COHABITATION_PLANNING", label: "Cohabitation — Not Living Together" },
+  { value: "COHABITATION_LIVING", label: "Cohabitation — Already Living Together" },
 ];
 
 export type Option = { value: string; label: string };

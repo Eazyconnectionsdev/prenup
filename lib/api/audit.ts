@@ -37,6 +37,29 @@ export async function fetchCaseAuditLog(
   }
 }
 
+// What an audit entry was about, in plain words (the API stores the internal
+// record type, e.g. "AgreementVersion").
+const ENTITY_LABELS: Record<string, string> = {
+  Case: "Case",
+  AgreementVersion: "Agreement document",
+  CaseDocument: "Uploaded document",
+  CaseManagerNote: "Case manager note",
+  Lawyer: "Lawyer profile",
+  DataDeletion: "Data deletion",
+  User: "User account",
+  Payment: "Payment",
+};
+
+/** "AgreementVersion" -> "Agreement document", plus a short reference. */
+export function auditEntityLabel(entityType?: string, entityId?: string): string {
+  if (!entityType) return "—";
+  const label =
+    ENTITY_LABELS[entityType] ??
+    entityType.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ");
+  const ref = entityId ? String(entityId).slice(-6).toUpperCase() : "";
+  return ref ? `${label} (ref. ${ref})` : label;
+}
+
 /** "FORM_SUBMITTED" -> "Form submitted" */
 export function auditActionLabel(action?: string): string {
   if (!action) return "Activity";

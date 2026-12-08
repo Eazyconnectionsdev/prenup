@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Axios from "@/lib/ApiConfig";
+import { WORKFLOW_STATUSES, workflowStatusLabel } from "@/lib/workflowStatus";
+import { SERVICE_TYPES, serviceLabel } from "@/lib/caseStages";
 import {
   Search,
   Filter,
@@ -48,8 +50,13 @@ interface RawCaseItem {
   [key: string]: any;
 }
 
-const emailOf = (u: RawCaseItem["owner"]) =>
-  (u && typeof u === "object" ? u.email || "" : "").toLowerCase();
+// The Status filter: every defined workflow status, plus drafts the case
+// manager sent back.
+const STATUS_OPTIONS = [
+  ...WORKFLOW_STATUSES.slice(0, 2),
+  { value: "RETURNED_TO_DRAFT", label: "Returned to Draft" },
+  ...WORKFLOW_STATUSES.slice(2),
+];
 
 interface FormattedCase {
   id: string;
@@ -57,6 +64,7 @@ interface FormattedCase {
   p1: string;
   p2: string;
   workflowStatus: string;
+  plan: string;
   caseManager: string;
   priority: string;
   createdAt: string;
@@ -70,7 +78,11 @@ export const AdminCasesView: React.FC = () => {
   const urlStatus = searchParams.get("status") || "ALL";
 
   const [selectedStatus, setSelectedStatus] = useState<string>(urlStatus);
+  const [selectedPlan, setSelectedPlan] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  // Only the latest request may fill the table: a slower earlier one (for a
+  // filter no longer selected) is ignored when it comes back.
+  const requestSeq = useRef(0);
   const [cases, setCases] = useState<FormattedCase[]>([]);
   const [totalCases, setTotalCases] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
@@ -78,25 +90,40 @@ export const AdminCasesView: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
+  // The search box is sent to the server a moment after typing stops.
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setSearch(searchQuery.trim());
+      setPage(1);
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [searchQuery]);
+
   // Sync selected status from URL query param when it changes
   useEffect(() => {
     setSelectedStatus(urlStatus);
   }, [urlStatus]);
 
   const fetchCases = useCallback(async () => {
+    const seq = ++requestSeq.current;
     try {
       setLoading(true);
       setError(null);
 
-      let responseData: any;
-
-      if (selectedStatus && selectedStatus !== "ALL") {
-        const res = await Axios.get(`/admin/dashboard/stages/${encodeURIComponent(selectedStatus)}/cases`);
-        responseData = res.data;
-      } else {
-        const res = await Axios.get(`/admin/cases?page=${page}&limit=${limit}`);
-        responseData = res.data;
-      }
+      // Status, plan and search are all applied by the server, so the count
+      // and the pages are for exactly the cases that match.
+      const res = await Axios.get("/admin/cases", {
+        params: {
+          page,
+          limit,
+          status: selectedStatus !== "ALL" ? selectedStatus : undefined,
+          plan: selectedPlan !== "ALL" ? selectedPlan : undefined,
+          search: search || undefined,
+        },
+      });
+      if (seq !== requestSeq.current) return;
+      const responseData: any = res.data;
 
       // Backend /admin/cases returns { total, docs } while /stages/:status/cases returns an array directly
       let rawDocs: RawCaseItem[] = [];
@@ -144,6 +171,7 @@ export const AdminCasesView: React.FC = () => {
           p1: p1Name,
           p2: p2Name,
           workflowStatus: item.workflowStatus || "DRAFT",
+          plan: serviceLabel(item.agreementType),
           caseManager: cmName,
           priority: item.priority || "MEDIUM",
           createdAt: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "—",
@@ -154,13 +182,14 @@ export const AdminCasesView: React.FC = () => {
       setCases(formatted);
       setTotalCases(totalCount);
     } catch (err: any) {
+      if (seq !== requestSeq.current) return;
       console.error("Admin cases fetch error:", err);
       setError(err?.response?.data?.message || "Failed to load admin cases list.");
       setCases([]);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
-  }, [selectedStatus, page, limit]);
+  }, [selectedStatus, selectedPlan, search, page, limit]);
 
   useEffect(() => {
     fetchCases();
@@ -178,6 +207,7 @@ export const AdminCasesView: React.FC = () => {
 
   const handleResetFilters = () => {
     setSelectedStatus("ALL");
+    setSelectedPlan("ALL");
     setSearchQuery("");
     setPage(1);
     router.push("/admin/cases");
@@ -187,21 +217,7 @@ export const AdminCasesView: React.FC = () => {
     router.push(`/admin/cases/${caseId}`);
   };
 
-  const filteredCases = useMemo(() => {
-    if (!searchQuery.trim()) return cases;
-    const query = searchQuery.toLowerCase();
-    return cases.filter(
-      (c) =>
-        c.caseNumber.toLowerCase().includes(query) ||
-        c.p1.toLowerCase().includes(query) ||
-        c.p2.toLowerCase().includes(query) ||
-        emailOf(c.raw.owner).includes(query) ||
-        emailOf(c.raw.invitedUser).includes(query) ||
-        String(c.raw.invitedEmail || "").toLowerCase().includes(query) ||
-        c.workflowStatus.toLowerCase().includes(query) ||
-        c.caseManager.toLowerCase().includes(query)
-    );
-  }, [cases, searchQuery]);
+  const filteredCases = cases;
 
   return (
     <div className="space-y-6 max-w-[1340px]">
@@ -237,7 +253,7 @@ export const AdminCasesView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by case #, applicant, partner, email or status..."
+              placeholder="Search by Case ID, applicant or partner name, or email..."
               className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-violet-500 bg-slate-50/50"
             />
             {searchQuery && (
@@ -259,15 +275,31 @@ export const AdminCasesView: React.FC = () => {
               className="border border-slate-200 rounded-lg px-2.5 py-2 text-xs bg-white text-slate-700 focus:outline-none focus:border-violet-500 font-medium"
             >
               <option value="ALL">All Stages</option>
-              <option value="DRAFT">Draft / Intake</option>
-              <option value="COUPLE_SUBMITTED">Awaiting CM Review</option>
-              <option value="RETURNED_TO_DRAFT">Returned to Draft</option>
-              <option value="PRE_LAWYER_PENDING">Pre-Lawyer Pending</option>
-              <option value="LAWYER_REVIEW">Lawyer Review</option>
-              <option value="LAWYER_ILA_PENDING">Lawyer ILA Pending</option>
-              <option value="EXECUTION_PACK_GENERATED">Execution Pack Ready</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="ARCHIVED">Archived</option>
+              {STATUS_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Plans Type */}
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-semibold text-slate-500 text-[11px] uppercase tracking-wide">Plans Type:</span>
+            <select
+              value={selectedPlan}
+              onChange={(e) => {
+                setSelectedPlan(e.target.value);
+                setPage(1);
+              }}
+              className="border border-slate-200 rounded-lg px-2.5 py-2 text-xs bg-white text-slate-700 focus:outline-none focus:border-violet-500 font-medium"
+            >
+              <option value="ALL">All Services</option>
+              {SERVICE_TYPES.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -304,11 +336,11 @@ export const AdminCasesView: React.FC = () => {
           <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700">
             Cases Record ({filteredCases.length}{" "}
             {filteredCases.length === 1 ? "Matter" : "Matters"}
-            {totalCases > filteredCases.length && !searchQuery ? ` of ${totalCases}` : ""})
+            {totalCases > filteredCases.length ? ` of ${totalCases}` : ""})
           </h3>
           {selectedStatus !== "ALL" && (
             <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-700 font-semibold">
-              Filtered: {selectedStatus}
+              Filtered: {STATUS_OPTIONS.find((o) => o.value === selectedStatus)?.label ?? selectedStatus}
             </span>
           )}
         </div>
@@ -320,6 +352,7 @@ export const AdminCasesView: React.FC = () => {
                 <th className="py-3.5 px-4 pl-6">Case Reference</th>
                 <th className="py-3.5 px-4">Primary Client (P1)</th>
                 <th className="py-3.5 px-4">Partner (P2)</th>
+                <th className="py-3.5 px-4">Plan</th>
                 <th className="py-3.5 px-4">Workflow Status</th>
                 <th className="py-3.5 px-4">Case Manager</th>
                 <th className="py-3.5 px-4">Priority</th>
@@ -331,7 +364,7 @@ export const AdminCasesView: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <RefreshCw className="w-4 h-4 animate-spin text-violet-600" />
                       <span>Loading cases ledger...</span>
@@ -357,9 +390,11 @@ export const AdminCasesView: React.FC = () => {
                       {c.p2}
                     </td>
 
+                    <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">{c.plan}</td>
+
                     <td className="py-3.5 px-4">
                       <span className="inline-block px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200">
-                        {c.workflowStatus}
+                        {workflowStatusLabel(c.workflowStatus)}
                       </span>
                     </td>
 
@@ -400,7 +435,7 @@ export const AdminCasesView: React.FC = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     No cases match the specified search or stage criteria.
                   </td>
                 </tr>
@@ -410,7 +445,7 @@ export const AdminCasesView: React.FC = () => {
         </div>
 
         {/* Pagination Strip (if all cases view) */}
-        {selectedStatus === "ALL" && totalCases > limit && (
+        {totalCases > limit && (
           <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
             <span>
               Showing {Math.min((page - 1) * limit + 1, totalCases)} to{" "}

@@ -7,6 +7,7 @@ import { EditingPartnerProvider } from "@/components/questionnaire/EditingPartne
 import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
 import PersonalInformationForm from "@/components/questionnaire/forms/PersonalInformationForm";
 import OwnForm from "../personal-info/page";
+import { LoadingState } from "@/components/questionnaire/QuestionnaireUI";
 
 
 function PartnerPersonalInfoView() {
@@ -20,14 +21,7 @@ function PartnerPersonalInfoView() {
     },
   });
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center gap-2 text-sm font-medium text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
-        Loading your information...
-      </div>
-    );
-  }
+  if (isLoading) return <LoadingState />;
 
   return (
     <PersonalInformationForm
@@ -48,6 +42,5 @@ export default function PartnerPersonalInfoPage() {
       </EditingPartnerProvider>
     );
   }
-
   return <PartnerPersonalInfoView />;
 }

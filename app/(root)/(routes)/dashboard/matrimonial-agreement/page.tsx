@@ -246,58 +246,101 @@ const COMPLEXITY_GATES: {
     key: "pregnancyOrAdoption",
     tag: "Pregnancy",
     question:
-      "Is either partner currently pregnant, or are you in the active stages of adopting a child?",
+      "Is either of you currently pregnant, or actively pursuing adoption?",
     icon: Baby,
   },
   {
     key: "sharedBusiness",
     tag: "Shared Commerce",
-    question: "Are you and your partner both involved in owning or running the same company?",
+    question: "Do you jointly own, operate or manage a business?",
     icon: Briefcase,
   },
   {
     key: "financialReliance",
     tag: "Financial Reliance",
     question:
-      "Is one of you currently out of work, on extended sick leave, or relying on the other partner for financial support?",
+      "Is either of you financially dependent on the other, unable to work, or on extended sick leave?",
     icon: HelpingHand,
   },
   {
     key: "coOwnedRealEstate",
     tag: "Co-Owned Real Estate",
     question:
-      "Is your primary home (or shared property) co-owned with a third party, like a parent or outside investor?",
+      "Is your family home or another property jointly owned with someone outside your relationship?",
     icon: Home,
   },
   {
     key: "highValueAssets",
     tag: "High-Value Threshold",
     question:
-      "To the best of your knowledge, do your combined net global assets exceed a total valuation of £3,000,000 (3 million Pounds)?",
+      "Do your combined worldwide net assets have an estimated value of £3 million or more?",
     icon: Gem,
   },
   {
     key: "priorDependents",
-    tag: "Prior Dependents",
+    tag: "Prior Dependants",
     question:
-      "Do you have any children from previous relationships, or from your current relationship, living inside your household?",
+      "Does a child from either of your current or previous relationships live with you, either full-time or part-time?",
     icon: Users,
   },
 ];
 
+const FUTURE_ASSETS_TOOLTIP = `Please consider how you would like assets and debts acquired by either of you during your marriage to be treated if you separate or divorce.
+
+This may include property, savings, investments, business interests, vehicles and loans. For example, you may wish to keep assets acquired in each person's own name separate, share assets used by the family, or share assets equally.
+
+Choose the option that best reflects your intentions. If you have a different arrangement in mind, select Other and briefly describe it.
+
+Your answers will help your solicitors understand your intentions and prepare suitable terms for the agreement. The legal treatment of assets and debts may depend on the circumstances and applicable law.`;
+
+const FUTURE_GIFTS_TOOLTIP = `Please consider how you would like significant gifts received by either of you from family members, friends or other third parties during your marriage to be treated if you separate or divorce.
+
+Gifts may include money, property, jewellery, vehicles, investments or other valuable items.
+
+For example, you may wish for a gift to remain the separate property of the person receiving it, to be treated as a shared asset, or to follow another arrangement.
+
+Choose the option that best reflects your intentions. If you have a different arrangement in mind, select Other and briefly describe it.
+
+Your answers will help your solicitors understand your intentions and prepare suitable terms for the agreement.`;
+
+const INHERITANCE_AMOUNT_TOOLTIP =
+  "Enter the inheritance amount in the currency in which it is expected to be received or has been received. If the inheritance is in a foreign currency, select that currency and provide an approximate equivalent value in GBP (\u00a3), if known. If the inheritance amount is not yet known, you can leave these fields blank.";
+
+const INHERITANCE_BASIS_TOOLTIP =
+  "You may mention an estimated valuation, the date of the valuation, the exchange rate used, or any supporting information such as a will, probate papers or a family trust document.";
+
+const SPOUSAL_MAINTENANCE_TOOLTIP = `Spousal maintenance is ongoing financial support that one person may be required to pay to their former spouse or civil partner following separation or divorce.
+
+Consider whether you would prefer a clean financial break, whether ongoing financial support may be appropriate in certain circumstances, or whether you have another arrangement in mind.
+
+For example, one person may reduce their working hours or give up their career to care for children or support the family.
+
+Choose the option that best reflects your intentions. Your solicitors can advise on how these intentions may be reflected in the agreement.`;
+
+const CRITICAL_ILLNESS_TOOLTIP = `During a marriage, circumstances may change because of serious illness, disability or a significant loss of earning capacity.
+
+For example, one person may become unable to work, require long-term care or need additional financial support.
+
+Consider whether you would like these circumstances to trigger a review of your financial arrangements.
+
+A review does not automatically change or cancel the agreement. Any proposed changes should be discussed with independent solicitors and properly documented.`;
+
+const DEATH_WILLS_TOOLTIP = `A prenuptial agreement primarily deals with financial arrangements if your marriage ends through separation or divorce. It does not replace a Will or determine how your estate will automatically be distributed when you die.
+
+Consider whether you have Wills in place and whether you would like your estate plans to be reviewed following marriage or a significant change in circumstances.
+
+For example, you may wish to provide for your spouse, children from a previous relationship, or other family members.
+
+Your solicitors can advise on how your intentions should be reflected in your agreement and whether your Wills need to be updated.`;
+
 const TIPS = {
-  futureAssets:
-    "This section records how you would like future assets and liabilities acquired during the relationship to be treated if you separate.",
-  futureGifts:
-    "Gifts received from third parties may be treated differently depending on how they are used during the relationship.",
+  futureAssets: FUTURE_ASSETS_TOOLTIP,
+  futureGifts: FUTURE_GIFTS_TOOLTIP,
   inheritances:
     "Inheritances are often treated separately by the courts, but circumstances may affect how they are considered in practice.",
-  spousal:
-    "Spousal maintenance refers to ongoing financial support paid by one former partner to another following separation or divorce.",
-  illness:
-    "Major changes in health or care needs can affect the fairness and enforceability of an agreement over time.",
-  wills:
-    "Prenuptial agreements do not govern what happens upon death. You should consider reviewing or updating your Will after marriage or civil partnership.",
+  spousal: SPOUSAL_MAINTENANCE_TOOLTIP,
+  illness: CRITICAL_ILLNESS_TOOLTIP,
+  wills: DEATH_WILLS_TOOLTIP,
   review:
     "Regular reviews can help ensure that your agreement remains appropriate following significant life events.",
   treatment:
@@ -398,15 +441,16 @@ const inheritanceEntry = z
     recipientPartner: requiredChoice("who the inheritance is for"),
     inheritanceStatus: requiredChoice("the status"),
     composition: requiredText("What the inheritance consists of", 1000),
-    originalAmount: optionalAmount("Original amount"),
+    // The amount may not be known yet; in GBP it is its own estimated value.
+    originalAmount: optionalAmount("Inheritance amount"),
     originalCurrency: optionalText(10),
-    gbpEquivalent: requiredAmount("The GBP equivalent"),
+    gbpEquivalent: optionalAmount("Estimated value (£)"),
     basisOfEstimate: optionalText(1000),
     ...treatmentShape,
   })
   .superRefine(checkTreatment);
 
-export const matrimonialAgreementSchema = z
+const matrimonialAgreementSchema = z
   .object({
     futureAssetsTreatment: requiredChoice("how future assets should be treated"),
     customFutureAssets: optionalText(2000),
@@ -648,10 +692,12 @@ function fromApi(saved: Record<string, unknown> | undefined): MatrimonialForm {
  * contradict the saved choice.
  */
 function toPayload(values: MatrimonialForm) {
-  const flagged = Object.values(values.specialCircumstances).some((v) => v === "Yes");
-
   return {
     ...values,
+    // A GBP inheritance amount is its own estimated pound value.
+    inheritanceEntries: values.inheritanceEntries.map((row) =>
+      row.originalCurrency === "GBP" ? { ...row, gbpEquivalent: row.originalAmount } : row,
+    ),
     customFutureAssets:
       values.futureAssetsTreatment === "Custom" ? values.customFutureAssets : "",
     customFutureGifts:
@@ -664,7 +710,7 @@ function toPayload(values: MatrimonialForm) {
       values.reviewTriggerType === "Standard" ? values.standardMilestones : [],
     customReviewTriggers:
       values.reviewTriggerType === "Custom" ? values.customReviewTriggers : "",
-    specialCircumstancesOverview: flagged ? values.specialCircumstancesOverview : "",
+    specialCircumstancesOverview: values.specialCircumstancesOverview,
   };
 }
 
@@ -1027,6 +1073,20 @@ export default function MatrimonialAgreementPage() {
   const cases = useSelector((state: RootState) => state.cases);
   const caseId = cases.caseId || user?.inviteCaseId;
 
+  // Inheritance rows are stored against "Partner 1" (case owner) and
+  // "Partner 2" (invited partner), but shown with their names.
+  const fullNameOf = (info: unknown) => {
+    const p = (info as { personalInformation?: { firstName?: string; lastName?: string } })
+      ?.personalInformation;
+    return [p?.firstName, p?.lastName].filter(Boolean).join(" ").trim();
+  };
+  const labelFor = (name: string, side: "Partner 1" | "Partner 2") =>
+    name ? `${name} (${side})` : side;
+  const recipientOptions = [
+    { value: "Partner 1", label: labelFor(fullNameOf(cases.myInformation), "Partner 1") },
+    { value: "Partner 2", label: labelFor(fullNameOf(cases.partnerInformation), "Partner 2") },
+  ];
+
   // The joint section is read-only while the partner holds the pen or once
   // both partners have approved.
   const { canEdit } = useJointSectionStatus();
@@ -1299,8 +1359,11 @@ export default function MatrimonialAgreementPage() {
                             {...register(`${rowPath}.recipientPartner` as Path)}
                           >
                             <option value="">Select Recipient</option>
-                            <option value="Partner 1">Partner 1</option>
-                            <option value="Partner 2">Partner 2</option>
+                            {recipientOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
                           </select>
                         </div>
 
@@ -1312,13 +1375,11 @@ export default function MatrimonialAgreementPage() {
                             {...register(`${rowPath}.inheritanceStatus` as Path)}
                           >
                             <option value="">Select Status</option>
-                            <option value="FutureExpectation">
-                              Future Expectation (Anticipated in the future)
-                            </option>
+                            <option value="FutureExpectation">Expected</option>
                             <option value="PendingProbate">
-                              Pending / In Progress (Passed away, currently in probate or
-                              settlement)
+                              Pending (in probate or settlement)
                             </option>
+                            <option value="Received">Received</option>
                           </select>
                         </div>
                       </div>
@@ -1334,24 +1395,65 @@ export default function MatrimonialAgreementPage() {
                         />
                       </div>
 
-                      <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                      {current?.inheritanceStatus === "FutureExpectation" && (
+                        <div className="mb-3.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-900">
+                          As this inheritance is only expected, any amount and value you enter
+                          are estimates.
+                        </div>
+                      )}
+                      {current?.inheritanceStatus === "Received" && (
+                        <div className="mb-3.5 rounded-lg border border-indigo-100 bg-indigo-50/60 px-3.5 py-2.5 text-[12px] leading-relaxed text-indigo-900">
+                          As this inheritance has been received, you can enter the actual amount
+                          or its current estimated value.
+                        </div>
+                      )}
+
+                      <div
+                        className={`mb-3.5 grid grid-cols-1 gap-3.5 ${
+                          current?.originalCurrency === "GBP" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                        }`}
+                      >
                         <div>
-                          <label className={subLabelClasses}>Original Amount</label>
+                          <label className={`${subLabelClasses} flex items-center`}>
+                            Inheritance Amount
+                            <span className="ml-1 font-normal text-slate-400">(optional)</span>
+                            <Tooltip text={INHERITANCE_AMOUNT_TOOLTIP} />
+                          </label>
                           <input
                             type="number"
                             min={0}
-                            required
-                            placeholder="Value"
+                            placeholder={
+                              current?.inheritanceStatus === "FutureExpectation"
+                                ? "Estimated amount"
+                                : "Amount"
+                            }
                             className={fieldClass(false)}
-                            {...register(`${rowPath}.originalAmount` as Path)}
+                            {...register(`${rowPath}.originalAmount` as Path, {
+                              // In GBP the amount is its own estimated pound value.
+                              onChange: (e) => {
+                                if (getValues(`${rowPath}.originalCurrency` as Path) === "GBP") {
+                                  setValue(`${rowPath}.gbpEquivalent` as Path, e.target.value);
+                                }
+                              },
+                            })}
                           />
                         </div>
                         <div>
-                          <label className={subLabelClasses}>Original Currency</label>
+                          <label className={subLabelClasses}>Currency</label>
                           <select
-                            required
                             className={fieldClass(false)}
-                            {...register(`${rowPath}.originalCurrency` as Path)}
+                            {...register(`${rowPath}.originalCurrency` as Path, {
+                              // GBP copies the amount across; another currency
+                              // needs its own approximate pound value.
+                              onChange: (e) => {
+                                setValue(
+                                  `${rowPath}.gbpEquivalent` as Path,
+                                  e.target.value === "GBP"
+                                    ? getValues(`${rowPath}.originalAmount` as Path)
+                                    : "",
+                                );
+                              },
+                            })}
                           >
                             {CURRENCIES.map((currency) => (
                               <option key={currency.value} value={currency.value}>
@@ -1360,33 +1462,41 @@ export default function MatrimonialAgreementPage() {
                             ))}
                           </select>
                         </div>
-                        <div>
-                          <label className={subLabelClasses}>Est. GBP Value</label>
-                          <input
-                            type="number"
-                            min={0}
-                            required
-                            placeholder="£ Equivalent"
-                            className={fieldClass(false)}
-                            {...register(`${rowPath}.gbpEquivalent` as Path)}
-                          />
-                        </div>
+                        {current?.originalCurrency !== "GBP" && (
+                          <div>
+                            <label className={subLabelClasses}>
+                              Estimated Value (&pound;)
+                              <span className="ml-1 font-normal text-slate-400">(recommended)</span>
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="Approximate £ equivalent"
+                              className={fieldClass(false)}
+                              {...register(`${rowPath}.gbpEquivalent` as Path)}
+                            />
+                          </div>
+                        )}
                       </div>
+                      {current?.originalCurrency !== "GBP" && (
+                        <p className="-mt-2 mb-3.5 text-[11.5px] leading-relaxed text-slate-500">
+                          Please enter an approximate GBP equivalent yourself. We do not convert
+                          amounts using a live exchange rate.
+                        </p>
+                      )}
 
                       <div className="mb-3.5">
-                        <label className={subLabelClasses}>Basis of Estimate</label>
+                        <label className={`${subLabelClasses} flex items-center`}>
+                          Basis of Estimate
+                          <span className="ml-1 font-normal text-slate-400">(optional)</span>
+                          <Tooltip text={INHERITANCE_BASIS_TOOLTIP} />
+                        </label>
                         <textarea
                           rows={2}
-                          required
-                          placeholder="Explain valuations, dates, or family trust sources..."
+                          placeholder="e.g., estimated valuation, valuation date, exchange rate or supporting information"
                           className={fieldClass(false)}
                           {...register(`${rowPath}.basisOfEstimate` as Path)}
                         />
-                        <div className={captionClasses}>
-                          Explain how this estimate was reached (e.g., current valuations of
-                          parents&apos; property, family trust documentation, valuation dates, or
-                          sources).
-                        </div>
                       </div>
 
                       <div>
@@ -1700,33 +1810,51 @@ export default function MatrimonialAgreementPage() {
           })}
         </div>
 
-        {hasSpecialCircumstances && (
-          <div className="mt-6 rounded-r-xl border border-[#FBD5D5] border-l-4 border-l-red-500 bg-red-50/40 p-5 md:p-6">
-            <span className="mb-3 inline-block rounded-full bg-red-500 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider text-white">
-              Case Complexity Context
-            </span>
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="specialCircumstancesOverview"
-                className="block text-sm font-bold text-red-600"
-              >
-                Special Circumstances Overview
-              </label>
-              <Tooltip text={TIPS.overview} />
-            </div>
-            <textarea
-              id="specialCircumstancesOverview"
-              rows={4}
-              placeholder="You have indicated one or more special circumstances above. Please provide a brief overview or summary of these items so your dedicated case manager and independent lawyers can prepare your file correctly..."
-              className={fieldClass(!!errors.specialCircumstancesOverview, "mt-3")}
-              {...register("specialCircumstancesOverview")}
-            />
-            <FieldError
-              path="specialCircumstancesOverview"
-              error={errors.specialCircumstancesOverview?.message}
-            />
+        <div
+          className={`mt-6 rounded-r-xl border border-l-4 p-5 md:p-6 ${
+            hasSpecialCircumstances
+              ? "border-[#FBD5D5] border-l-red-500 bg-red-50/40"
+              : "border-[#E7E7F2] border-l-indigo-500 bg-slate-50/60"
+          }`}
+        >
+          <span
+            className={`mb-3 inline-block rounded-full px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider ${
+              hasSpecialCircumstances ? "bg-red-100 text-red-700" : "bg-indigo-100 text-indigo-700"
+            }`}
+          >
+            Additional context
+          </span>
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="specialCircumstancesOverview"
+              className={`block text-sm font-bold ${
+                hasSpecialCircumstances ? "text-red-700" : "text-slate-900"
+              }`}
+            >
+              Additional Information for Your Legal Team
+              {!hasSpecialCircumstances && (
+                <span className="ml-1 font-normal text-slate-500">(optional)</span>
+              )}
+            </label>
+            <Tooltip text={TIPS.overview} />
           </div>
-        )}
+          <p className="mt-1 text-[12.5px] leading-relaxed text-slate-600">
+            Please provide any additional information about the circumstances you have identified
+            above. This will help your legal team understand your situation and determine whether
+            further information or legal consideration is required.
+          </p>
+          <textarea
+            id="specialCircumstancesOverview"
+            rows={4}
+            placeholder="Please provide any relevant details about your circumstances..."
+            className={fieldClass(!!errors.specialCircumstancesOverview, "mt-3")}
+            {...register("specialCircumstancesOverview")}
+          />
+          <FieldError
+            path="specialCircumstancesOverview"
+            error={errors.specialCircumstancesOverview?.message}
+          />
+        </div>
       </div>
     </div>
   );

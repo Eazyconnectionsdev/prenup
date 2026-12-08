@@ -14,6 +14,7 @@ import AuditTab from "./components/AuditTab";
 
 import PartnerLinkPanel from "@/components/caseManager/PartnerLinkPanel";
 import Axios from "@/lib/ApiConfig";
+import { workflowStatusLabel } from "@/lib/workflowStatus";
 
 export default function AdminCaseDetailPage() {
   const params = useParams();
@@ -27,15 +28,11 @@ export default function AdminCaseDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [isCmEditing, setIsCmEditing] = useState(false);
 
-  useEffect(() => {
-    if (caseId) {
-      loadCase();
-    }
-  }, [caseId]);
-
-  const loadCase = async () => {
+  // `quiet` reloads after an action without swapping the page for the
+  // loading screen, so the open tab and its scroll position stay put.
+  const loadCase = async (quiet = false) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       setError(null);
 
       let data: any = null;
@@ -57,13 +54,19 @@ export default function AdminCaseDetailPage() {
     }
   };
 
+  useEffect(() => {
+    if (caseId) {
+      loadCase();
+    }
+  }, [caseId]);
+
   const handleFormsSave = async (updatedData?: any) => {
     try {
       if (updatedData) {
         await Axios.put(`/case-manager/${caseId}`, updatedData);
       }
 
-      await loadCase();
+      await loadCase(true);
       setIsCmEditing(false);
     } catch (err) {
       console.error("Forms save failed:", err);
@@ -131,7 +134,7 @@ export default function AdminCaseDetailPage() {
             <span>{error || "Case not found."}</span>
           </div>
           <button
-            onClick={loadCase}
+            onClick={() => loadCase()}
             className="underline font-semibold hover:text-red-900 ml-4 cursor-pointer"
           >
             Retry
@@ -169,12 +172,12 @@ export default function AdminCaseDetailPage() {
           </div>
 
           <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
-            {caseData.workflowStatus || "DRAFT"}
+            {workflowStatusLabel(caseData.workflowStatus || "DRAFT")}
           </span>
         </div>
       </div>
 
-      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={loadCase} />
+      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={() => loadCase(true)} onlyWhenActionNeeded />
 
       {/* Tabs Container */}
       <div className="bg-white border rounded-xl overflow-hidden">
@@ -205,6 +208,7 @@ export default function AdminCaseDetailPage() {
               caseData={caseData}
               isCmEditing={isCmEditing}
               setIsCmEditing={setIsCmEditing}
+              onSaved={() => loadCase(true)}
             />
           )}
 
@@ -213,7 +217,7 @@ export default function AdminCaseDetailPage() {
           )}
 
           {activeTab === "lawyers" && (
-            <AdminActionsTab caseData={caseData} onCaseUpdated={loadCase} />
+            <AdminActionsTab caseData={caseData} onCaseUpdated={() => loadCase(true)} />
           )}
 
           {activeTab === "timeline" && (

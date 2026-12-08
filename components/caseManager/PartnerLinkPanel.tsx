@@ -43,6 +43,10 @@ type Props = {
   caseData: any;
   // Called after the link changes so the page can reload the case.
   onChanged?: () => void;
+  // Show the panel only when something needs deciding: a held link or an
+  // invitation blocked by an existing account (the admin case page). Without
+  // it, a joined partner also shows the "remove partner" controls.
+  onlyWhenActionNeeded?: boolean;
 };
 
 // Stages before the joint work starts: removing a partner here changes nothing else.
@@ -57,7 +61,7 @@ const prettyStage = (s?: string) => (s ? s.replace(/_/g, " ").toLowerCase() : ""
 //    them joining through the invitation, then email a fresh invitation;
 //  - decide a link that was held because the invited person already has a
 //    case with data or a payment (nothing is merged or deleted either way).
-export default function PartnerLinkPanel({ caseId, caseData, onChanged }: Props) {
+export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhenActionNeeded }: Props) {
   const [invite, setInvite] = useState<InviteView | null>(null);
   const [account, setAccount] = useState<InviteeAccount | null>(null);
   const [confirming, setConfirming] = useState<Action | null>(null);
@@ -95,6 +99,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged }: Props)
   // A partner who has not joined yet but whose address already has an account.
   const pendingWithAccount = !partner?._id && !!account?.exists;
   if (!partner?._id && !conflict && !pendingWithAccount) return null;
+  if (onlyWhenActionNeeded && !conflict && !pendingWithAccount) return null;
 
   const close = () => {
     setConfirming(null);

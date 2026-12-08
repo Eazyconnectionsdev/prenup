@@ -16,6 +16,11 @@ export type AgreementType =
 
 export type ServiceId = "prenup" | "postnup" | "cohabitation";
 
+/** The services the normal flow offers for now (the service selector). */
+export const ENABLED_SERVICES: ServiceId[] = ["prenup"];
+/** Every service, for the full chooser at /dashboard2. */
+export const ALL_SERVICES: ServiceId[] = ["prenup", "postnup", "cohabitation"];
+
 export const AGREEMENT_TYPE_LABELS: Record<AgreementType, string> = {
   "prenup-marriage": "Prenuptial Agreement (Marriage)",
   "prenup-civil": "Prenuptial Agreement (Civil Partnership)",

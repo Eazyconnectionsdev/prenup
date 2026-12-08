@@ -71,7 +71,7 @@ function formatAgreementSubType(type?: string | null, caseData?: any): string {
 function formatPriority(priority?: string | null): string {
   if (!priority) return "";
   const map: Record<string, string> = {
-    LOW: "Default",
+    LOW: "Low",
     MEDIUM: "Medium",
     HIGH: "High",
     URGENT: "Urgent",

@@ -1353,9 +1353,24 @@ export default function FinalReviewConfirmationPage() {
         onConfirm={handleConfirmSubmitForPartnerReview}
         tone="success"
         size="lg"
-        title="Ready to send to your partner for review?"
+        title={
+          p2MadeChanges || iDisapproved
+            ? "Ready to Send Your Changes for Approval?"
+            : isPartner2
+              ? "Ready to Send Your Changes to Your Partner?"
+              : "Ready to send for partner review?"
+        }
+        description={
+          p2MadeChanges || iDisapproved || isPartner2
+            ? "You have made changes to the information shared by your partner. Before sending it back, please review the changes and provide any comments you would like your partner to know."
+            : undefined
+        }
         cancelLabel="Go Back"
-        confirmLabel="Send Approval Request"
+        confirmLabel={
+          p2MadeChanges || iDisapproved
+            ? "Send for Approval"
+            : "Send for Partner Review"
+        }
         loadingLabel="Sending..."
         isLoading={isSubmitting}
         confirmDisabled={Boolean(
@@ -1372,12 +1387,7 @@ export default function FinalReviewConfirmationPage() {
         </div>
 
         <div className="mt-3 space-y-3">
-          {[
-            "Please make sure all the information you have provided is complete and accurate.",
-            "Your complete information will now be made available to your partner for review.",
-            "Your partner can approve the information or make changes.",
-            "If your partner makes changes, you will be able to review and approve those changes before the final confirmation.",
-          ].map((text, idx) => (
+          {(isPartner2 || p2MadeChanges || iDisapproved ? partner2Steps : partner1Steps).map((text, idx) => (
             <div key={idx} className="flex items-start gap-3 text-xs leading-relaxed text-[#1E1B3C]">
               <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-[11px] font-bold text-[#3B82F6]">
                 {idx + 1}
@@ -1387,21 +1397,23 @@ export default function FinalReviewConfirmationPage() {
           ))}
         </div>
 
-        <div className="mt-5 flex items-center gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-xs text-[#166534]">
-          <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#DCFCE7] text-[#16A34A]">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4">
-              <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-            </svg>
+        {!(p2MadeChanges || iDisapproved || isPartner2) && (
+          <div className="mt-5 flex items-center gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 text-xs text-[#166534]">
+            <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#DCFCE7] text-[#16A34A]">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4">
+                <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+              </svg>
+            </div>
+            <span>
+              Once both partners approve the same version of the information, the case will be submitted for Case Manager Review.
+            </span>
           </div>
-          <span>
-            Once both parties approve the final information, it will proceed to Final Review & Mutual Confirmation.
-          </span>
-        </div>
+        )}
 
         <div className="mt-5">
           <label className="block text-xs font-bold text-[#1E1B3C]">
-            {iDisapproved
+            {iDisapproved || p2MadeChanges
               ? "Why did you change the information?"
               : "Message for your partner (optional)"}
           </label>
@@ -1410,7 +1422,7 @@ export default function FinalReviewConfirmationPage() {
             onChange={(e) => setChangeMessage(e.target.value)}
             rows={4}
             placeholder={
-              iDisapproved
+              iDisapproved || p2MadeChanges
                 ? "Let your partner know what you changed or why."
                 : "Add anything you'd like your partner to know before they review."
             }
@@ -1429,8 +1441,8 @@ export default function FinalReviewConfirmationPage() {
         onConfirm={handleConfirmApprove}
         tone="success"
         size="lg"
-        title="Approve the complete information?"
-        description="Please confirm that you have reviewed the complete information and are happy with the current version."
+        title="Approve the Complete Information?"
+        description="Please confirm that you have reviewed the complete information and agree with the current version."
         cancelLabel="Go Back"
         confirmLabel="Approve"
         loadingLabel="Approving..."
@@ -1442,7 +1454,7 @@ export default function FinalReviewConfirmationPage() {
           </svg>
         }
       >
-        {/* Blue Callout Box with 4 checklist items */}
+        {/* Blue Callout Box with checklist items */}
         <div className="mt-4 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-4 text-xs">
           <div className="flex items-center gap-2 font-bold text-[#1E3A8A]">
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#3B82F6] text-white text-[10px]">
@@ -1452,10 +1464,9 @@ export default function FinalReviewConfirmationPage() {
           </div>
           <div className="mt-2.5 space-y-1.5 pl-6 text-[#1E3A8A]">
             {[
-              "Your information",
-              "Your partner's information",
+              "Your personal information",
+              "Your partner's personal information",
               "Joint financial information",
-              "Matrimonial agreement & intentions",
             ].map((item, i) => (
               <div key={i} className="flex items-center gap-2">
                 <span className="text-[#16A34A] font-bold">✓</span>
@@ -1466,8 +1477,8 @@ export default function FinalReviewConfirmationPage() {
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-[#6B6B80]">
-          If you approve, your partner will be asked to review and approve the same version. If any changes
-          are made afterwards, you will need to review and approve the updated information again.
+          Once you approve, your partner will be asked to review and approve the same version. If any changes
+          are made afterwards, both partners will need to review and approve the updated version again.
         </p>
 
         {/* Confirmation checkbox: the Approve button stays disabled until ticked */}
@@ -1479,7 +1490,7 @@ export default function FinalReviewConfirmationPage() {
             className="mt-0.5 rounded text-[#16A34A] focus:ring-[#16A34A]"
           />
           <span className="text-xs font-semibold leading-relaxed text-[#14532D]">
-            I confirm that I have reviewed the information above and it accurately reflects my current instructions.
+            I confirm that I have reviewed the complete information and that it accurately reflects my understanding and intentions.
           </span>
         </label>
       </ConfirmModal>

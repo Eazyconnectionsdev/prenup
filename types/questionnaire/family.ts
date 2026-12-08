@@ -44,19 +44,8 @@ export interface FamilyFormData {
   dependantsDetails: string;
 }
 
-/**
- * The earlier form's single prior-marriage question. Still exported because
- * the couple's own Family page continues to ask it; the staff views migrate it
- * to `priorRelationships` through `normalizeFamily`.
- */
-export type PriorMarriageStatus =
-  | "No, never married"
-  | "Yes, previously divorced"
-  | "Yes, widowed"
-  | "";
-
 /** Answers saved by the earlier version of the form (read for migration only). */
 export interface LegacyFamilyFields {
-  priorMarriageStatus?: PriorMarriageStatus;
+  priorMarriageStatus?: "No, never married" | "Yes, previously divorced" | "Yes, widowed" | "";
   isLegallySeparated?: boolean;
 }

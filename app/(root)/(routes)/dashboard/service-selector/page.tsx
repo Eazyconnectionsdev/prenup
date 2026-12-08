@@ -19,6 +19,7 @@ import {
   fromAgreementType,
   toAgreementType,
   type ServiceId,
+  ENABLED_SERVICES,
 } from "@/lib/agreementTypes";
 import {
   CEREMONY_BLOCK_DAYS,
@@ -61,7 +62,7 @@ type Service = {
 // The services a couple can pick for now: only the prenup is on offer. The
 // others stay configured below so they can be switched back on, and so a case
 // already saved with one of them still shows it.
-const ENABLED_SERVICES: ServiceId[] = ["prenup"];
+// (ENABLED_SERVICES lives in lib/agreementTypes: a page file may only export the page.)
 
 const SERVICES: Service[] = [
   {
@@ -147,7 +148,6 @@ const AGREEMENT_INCLUDES = [
   "Final document for review and signing",
 ];
 
-const isEnabled = (id: ServiceId) => ENABLED_SERVICES.includes(id);
 
 // While its year is being typed a date input reports values such as
 // 0002-06-14, which would read as long past and flash the "too close" panel.
@@ -345,10 +345,14 @@ function AgreementSummary({ service }: { service: Service }) {
 export default function ServiceSelector({
   onContinue,
   defaultService = "prenup",
+  enabledServices = ENABLED_SERVICES,
 }: {
   onContinue?: (selection: ServiceSelection) => void;
   defaultService?: ServiceId;
+  /** Services that can be picked; the normal flow offers the prenup only. */
+  enabledServices?: ServiceId[];
 } = {}) {
+  const isEnabled = (id: ServiceId) => enabledServices.includes(id);
   const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
   const ensureCaseId = useEnsureCaseId();
@@ -445,7 +449,7 @@ export default function ServiceSelector({
       : null;
   const fallbackService = isEnabled(defaultService)
     ? defaultService
-    : ENABLED_SERVICES[0];
+    : enabledServices[0];
 
   const serviceId: ServiceId =
     choice?.service ?? existingChoice?.service ?? fallbackService;
