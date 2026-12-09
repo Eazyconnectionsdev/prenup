@@ -5,86 +5,84 @@
  *
  * The Personal Information form, shared by every place that edits it:
  *   - the couple's questionnaire   (app/(root)/(routes)/dashboard/personal-info)
- *   - the case manager Update case (app/(root)/(routes)/cm/.../update-case/personal-information)
- *   - the lawyer Update case       (app/(root)/(routes)/lawyer/.../update-case/personal-information)
+ *   - the partner's read-only view (app/(root)/(routes)/dashboard/partner-personal-info)
+ *   - the case manager / lawyer Update case pages
  *
- * The form owns its fields, validation, design and the payload it produces.
- * Where the answers come from and what happens on submit belong to the page
- * that renders it, and are passed in as props:
- *
- *   initialValues  the saved `personalInformation` section (raw, from the API)
- *   onSubmit       called with the validated payload when the form is submitted
- *
- * Everything else (step badge, intro text, footer links, button label, lock,
- * status message) is optional, so each place shows only what fits it.
+ * The form owns its fields, wording, validation, the planned-wedding timing
+ * checks and the payload it produces. The page that renders it decides where
+ * the answers come from and what happens on submit, through the props below.
  */
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSelector } from "react-redux";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowLeft, Globe, Home, Loader2, TriangleAlert, UserRound } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Globe,
+  Home,
+  Loader2,
+  Phone,
+  TriangleAlert,
+  UserRound,
+} from "lucide-react";
+import type { RootState } from "@/store/store";
 import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import { CeremonyBlockedModal } from "@/components/questionnaire/CeremonyBlockedModal";
+import {
+  CEREMONY_ACK_TEXT,
+  ceremonyTimingStatus,
+  daysUntilCeremony,
+} from "@/lib/ceremonyTiming";
+import { COUNTRIES } from "@/lib/countries";
 
 /* -------------------------------------------------------------------------- */
-/*  Config                                                                     */
+/*  Wording                                                                    */
 /* -------------------------------------------------------------------------- */
 
-/** A wedding closer than this brings up the timeline guidance. */
-const WEDDING_NOTICE_DAYS = 28;
+const WEDDING_DATE_TOOLTIP =
+  "Please enter the planned date of your wedding or civil partnership registration. This date helps us assess whether there is sufficient time for both parties to complete financial disclosure, obtain independent legal advice, review and agree the terms, and sign the agreement well in advance of the ceremony.\n\n" +
+  "If your date has not yet been confirmed, please enter your best estimate and update it when known.";
+
+const ADDRESS_TOOLTIP =
+  "Please provide your primary residential address. This is required for identification and legal jurisdiction purposes.";
+
+const PROFESSION_PLACEHOLDER = "e.g., Software Engineer, Teacher, Homemaker, Retired, Student";
+const PROFESSION_TOOLTIP =
+  "Solicitors require your current occupation or employment status (including if you are a homemaker, student, or retired) for identity checks and to assess future earning capacity.";
+
+const LANGUAGE_OPTIONS = [
+  { value: "Yes", label: "Yes, I am fully fluent in English" },
+  { value: "No", label: "No, I require language assistance" },
+];
+const LANGUAGE_NOTE =
+  "Your solicitor will be notified. Additional charges will apply for arranging an interpreter or translation.";
+const LANGUAGE_TOOLTIP =
+  "If English is not your first language, your solicitor may recommend independent translation assistance before signing any legal documents.";
+
+const DOMICILE_QUESTION = "Are you currently living and domiciled in the UK?";
+const DOMICILE_DETAIL_LABEL = "Please state your country of current residence and domicile";
+const DOMICILE_DETAIL_PLACEHOLDER = "e.g., Living in UK, domiciled in India";
+const DOMICILE_TOOLTIP =
+  "Your domicile and country of residence may affect which courts have jurisdiction over your agreement. For example, you may live abroad while remaining domiciled in England or Wales.";
 
 /** Set to true while developing to see the extracted payload under the form. */
 const SHOW_PAYLOAD_PREVIEW = false;
 
-const COUNTRIES = [
-  { value: "GB", label: "United Kingdom" },
-  { value: "US", label: "United States" },
-  { value: "CA", label: "Canada" },
-  { value: "AU", label: "Australia" },
-  { value: "IE", label: "Ireland" },
-];
-
-/** What the address country shows while no nationality has been chosen. */
-const DEFAULT_COUNTRY = "GB";
-
-const ENGLISH_LEVELS = [
-  { value: "Yes", label: "Yes, fully fluent in English" },
-  { value: "No", label: "No, language assistance needed" },
-];
-
-const TIPS = {
-  weddingDate:
-    "Prenuptial agreements are generally strongest when completed well in advance of the ceremony. If your wedding or registration is within 28 days, additional legal considerations may apply.",
-  profession:
-    "Please provide your current occupation, business role, or primary source of income.",
-  english:
-    "If English is not your first language, your solicitor may recommend independent translation assistance before signing any legal documents.",
-  domicile:
-    "Your domicile and country of residence may affect which courts have jurisdiction over your agreement. For example, you may live abroad while remaining domiciled in England or Wales.",
-  address:
-    "Please provide your primary residential address. This is required for identification and legal jurisdiction purposes.",
-};
-
 /* -------------------------------------------------------------------------- */
-/*  Validation schema                                                          */
+/*  Validation                                                                 */
 /* -------------------------------------------------------------------------- */
 
 const isRealDate = (value: string) => !Number.isNaN(new Date(value).getTime());
 
-/** Whole years between a date of birth and today. */
-function ageOn(dateOfBirth: string) {
-  const dob = new Date(dateOfBirth);
-  const now = new Date();
-  let age = now.getFullYear() - dob.getFullYear();
-  const monthDiff = now.getMonth() - dob.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) age -= 1;
-  return age;
-}
+/** A date whose year has been typed in full, not one still being typed. */
+const isWholeYear = (value: string) => Number(value?.slice(0, 4)) >= 1900;
 
 export const personalInfoSchema = z
   .object({
-    /* Personal details */
     firstName: z
       .string()
       .trim()
@@ -102,39 +100,82 @@ export const personalInfoSchema = z
       .min(1, "Date of birth is required")
       .refine(isRealDate, "Enter a valid date of birth"),
     nationality: z.string().trim().min(1, "Select your nationality"),
+    currentProfession: z
+      .string()
+      .trim()
+      .min(1, "Current profession / occupation is required")
+      .max(120, "This answer is too long"),
     marriageDate: z
       .string()
       .trim()
-      .refine(
-        (value) => value === "" || isRealDate(value),
-        "Enter a valid planned wedding date",
-      ),
-    currentProfession: z.string().trim().max(120, "This answer is too long"),
-
-    /* Language and residency */
-    languageFluency: z.string().trim().min(1, "Select your level of english fluency"),
-    domicileStatus: z
+      .min(1, "Planned wedding / civil partnership date is required")
+      .refine(isRealDate, "Enter a valid planned wedding date"),
+    ceremonyTimingAcknowledged: z.boolean(),
+    email: z.string().trim().max(254, "This answer is too long"),
+    mobilePhone: z
       .string()
       .trim()
-      .min(1, "Select your domicile or residency status"),
-
-    /* Home address */
-    street1: z.string().trim().max(160, "This answer is too long"),
-    county: z.string().trim().max(160, "This answer is too long"),
-    city: z.string().trim().max(80, "This answer is too long"),
-    postcode: z.string().trim().max(16, "This answer is too long"),
+      .min(1, "Mobile telephone number is required")
+      .refine((value) => /^\+?[\d\s()-]{7,}$/.test(value), "Enter a valid mobile telephone number"),
+    languageFluency: z.string().trim().min(1, "Select your English language proficiency"),
+    requiredLanguage: z.string().trim().max(80, "This answer is too long"),
+    ukDomiciled: z
+      .string()
+      .trim()
+      .min(1, "Select whether you live and are domiciled in the UK"),
+    domicileStatus: z.string().trim().max(160, "This answer is too long"),
+    street1: z.string().trim().min(1, "Address line 1 is required").max(160, "This answer is too long"),
+    street2: z.string().trim().max(160, "This answer is too long"),
+    city: z.string().trim().min(1, "Town or city is required").max(80, "This answer is too long"),
+    postcode: z.string().trim().min(1, "Postcode is required").max(16, "This answer is too long"),
+    country: z.string().trim().min(1, "Select your country"),
+  })
+  .superRefine((values, ctx) => {
+    // Each "No" opens a follow-up that has to be answered.
+    if (values.languageFluency === "No" && !values.requiredLanguage.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["requiredLanguage"],
+        message: "Tell us which language you require",
+      });
+    }
+    if (values.ukDomiciled === "No" && !values.domicileStatus.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["domicileStatus"],
+        message: "State your country of current residence and domicile",
+      });
+    }
+    // 29-35 days away: allowed only once the timing risk is acknowledged.
+    // (28 days or fewer is stopped before validation, with its own pop-up.)
+    if (
+      ceremonyTimingStatus(values.marriageDate) === "TIGHT_TIMELINE_ACK" &&
+      !values.ceremonyTimingAcknowledged
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ceremonyTimingAcknowledged"],
+        message: "Tick the acknowledgement to continue with this date",
+      });
+    }
   })
   .superRefine((values, ctx) => {
     // The agreement is between adults, and nobody is born tomorrow.
-    if (!isRealDate(values.dateOfBirth)) return;
+    const dob = new Date(values.dateOfBirth);
+    if (Number.isNaN(dob.getTime())) return;
 
-    if (new Date(values.dateOfBirth).getTime() > Date.now()) {
+    const now = new Date();
+    let age = now.getFullYear() - dob.getFullYear();
+    const monthDiff = now.getMonth() - dob.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) age -= 1;
+
+    if (dob.getTime() > now.getTime()) {
       ctx.addIssue({
         code: "custom",
         path: ["dateOfBirth"],
         message: "Date of birth cannot be in the future",
       });
-    } else if (ageOn(values.dateOfBirth) < 18) {
+    } else if (age < 18) {
       ctx.addIssue({
         code: "custom",
         path: ["dateOfBirth"],
@@ -144,22 +185,6 @@ export const personalInfoSchema = z
   });
 
 export type PersonalInfoForm = z.infer<typeof personalInfoSchema>;
-
-const EMPTY_FORM: PersonalInfoForm = {
-  firstName: "",
-  middleName: "",
-  lastName: "",
-  dateOfBirth: "",
-  nationality: "",
-  marriageDate: "",
-  currentProfession: "",
-  languageFluency: "",
-  domicileStatus: "",
-  street1: "",
-  county: "",
-  city: "",
-  postcode: "",
-};
 
 /* -------------------------------------------------------------------------- */
 /*  Data extraction: API section  <->  form values                             */
@@ -171,29 +196,41 @@ const text = (value: unknown) => (value === null || value === undefined ? "" : S
 /** A saved date, trimmed to the yyyy-mm-dd an `<input type="date">` accepts. */
 const dateText = (value: unknown) => text(value).slice(0, 10);
 
-/** `myInformation.personalInformation` -> the form values. */
-export function fromApi(saved: Record<string, unknown> | undefined): PersonalInfoForm {
+/**
+ * `myInformation.personalInformation` -> the form values. Address line 2 used to
+ * be stored as `county`; that is read as a fallback. The account email is used
+ * only while the section has none saved yet.
+ */
+export function fromApi(
+  saved: Record<string, unknown> | undefined,
+  fallbackEmail = "",
+): PersonalInfoForm {
   return {
     firstName: text(saved?.firstName),
     middleName: text(saved?.middleName),
     lastName: text(saved?.lastName),
     dateOfBirth: dateText(saved?.dateOfBirth),
     nationality: text(saved?.nationality),
-    marriageDate: dateText(saved?.marriageDate),
     currentProfession: text(saved?.currentProfession),
+    marriageDate: dateText(saved?.marriageDate),
+    ceremonyTimingAcknowledged: saved?.ceremonyTimingAcknowledged === true,
+    email: text(saved?.email) || fallbackEmail,
+    mobilePhone: text(saved?.mobilePhone),
     languageFluency: text(saved?.languageFluency),
+    requiredLanguage: text(saved?.requiredLanguage),
+    ukDomiciled: text(saved?.ukDomiciled),
     domicileStatus: text(saved?.domicileStatus),
     street1: text(saved?.street1),
-    county: text(saved?.county),
+    street2: text(saved?.street2) || text(saved?.county),
     city: text(saved?.city),
     postcode: text(saved?.postcode),
+    country: text(saved?.country),
   };
 }
 
 /**
- * The form values -> the body posted to the questionnaire endpoint. The schema
- * has already trimmed everything; a blank answer stays a blank string, which
- * is what the section has always stored.
+ * The form values -> the body posted to the questionnaire endpoint. The
+ * language and domicile follow-ups are sent only when their "No" applies.
  */
 export function toPayload(values: PersonalInfoForm) {
   return {
@@ -201,17 +238,25 @@ export function toPayload(values: PersonalInfoForm) {
     middleName: values.middleName,
     lastName: values.lastName,
     dateOfBirth: values.dateOfBirth,
-    languageFluency: values.languageFluency,
     nationality: values.nationality,
-    domicileStatus: values.domicileStatus,
     currentProfession: values.currentProfession,
-    street1: values.street1,
-    city: values.city,
-    county: values.county,
-    postcode: values.postcode,
     marriageDate: values.marriageDate,
+    ceremonyTimingAcknowledged: values.ceremonyTimingAcknowledged,
+    email: values.email,
+    mobilePhone: values.mobilePhone,
+    languageFluency: values.languageFluency,
+    requiredLanguage: values.languageFluency === "No" ? values.requiredLanguage : "",
+    ukDomiciled: values.ukDomiciled,
+    domicileStatus: values.ukDomiciled === "No" ? values.domicileStatus : "",
+    street1: values.street1,
+    street2: values.street2,
+    city: values.city,
+    postcode: values.postcode,
+    country: values.country,
   };
 }
+
+export type PersonalInfoPayload = ReturnType<typeof toPayload>;
 
 /* -------------------------------------------------------------------------- */
 /*  Small UI building blocks                                                   */
@@ -228,7 +273,7 @@ const inputClass = (hasError: boolean) =>
       : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
   ].join(" ");
 
-/** A label, its control, and the one message or hint that belongs under it. */
+/** One labelled field: the label with its tooltip, the control, and its message. */
 function Field({
   id,
   label,
@@ -277,7 +322,6 @@ function Section({
   title,
   description,
   info,
-  gap = "normal",
   children,
 }: {
   icon: React.ReactNode;
@@ -285,7 +329,6 @@ function Section({
   title: string;
   description: string;
   info?: string;
-  gap?: "normal" | "tight";
   children: React.ReactNode;
 }) {
   return (
@@ -308,7 +351,7 @@ function Section({
           </p>
         </div>
       </div>
-      <div className={gap === "tight" ? "space-y-4" : "space-y-5"}>{children}</div>
+      <div className="space-y-5">{children}</div>
     </section>
   );
 }
@@ -351,7 +394,7 @@ function HeaderIllustration() {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Helpers for a refused submit                                               */
+/*  Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
 /** The line beside the button: how many answers are still outstanding. */
@@ -370,17 +413,9 @@ function focusFirstError(names: string[]) {
   target.focus({ preventScroll: true });
 }
 
-/** How many days from now until a date, or null while there is no date. */
-function daysUntil(dateValue: string): number | null {
-  if (!dateValue) return null;
-  return Math.ceil((new Date(dateValue).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-}
-
 /* -------------------------------------------------------------------------- */
 /*  Form                                                                       */
 /* -------------------------------------------------------------------------- */
-
-export type PersonalInfoPayload = ReturnType<typeof toPayload>;
 
 export type PersonalInformationFormProps = {
   /** The saved `personalInformation` section, as the API returns it. */
@@ -430,59 +465,79 @@ export default function PersonalInformationForm({
   status,
   onEdit,
 }: PersonalInformationFormProps) {
+  // The signed-in account's email is offered only until the section has one saved.
+  const accountEmail = useSelector((state: RootState) => state.auth.user?.email ?? "");
+  const [blockedOpen, setBlockedOpen] = useState(false);
+
   const {
     control,
     register,
     handleSubmit,
     reset,
     getValues,
+    setValue,
     formState: { errors },
   } = useForm<PersonalInfoForm>({
     resolver: zodResolver(personalInfoSchema),
-    defaultValues: fromApi(initialValues),
+    defaultValues: fromApi(initialValues, readOnly ? "" : accountEmail),
     // Nothing is checked until the person asks to continue; after that each
     // field re-checks as it is edited, so a message goes once it is answered.
     mode: "onSubmit",
     reValidateMode: "onChange",
-    // The cursor is placed by hand below, so the field is scrolled to the
-    // middle of the screen rather than jumped to.
     shouldFocusError: false,
   });
 
-  // Whenever the caller hands in different answers, the form shows them. An
-  // embedded form gets its own edits echoed back on every keystroke; those
-  // already match, so they are left alone and the cursor stays put.
+  // Whenever the caller hands in different answers, the form shows them.
   useEffect(() => {
-    const next = fromApi(initialValues);
+    const next = fromApi(initialValues, readOnly ? "" : accountEmail);
     if (JSON.stringify(next) !== JSON.stringify(getValues())) reset(next);
-  }, [initialValues, reset, getValues]);
+  }, [initialValues, accountEmail, readOnly, reset, getValues]);
 
-  // Edits go to the caller as they happen: as a nudge (onEdit) and, for an
-  // embedded form, as the field and its new value (onFieldChange).
+  // Edits go to the caller as they happen.
   const handleChange = (event: React.FormEvent<HTMLFormElement>) => {
     onEdit?.();
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     if (onFieldChange && target.name) onFieldChange(target.name, target.value);
   };
 
+  // A new wedding date needs its own acknowledgement; a date inside 28 days
+  // opens the pop-up once the year has been typed in full.
+  const marriageDateField = register("marriageDate", {
+    onChange: (event) => {
+      setValue("ceremonyTimingAcknowledged", false);
+      const value = String(event.target.value ?? "");
+      if (isWholeYear(value) && ceremonyTimingStatus(value) === "UNDER_28_DAYS_BLOCKED") {
+        setBlockedOpen(true);
+      }
+    },
+  });
+
   /* VALIDATE -> EXTRACT -> hand to the caller ------------------------------ */
-  const onContinue = handleSubmit(
+  const onValid = handleSubmit(
     (values) => onSubmit?.(toPayload(values)),
     (fieldErrors) => focusFirstError(Object.keys(fieldErrors)),
   );
 
-  // Both the nationality and the address country write this one answer, so the
-  // selects are driven by its value rather than by the DOM, to stay in step.
-  const nationality = useWatch({ control, name: "nationality" });
+  // Inside the 28-day window the details cannot be saved online at all; the
+  // pop-up explains why and comes back on every attempt.
+  const onContinue = (event: React.FormEvent<HTMLFormElement>) => {
+    if (ceremonyTimingStatus(getValues("marriageDate")) === "UNDER_28_DAYS_BLOCKED") {
+      event.preventDefault();
+      setBlockedOpen(true);
+      return;
+    }
+    void onValid(event);
+  };
 
+  // Watched values drive the follow-up questions and the timing messages.
   const marriageDate = useWatch({ control, name: "marriageDate" });
-  const daysToWedding = daysUntil(marriageDate);
-  const showTimelineWarning =
-    daysToWedding !== null && daysToWedding >= 0 && daysToWedding < WEDDING_NOTICE_DAYS;
+  const languageFluency = useWatch({ control, name: "languageFluency" });
+  const ukDomiciled = useWatch({ control, name: "ukDomiciled" });
+  const timing = isWholeYear(marriageDate) ? ceremonyTimingStatus(marriageDate) : null;
+  const daysLeft = daysUntilCeremony(marriageDate);
 
   const summary = errorSummary(Object.keys(errors).length);
-  // A development aid only, so it is read rather than subscribed to: it
-  // refreshes whenever the form re-renders.
+  // A development aid only, so it is read rather than subscribed to.
   const livePayload = SHOW_PAYLOAD_PREVIEW ? toPayload(getValues()) : null;
 
   return (
@@ -515,305 +570,456 @@ export default function PersonalInformationForm({
           <HeaderIllustration />
         </header>
 
-        {/* Every input and select bubbles its change up here, so the caller hears about edits (not resets). */}
+        {/* Every input and select bubbles its change up here, so the caller hears about edits. */}
         <form onSubmit={onContinue} onChange={handleChange} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
           <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
-          {/* ------------------------- Personal details ------------------------ */}
-          <Section
-            icon={<UserRound className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
-            iconClass="from-emerald-400 via-emerald-500 to-teal-600 shadow-md shadow-emerald-500/25"
-            title="Personal details"
-            description="Enter your full legal name and basic information."
-          >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field id="firstName" label="Legal first name" required error={errors.firstName?.message}>
-                <input
-                  type="text"
-                  id="firstName"
-                  required
-                  autoComplete="given-name"
-                  placeholder="First name"
-                  className={inputClass(!!errors.firstName)}
-                  {...register("firstName")}
-                />
-              </Field>
+            {/* ------------------------- Personal details ------------------------ */}
+            <Section
+              icon={<UserRound className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+              iconClass="from-emerald-400 via-emerald-500 to-teal-600 shadow-md shadow-emerald-500/25"
+              title="Personal details"
+              description="Enter your full legal name and basic information."
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field id="firstName" label="Legal first name" required error={errors.firstName?.message}>
+                  <input
+                    type="text"
+                    id="firstName"
+                    required
+                    autoComplete="given-name"
+                    placeholder="First name"
+                    className={inputClass(!!errors.firstName)}
+                    {...register("firstName")}
+                  />
+                </Field>
+                <Field id="middleName" label="Middle name(s) (optional)" error={errors.middleName?.message}>
+                  <input
+                    type="text"
+                    id="middleName"
+                    autoComplete="additional-name"
+                    placeholder="Middle name(s)"
+                    className={inputClass(!!errors.middleName)}
+                    {...register("middleName")}
+                  />
+                </Field>
+                <Field id="lastName" label="Legal last name" required error={errors.lastName?.message}>
+                  <input
+                    type="text"
+                    id="lastName"
+                    required
+                    autoComplete="family-name"
+                    placeholder="Last name"
+                    className={inputClass(!!errors.lastName)}
+                    {...register("lastName")}
+                  />
+                </Field>
+              </div>
 
-              <Field id="middleName" label="Middle name(s) (optional)" error={errors.middleName?.message}>
-                <input
-                  type="text"
-                  id="middleName"
-                  autoComplete="additional-name"
-                  placeholder="Middle name(s)"
-                  className={inputClass(!!errors.middleName)}
-                  {...register("middleName")}
-                />
-              </Field>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field id="dateOfBirth" label="Date of birth" required error={errors.dateOfBirth?.message}>
+                  <input
+                    type="date"
+                    id="dateOfBirth"
+                    required
+                    className={inputClass(!!errors.dateOfBirth)}
+                    {...register("dateOfBirth")}
+                  />
+                </Field>
+                <Field id="nationality" label="Nationality" required error={errors.nationality?.message}>
+                  <select
+                    id="nationality"
+                    required
+                    className={inputClass(!!errors.nationality)}
+                    {...register("nationality")}
+                  >
+                    <option value="">Select country</option>
+                    {COUNTRIES.map((country) => (
+                      <option key={country.value} value={country.value}>
+                        {country.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
 
-              <Field id="lastName" label="Legal last name" required error={errors.lastName?.message}>
-                <input
-                  type="text"
-                  id="lastName"
-                  required
-                  autoComplete="family-name"
-                  placeholder="Last name"
-                  className={inputClass(!!errors.lastName)}
-                  {...register("lastName")}
-                />
-              </Field>
-            </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <Field
+                    id="marriageDate"
+                    label="Planned wedding / civil partnership date"
+                    required
+                    info={WEDDING_DATE_TOOLTIP}
+                    error={errors.marriageDate?.message}
+                  >
+                    <input
+                      type="date"
+                      id="marriageDate"
+                      required
+                      className={inputClass(!!errors.marriageDate)}
+                      {...marriageDateField}
+                    />
+                    {daysLeft !== null && daysLeft >= 0 && !errors.marriageDate && (
+                      <p className="mt-1.5 text-[11px] text-slate-500">
+                        {daysLeft === 1 ? "1 day" : `${daysLeft} days`} until the ceremony
+                      </p>
+                    )}
+                  </Field>
+                </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field id="dateOfBirth" label="Date of birth" required error={errors.dateOfBirth?.message}>
-                <input
-                  type="date"
-                  id="dateOfBirth"
-                  required
-                  className={inputClass(!!errors.dateOfBirth)}
-                  {...register("dateOfBirth")}
-                />
-              </Field>
-
-              <Field id="nationality" label="Nationality" required error={errors.nationality?.message}>
-                <select
-                  id="nationality"
-                  required
-                  className={inputClass(!!errors.nationality)}
-                  {...register("nationality")}
-                  value={nationality}
-                >
-                  <option value="">Select country</option>
-                  {COUNTRIES.map((country) => (
-                    <option key={country.value} value={country.value}>
-                      {country.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field
-                id="marriageDate"
-                label="Planned wedding date"
-                info={TIPS.weddingDate}
-                error={errors.marriageDate?.message}
-              >
-                <input
-                  type="date"
-                  id="marriageDate"
-                  className={inputClass(!!errors.marriageDate)}
-                  {...register("marriageDate")}
-                />
-                {showTimelineWarning && (
-                  <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-800 leading-relaxed">
-                    <strong>Timeline guidance:</strong> Prenuptial agreements are generally
-                    strongest when completed well before the wedding. If your wedding is less
-                    than 28 days away, your solicitor will discuss any potential implications
-                    with you.
-                  </p>
-                )}
-              </Field>
-
-              <Field
-                id="currentProfession"
-                label="Current profession / occupation"
-                info={TIPS.profession}
-                error={errors.currentProfession?.message}
-              >
-                <input
-                  type="text"
+                <Field
                   id="currentProfession"
-                  autoComplete="organization-title"
-                  placeholder="Primary job title"
-                  className={inputClass(!!errors.currentProfession)}
-                  {...register("currentProfession")}
-                />
-              </Field>
-            </div>
-          </Section>
-
-          {/* ---------------------- Language and residency --------------------- */}
-          <Section
-            icon={<Globe className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
-            iconClass="from-amber-400 via-orange-500 to-amber-600 shadow-md shadow-orange-500/25"
-            title="Language and residency"
-            description="Let us know about your language proficiency and where you live."
-          >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field
-                id="languageFluency"
-                label="English language proficiency"
-                required
-                info={TIPS.english}
-                error={errors.languageFluency?.message}
-              >
-                <select
-                  id="languageFluency"
+                  label="Current profession / occupation"
                   required
-                  className={inputClass(!!errors.languageFluency)}
-                  {...register("languageFluency")}
+                  info={PROFESSION_TOOLTIP}
+                  error={errors.currentProfession?.message}
                 >
-                  <option value="">Select option</option>
-                  {ENGLISH_LEVELS.map((level) => (
-                    <option key={level.value} value={level.value}>
-                      {level.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+                  <input
+                    type="text"
+                    id="currentProfession"
+                    required
+                    autoComplete="organization-title"
+                    placeholder={PROFESSION_PLACEHOLDER}
+                    className={inputClass(!!errors.currentProfession)}
+                    {...register("currentProfession")}
+                  />
+                </Field>
+              </div>
 
-              <Field
-                id="domicileStatus"
-                label="Domicile & residency"
-                required
-                info={TIPS.domicile}
-                error={errors.domicileStatus?.message}
-              >
+              {/* 29-35 days: amber warning with a mandatory acknowledgement */}
+              {timing === "TIGHT_TIMELINE_ACK" && (
+                <div
+                  data-error-path="ceremonyTimingAcknowledged"
+                  className={`rounded-xl border p-4 text-[12.5px] leading-relaxed ${
+                    errors.ceremonyTimingAcknowledged
+                      ? "border-rose-300 bg-rose-50/60"
+                      : "border-amber-200 bg-amber-50/80"
+                  }`}
+                >
+                  <p className="flex items-start gap-2 font-semibold text-amber-900">
+                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    Your ceremony is {daysLeft} days away. This is a tight timeline for preparing
+                    your agreement.
+                  </p>
+                  <label
+                    htmlFor="ceremonyTimingAcknowledged"
+                    className="mt-3 flex cursor-pointer items-start gap-3 text-amber-950"
+                  >
+                    <input
+                      id="ceremonyTimingAcknowledged"
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-indigo-600"
+                      {...register("ceremonyTimingAcknowledged")}
+                    />
+                    <span>
+                      {CEREMONY_ACK_TEXT}
+                      <span className="ml-1 font-bold text-red-500">*</span>
+                    </span>
+                  </label>
+                  {errors.ceremonyTimingAcknowledged && (
+                    <p className="mt-2 text-[11px] font-medium text-red-500">
+                      {errors.ceremonyTimingAcknowledged.message}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* 28 days or fewer: blocked; the pop-up explains */}
+              {timing === "UNDER_28_DAYS_BLOCKED" && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-4 text-[12.5px] leading-relaxed text-rose-800">
+                  <p className="font-semibold">
+                    Your planned wedding or civil partnership date is within 28 days.
+                  </p>
+                  <p className="mt-1">
+                    We cannot proceed with our standard online prenup process for this date, so
+                    these details cannot be saved.{" "}
+                    <button
+                      type="button"
+                      onClick={() => setBlockedOpen(true)}
+                      className="font-semibold underline underline-offset-2 hover:text-rose-950"
+                    >
+                      What happens next?
+                    </button>
+                  </p>
+                </div>
+              )}
+            </Section>
+
+            {/* ------------------------- Contact details ------------------------- */}
+            <Section
+              icon={<Phone className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+              iconClass="from-violet-400 via-violet-500 to-purple-600 shadow-md shadow-violet-500/25"
+              title="Contact details"
+              description="How your case manager and solicitor can reach you."
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="email"
+                    className="mb-2 flex items-center gap-2 text-[13.5px] font-bold text-slate-900 leading-none"
+                  >
+                    Email address
+                    {getValues("email") && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        Verified
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    readOnly
+                    className={`${inputClass(false)} cursor-not-allowed bg-slate-50 text-slate-600`}
+                    {...register("email")}
+                  />
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    From your account registration. It cannot be changed here.
+                  </p>
+                </div>
+                <Field id="mobilePhone" label="Mobile telephone number" required error={errors.mobilePhone?.message}>
+                  <input
+                    type="tel"
+                    id="mobilePhone"
+                    required
+                    autoComplete="tel"
+                    placeholder="e.g., 07700 900123"
+                    className={inputClass(!!errors.mobilePhone)}
+                    {...register("mobilePhone")}
+                  />
+                </Field>
+              </div>
+            </Section>
+
+            {/* --------------------- Language and residency ---------------------- */}
+            <Section
+              icon={<Globe className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+              iconClass="from-amber-400 via-orange-500 to-amber-600 shadow-md shadow-orange-500/25"
+              title="Language and residency"
+              description="Let us know about your language proficiency and where you live."
+            >
+              <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+                <div>
+                  <Field
+                    id="languageFluency"
+                    label="English language proficiency"
+                    required
+                    info={LANGUAGE_TOOLTIP}
+                    error={errors.languageFluency?.message}
+                  >
+                    <select
+                      id="languageFluency"
+                      required
+                      className={inputClass(!!errors.languageFluency)}
+                      {...register("languageFluency")}
+                    >
+                      <option value="">Select option</option>
+                      {LANGUAGE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  {languageFluency === "No" && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 p-4">
+                      <Field
+                        id="requiredLanguage"
+                        label="Which language do you require?"
+                        required
+                        error={errors.requiredLanguage?.message}
+                      >
+                        <input
+                          type="text"
+                          id="requiredLanguage"
+                          required
+                          maxLength={80}
+                          placeholder="e.g., Tamil, Hindi, Polish, French"
+                          className={inputClass(!!errors.requiredLanguage)}
+                          {...register("requiredLanguage")}
+                        />
+                      </Field>
+                      <p className="mt-2 text-[12px] leading-relaxed text-amber-900">
+                        <strong>Note:</strong> {LANGUAGE_NOTE}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <Field
+                    id="ukDomiciled"
+                    label={DOMICILE_QUESTION}
+                    required
+                    info={DOMICILE_TOOLTIP}
+                    error={errors.ukDomiciled?.message}
+                  >
+                    <select
+                      id="ukDomiciled"
+                      required
+                      className={inputClass(!!errors.ukDomiciled)}
+                      {...register("ukDomiciled")}
+                    >
+                      <option value="">Select option</option>
+                      <option value="Yes">Yes</option>
+                      <option value="No">No</option>
+                    </select>
+                  </Field>
+                  {ukDomiciled === "No" && (
+                    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
+                      <Field
+                        id="domicileStatus"
+                        label={DOMICILE_DETAIL_LABEL}
+                        required
+                        error={errors.domicileStatus?.message}
+                      >
+                        <input
+                          type="text"
+                          id="domicileStatus"
+                          required
+                          maxLength={160}
+                          placeholder={DOMICILE_DETAIL_PLACEHOLDER}
+                          className={inputClass(!!errors.domicileStatus)}
+                          {...register("domicileStatus")}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Section>
+
+            {/* ------------------------- Home address ---------------------------- */}
+            <Section
+              icon={<Home className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+              iconClass="from-blue-400 via-blue-500 to-indigo-600 shadow-md shadow-blue-500/25"
+              title="Home address"
+              description="Enter your current residential address."
+              info={ADDRESS_TOOLTIP}
+            >
+              <Field id="street1" label="Address line 1" required error={errors.street1?.message}>
                 <input
                   type="text"
-                  id="domicileStatus"
+                  id="street1"
                   required
-                  maxLength={100}
-                  placeholder="Country of domicile and current residence"
-                  className={inputClass(!!errors.domicileStatus)}
-                  {...register("domicileStatus")}
+                  autoComplete="address-line1"
+                  placeholder="Street address line 1"
+                  className={inputClass(!!errors.street1)}
+                  {...register("street1")}
                 />
               </Field>
-            </div>
-          </Section>
-
-          {/* ---------------------------- Home address ------------------------- */}
-          <Section
-            icon={<Home className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
-            iconClass="from-blue-400 via-blue-500 to-indigo-600 shadow-md shadow-blue-500/25"
-            title="Home address"
-            description="Enter your current residential address."
-            info={TIPS.address}
-            gap="tight"
-          >
-            <Field id="street1" label="Address line 1" error={errors.street1?.message}>
-              <input
-                type="text"
-                id="street1"
-                autoComplete="address-line1"
-                placeholder="Street address line 1"
-                className={inputClass(!!errors.street1)}
-                {...register("street1")}
-              />
-            </Field>
-
-            <Field id="county" label="Address line 2 (optional)" error={errors.county?.message}>
-              <input
-                type="text"
-                id="county"
-                autoComplete="address-line2"
-                placeholder="Apartment, suite, unit, etc."
-                className={inputClass(!!errors.county)}
-                {...register("county")}
-              />
-            </Field>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <Field id="city" label="Town or city" error={errors.city?.message}>
+              <Field id="street2" label="Address line 2 (optional)" error={errors.street2?.message}>
                 <input
                   type="text"
-                  id="city"
-                  autoComplete="address-level2"
-                  placeholder="Town or city"
-                  className={inputClass(!!errors.city)}
-                  {...register("city")}
+                  id="street2"
+                  autoComplete="address-line2"
+                  placeholder="Apartment, suite, unit, etc."
+                  className={inputClass(!!errors.street2)}
+                  {...register("street2")}
                 />
               </Field>
-
-              <Field id="postcode" label="Postcode" error={errors.postcode?.message}>
-                <input
-                  type="text"
-                  id="postcode"
-                  autoComplete="postal-code"
-                  placeholder="Postcode"
-                  className={inputClass(!!errors.postcode)}
-                  {...register("postcode")}
-                />
-              </Field>
-
-              {/* The same answer as Nationality above, shown as the address country. */}
-              <Field id="country" label="Country" required error={errors.nationality?.message}>
-                <select
-                  id="country"
-                  className={inputClass(!!errors.nationality)}
-                  {...register("nationality")}
-                  value={nationality || DEFAULT_COUNTRY}
-                >
-                  {COUNTRIES.map((country) => (
-                    <option key={country.value} value={country.value}>
-                      {country.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          </Section>
-
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field id="city" label="Town or city" required error={errors.city?.message}>
+                  <input
+                    type="text"
+                    id="city"
+                    required
+                    autoComplete="address-level2"
+                    placeholder="Town or city"
+                    className={inputClass(!!errors.city)}
+                    {...register("city")}
+                  />
+                </Field>
+                <Field id="postcode" label="Postcode" required error={errors.postcode?.message}>
+                  <input
+                    type="text"
+                    id="postcode"
+                    required
+                    autoComplete="postal-code"
+                    placeholder="Postcode"
+                    className={inputClass(!!errors.postcode)}
+                    {...register("postcode")}
+                  />
+                </Field>
+                <Field id="country" label="Country" required error={errors.country?.message}>
+                  <select
+                    id="country"
+                    required
+                    autoComplete="country"
+                    className={inputClass(!!errors.country)}
+                    {...register("country")}
+                  >
+                    <option value="">Select country</option>
+                    {COUNTRIES.map((country) => (
+                      <option key={country.value} value={country.value}>
+                        {country.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            </Section>
           </fieldset>
 
           {/* ------------------------------ Footer ----------------------------- */}
           {/* Only when the form saves itself; an embedded form uses its parent's save. */}
           {onSubmit && (
-          <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-            {exitHref ? (
-              <Link
-                href={exitHref}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
-              >
-                Save and exit
-              </Link>
-            ) : (
-              <span />
-            )}
-
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              {summary && (
-                <p
-                  role="alert"
-                  className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
-                >
-                  <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {summary}
-                </p>
-              )}
-
-              {!summary && status && (
-                <p
-                  role={status.tone === "error" ? "alert" : "status"}
-                  className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
-                >
-                  {status.text}
-                </p>
-              )}
-
-              {exitHref && (
+            <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
+              {exitHref ? (
                 <Link
                   href={exitHref}
-                  className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
+                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
                 >
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
+                  Save and exit
                 </Link>
+              ) : (
+                <span />
               )}
 
-              <button
-                type="submit"
-                disabled={isSaving || submitDisabled}
-                className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                {isSaving ? "Saving..." : submitLabel}
-              </button>
-            </div>
-          </footer>
+              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                {summary && (
+                  <p
+                    role="alert"
+                    className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
+                  >
+                    <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {summary}
+                  </p>
+                )}
+
+                {!summary && status && (
+                  <p
+                    role={status.tone === "error" ? "alert" : "status"}
+                    className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
+                  >
+                    {status.text}
+                  </p>
+                )}
+
+                {exitHref && (
+                  <Link
+                    href={exitHref}
+                    className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    Back
+                  </Link>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSaving || submitDisabled}
+                  className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md transition disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {isSaving ? "Saving..." : submitLabel}
+                </button>
+              </div>
+            </footer>
           )}
         </form>
+
+        <CeremonyBlockedModal open={blockedOpen} onClose={() => setBlockedOpen(false)} />
 
         {livePayload && (
           <pre className="mt-8 overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-emerald-300">
