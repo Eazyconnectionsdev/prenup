@@ -12,6 +12,7 @@ import {
   type AuditScope,
 } from "@/lib/api/audit";
 import type { AuditLogEntry } from "@/types/audit";
+import { workflowStatusLabel } from "@/lib/workflowStatus";
 
 /** One pill colour per module, so a long trail stays scannable. */
 const MODULE_TONES: Record<string, string> = {
@@ -39,10 +40,28 @@ function ModulePill({ module }: { module?: string }) {
   );
 }
 
-function formatValue(value: unknown): string {
+function formatValue(value: unknown, field = ""): string {
   if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "object") return JSON.stringify(value);
+  // Older entries stored the stage code ("COUPLE_SUBMITTED").
+  if (/workflowStatus$/.test(field)) return workflowStatusLabel(String(value));
   return String(value);
+}
+
+/** "approval.caseManagerApproved" -> "Approval › Case manager approved"; readable keys stay. */
+function fieldLabel(field: string): string {
+  return field
+    .split(".")
+    .map((part) =>
+      /\s/.test(part)
+        ? part
+        : part
+            .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+            .toLowerCase()
+            .replace(/^./, (c) => c.toUpperCase()),
+    )
+    .join(" › ");
 }
 
 function ChangedFields({
@@ -59,21 +78,21 @@ function ChangedFields({
         <thead>
           <tr className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
             <th className="px-2.5 py-1.5">Field</th>
-            <th className="px-2.5 py-1.5">Before</th>
-            <th className="px-2.5 py-1.5">After</th>
+            <th className="px-2.5 py-1.5">Previous value</th>
+            <th className="px-2.5 py-1.5">New value</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map(([field, change]) => (
             <tr key={field}>
               <td className="px-2.5 py-1.5 font-semibold text-slate-800">
-                {field}
+                {fieldLabel(field)}
               </td>
               <td className="px-2.5 py-1.5 font-mono text-slate-500">
-                {formatValue(change?.old)}
+                {formatValue(change?.old, field)}
               </td>
               <td className="px-2.5 py-1.5 font-mono text-slate-800">
-                {formatValue(change?.new)}
+                {formatValue(change?.new, field)}
               </td>
             </tr>
           ))}
@@ -188,7 +207,7 @@ export default function CaseAuditLog({
                   <th className="p-3.5">Module</th>
                   <th className="p-3.5">Event</th>
                   <th className="p-3.5">Stage</th>
-                  <th className="p-3.5">Details</th>
+                  <th className="p-3.5">Description</th>
                   <th className="p-3.5 pr-6 text-center">View</th>
                 </tr>
               </thead>
@@ -281,6 +300,7 @@ export default function CaseAuditLog({
                     auditEntityLabel(selected.entityType, selected.entityId as string | undefined),
                   ],
                   ["IP address", selected.ipAddress || "—"],
+                  ["Device", selected.userAgent || "—"],
                 ] as [string, string][]
               ).map(([label, value]) => (
                 <div key={label} className="flex gap-2">
@@ -297,7 +317,7 @@ export default function CaseAuditLog({
             {selected.notes && (
               <div>
                 <p className="mb-1 text-xs font-semibold text-slate-500">
-                  Notes
+                  Description
                 </p>
                 <p className="whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] text-slate-700">
                   {selected.notes}

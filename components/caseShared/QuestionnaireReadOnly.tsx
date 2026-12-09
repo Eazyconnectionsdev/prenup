@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { partyNameForValue } from "@/lib/partyNames";
 
 /**
  * Read-only views of the questionnaires that have no form component on the
@@ -158,19 +159,9 @@ export function MatrimonialAgreementView({
     return <ReadOnlyNote text="The couple has not completed Matrimonial Agreement & Intentions yet." />;
   }
   const d = data as Record<string, any>;
-  const personName = (u: any) =>
-    u && typeof u === "object"
-      ? [u.firstName, u.middleName, u.lastName].filter(Boolean).join(" ").trim()
-      : "";
-  const recipientLabel = (v: string) => {
-    const name =
-      v === "Partner 1"
-        ? personName(caseData?.owner)
-        : v === "Partner 2"
-          ? personName(caseData?.invitedUser) || caseData?.invitedEmail
-          : "";
-    return name ? `${name} (${v})` : formatValue(v);
-  };
+  // Stored as "Partner 1" / "Partner 2"; shown as just the partner's name.
+  const recipientLabel = (v: string) =>
+    v === "Partner 1" || v === "Partner 2" ? partyNameForValue(caseData, v) : formatValue(v);
   const entries: any[] = Array.isArray(d.inheritanceEntries) ? d.inheritanceEntries : [];
   const circumstances = d.specialCircumstances || {};
 

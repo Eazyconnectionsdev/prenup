@@ -1,6 +1,7 @@
 "use client";
 
 import { formatVersionDate } from "@/lib/utils";
+import { partyName } from "@/lib/partyNames";
 import type { CaseDetails, VersionEntry } from "@/types/agreement";
 import type { SummaryStripProps } from "@/types/agreement/summary-strip";
 
@@ -10,18 +11,21 @@ export function SummaryStrip({ caseDetails, currentVersion, error }: SummaryStri
       label: "Case ID",
       value: (
         <span className="font-semibold">
-          {typeof caseDetails?._id === "string" ? caseDetails._id.slice(-12) : "—"}
+          {/* The client-facing Case ID, not the database id. */}
+          {typeof caseDetails?.caseNumber === "string" && caseDetails.caseNumber
+            ? caseDetails.caseNumber
+            : "—"}
         </span>
       ),
     },
     {
       label: "Parties",
-      value: (
+      value: caseDetails ? (
         <span className="font-semibold">
-          {caseDetails?.owner?.firstName} {caseDetails?.owner?.lastName} (P1)
-          &nbsp;&amp;&nbsp;{caseDetails?.invitedUser?.firstName}{" "}
-          {caseDetails?.invitedUser?.lastName} (P2)
+          {partyName(caseDetails, "P1")}&nbsp;&amp;&nbsp;{partyName(caseDetails, "P2")}
         </span>
+      ) : (
+        <span className="font-semibold">—</span>
       ),
     },
     {
