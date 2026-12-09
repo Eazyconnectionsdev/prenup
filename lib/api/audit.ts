@@ -44,6 +44,7 @@ const ENTITY_LABELS: Record<string, string> = {
   AgreementVersion: "Agreement document",
   CaseDocument: "Uploaded document",
   CaseManagerNote: "Case manager note",
+  LawyerNote: "Lawyer note",
   Lawyer: "Lawyer profile",
   DataDeletion: "Data deletion",
   User: "User account",

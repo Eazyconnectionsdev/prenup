@@ -64,6 +64,7 @@ import { JointStatusBanner } from "@/components/joint/JointStatusBanner";
 import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
 import FillDummyDataButton from "@/components/dev/FillDummyDataButton";
 import { dummyMatrimonialAgreement } from "@/lib/dummyData/joint";
+import { partyName } from "@/lib/partyNames";
 
 /* -------------------------------------------------------------------------- */
 /*  Config                                                                     */
@@ -1074,17 +1075,11 @@ export default function MatrimonialAgreementPage() {
   const caseId = cases.caseId || user?.inviteCaseId;
 
   // Inheritance rows are stored against "Partner 1" (case owner) and
-  // "Partner 2" (invited partner), but shown with their names.
-  const fullNameOf = (info: unknown) => {
-    const p = (info as { personalInformation?: { firstName?: string; lastName?: string } })
-      ?.personalInformation;
-    return [p?.firstName, p?.lastName].filter(Boolean).join(" ").trim();
-  };
-  const labelFor = (name: string, side: "Partner 1" | "Partner 2") =>
-    name ? `${name} (${side})` : side;
+  // "Partner 2" (invited partner) -- the backend only accepts those -- but
+  // the dropdown shows just each partner's name.
   const recipientOptions = [
-    { value: "Partner 1", label: labelFor(fullNameOf(cases.myInformation), "Partner 1") },
-    { value: "Partner 2", label: labelFor(fullNameOf(cases.partnerInformation), "Partner 2") },
+    { value: "Partner 1", label: partyName(cases, "P1") },
+    { value: "Partner 2", label: partyName(cases, "P2") },
   ];
 
   // The joint section is read-only while the partner holds the pen or once

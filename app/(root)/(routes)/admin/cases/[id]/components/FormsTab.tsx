@@ -31,10 +31,8 @@ import JointLiabilities from "./forms/JointLiabilities";
 import Axios from "@/lib/ApiConfig";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
-import {
-  MatrimonialAgreementView,
-  PreLawyerQuestionnaireView,
-} from "@/components/caseShared/QuestionnaireReadOnly";
+import { PreLawyerQuestionnaireView } from "@/components/caseShared/QuestionnaireReadOnly";
+import MatrimonialAgreementFields from "@/components/caseShared/MatrimonialAgreementFields";
 import type { ActiveJointSection, ActiveParty, ActiveSection, Props } from "@/types/case-detail/tabs/forms-tab";
 
 /**
@@ -564,10 +562,8 @@ export default function FormsViewTab({
     return titles[currentStep];
   }, [currentStep]);
 
-  // Matrimonial Agreement and the pre-lawyer questionnaire are shown read-only.
-  const readOnlySection =
-    activeParty === "prelawyer" ||
-    (activeParty === "joint" && activeJointSection === "matrimonial");
+  // The partners' pre-lawyer questionnaires are their own: shown read-only.
+  const readOnlySection = activeParty === "prelawyer";
 
   return (
     <div className="max-w-7xl mx-auto p-6 space-y-6">
@@ -1179,9 +1175,13 @@ export default function FormsViewTab({
 
 
               {activeJointSection === "matrimonial" && (
-                <MatrimonialAgreementView
+                <MatrimonialAgreementFields
                   data={joint?.matrimonialAgreement}
                   caseData={caseData}
+                  readOnly={!isCmEditing}
+                  onChange={(field, value) =>
+                    updateJointSection("matrimonialAgreement", field, value)
+                  }
                 />
               )}
 
