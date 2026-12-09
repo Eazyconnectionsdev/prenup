@@ -1326,6 +1326,7 @@ export default function IndividualAssetsForm({
   status,
   onEdit,
 }: SectionFormProps<IndividualAssetsPayload>) {
+  const ask = (you: string, they: string) => (readOnly ? they : you);
   const form = useForm<AssetsForm>({
     resolver: zodResolver(individualAssetsSchema),
     defaultValues: fromApi(initialValues),
@@ -1424,7 +1425,7 @@ export default function IndividualAssetsForm({
             icon={<Home className="h-5 w-5" />}
             title="Property & Real Estate"
             info="Include any property you own entirely or partly, including overseas properties and interests held with family members, trusts, or business partners."
-            question="Do you own, partly own, or have a financial interest in any real estate / properties?"
+            question={ask("Do you own, partly own, or have a financial interest in any real estate / properties?", "Do they own, partly own, or have a financial interest in any real estate / properties?")}
             flagName="has_realEstate"
             flagValue={values.hasRealEstate}
             registration={toggleList("realEstate", blankRealEstate)}
@@ -1554,7 +1555,7 @@ export default function IndividualAssetsForm({
             icon={<ChartColumnIncreasing className="h-5 w-5" />}
             title="Savings & Investments"
             info="Include bank accounts, ISAs, investment portfolios, premium bonds, cryptocurrency holdings, and cash savings held in your sole name."
-            question="Do you currently hold any personal bank accounts, cash savings, premium bonds, or investment portfolios?"
+            question={ask("Do you currently hold any personal bank accounts, cash savings, premium bonds, or investment portfolios?", "Do they currently hold any personal bank accounts, cash savings, premium bonds, or investment portfolios?")}
             flagName="has_savings"
             flagValue={values.hasSavings}
             registration={toggleList("savings", blankSavings)}
@@ -1610,7 +1611,7 @@ export default function IndividualAssetsForm({
             icon={<Umbrella className="h-5 w-5" />}
             title="Pensions & Retirement Funds"
             info="Pension values may be relevant during relationship breakdowns. Please provide your most recent valuation where available."
-            question="Do you hold any private, corporate, or state pension pots or retirement annuities?"
+            question={ask("Do you hold any private, corporate, or state pension pots or retirement annuities?", "Do they hold any private, corporate, or state pension pots or retirement annuities?")}
             flagName="has_pensions"
             flagValue={values.hasPensions}
             registration={toggleList("pensions", blankPension)}
@@ -1661,7 +1662,7 @@ export default function IndividualAssetsForm({
             icon={<Briefcase className="h-5 w-5" />}
             title="Business Interests"
             info="Include any companies, partnerships, sole trader businesses, or shareholdings, whether active, dormant, or awaiting sale."
-            question="Are you a director, shareholder, partner, or sole trader in any active or dormant business?"
+            question={ask("Are you a director, shareholder, partner, or sole trader in any active or dormant business?", "Are they a director, shareholder, partner, or sole trader in any active or dormant business?")}
             flagName="has_businesses"
             flagValue={values.hasBusinesses}
             registration={toggleList("businesses", blankBusiness)}
@@ -1766,7 +1767,7 @@ export default function IndividualAssetsForm({
             icon={<FileText className="h-5 w-5" />}
             title="Intellectual Property"
             info="Intellectual property may include patents, trademarks, copyrights, websites, software, domain names, and royalty arrangements with financial value."
-            question="Do you personally own any intellectual property or licensing rights that have financial value?"
+            question={ask("Do you personally own any intellectual property or licensing rights that have financial value?", "Do they personally own any intellectual property or licensing rights that have financial value?")}
             flagName="has_ipAssets"
             flagValue={values.hasIP}
             registration={register("hasIP", {
@@ -1850,7 +1851,7 @@ export default function IndividualAssetsForm({
             icon={<Gem className="h-5 w-5" />}
             title="High-Value Personal Belongings"
             info="Include items valued individually at more than £5,000, such as vehicles, jewellery, artwork, watches, or digital assets."
-            question="Do you own any personal belongings valued individually over £5,000 (such as vehicles, jewellery, artwork, or cryptocurrency)?"
+            question={ask("Do you own any personal belongings valued individually over \u00a35,000 (such as vehicles, jewellery, artwork, or cryptocurrency)?", "Do they own any personal belongings valued individually over \u00a35,000 (such as vehicles, jewellery, artwork, or cryptocurrency)?")}
             flagName="has_chattels"
             flagValue={values.hasChattels}
             registration={toggleList("chattels", blankChattel)}
@@ -1908,7 +1909,7 @@ export default function IndividualAssetsForm({
             icon={<Boxes className="h-5 w-5" />}
             title="Other Personal Assets"
             info="Include any inheritances, trust interests, offshore accounts, future entitlements, or assets not captured elsewhere in this questionnaire."
-            question="Have we missed anything? Do you own or expect to receive any other assets, financial interests, inheritances, or property not listed above?"
+            question={ask("Have we missed anything? Do you own or expect to receive any other assets, financial interests, inheritances, or property not listed above?", "Do they own or expect to receive any other assets, financial interests, inheritances, or property not listed above?")}
             flagName="has_otherAssets"
             flagValue={values.hasOtherAssets}
             registration={toggleList("otherAssets", blankOtherAsset)}

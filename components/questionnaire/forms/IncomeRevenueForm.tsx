@@ -725,6 +725,7 @@ export default function IncomeRevenueForm({
 }: SectionFormProps<IncomeRevenuePayload>) {
   const router = useRouter();
 
+  const ask = (you: string, they: string) => (readOnly ? they : you);
   const form = useForm<IncomeForm>({
     resolver: zodResolver(incomeSchema),
     defaultValues: fromApi(initialValues),
@@ -971,7 +972,7 @@ export default function IncomeRevenueForm({
 
             <div>
               <label className="mb-2 block text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
-                How would you like your employment income to be treated under this agreement?
+                {ask("How would you like your employment income to be treated under this agreement?", "How their employment income should be treated under this agreement")}
               </label>
               <TreatmentSelect
                 form={form}
@@ -991,9 +992,7 @@ export default function IncomeRevenueForm({
             headerGap="mb-4"
           >
             <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
-              Apart from your base salary, do you regularly receive bonuses, commissions, share
-              options, share awards (RSUs), profit-sharing payments, or other employment
-              incentives?
+              {ask("Apart from your base salary, do you regularly receive bonuses, commissions, share options, share awards (RSUs), profit-sharing payments, or other employment incentives?", "Apart from base salary, do they regularly receive bonuses, commissions, share options, share awards (RSUs), profit-sharing payments, or other employment incentives?")}
             </p>
 
             <div className="grid grid-cols-2 gap-4">
@@ -1033,9 +1032,7 @@ export default function IncomeRevenueForm({
             headerGap="mb-4"
           >
             <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
-              Do you personally receive income from sources other than your employment, such as
-              rental property income, dividends, trust distributions, business income, royalties,
-              maintenance payments, pension income, or other investment income?
+              {ask("Do you personally receive income from sources other than your employment, such as rental property income, dividends, trust distributions, business income, royalties, maintenance payments, pension income, or other investment income?", "Do they personally receive income from sources other than employment, such as rental property income, dividends, trust distributions, business income, royalties, maintenance payments, pension income, or other investment income?")}
             </p>
 
             <div className="grid grid-cols-2 gap-4">

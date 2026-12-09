@@ -808,6 +808,7 @@ export default function LiabilitiesDebtsForm({
   status,
   onEdit,
 }: SectionFormProps<LiabilitiesDebtsPayload>) {
+  const ask = (you: string, they: string) => (readOnly ? they : you);
   const form = useForm<LiabilitiesForm>({
     resolver: zodResolver(liabilitiesSchema),
     defaultValues: fromApi(initialValues),
@@ -914,8 +915,7 @@ export default function LiabilitiesDebtsForm({
             info={TIPS.debts}
           >
             <QuestionLabel>
-              Do you currently have any personal debts or financial obligations, such as loans,
-              credit cards, overdrafts or other money that you owe?
+              {ask("Do you currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money that you owe?", "Do they currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money owed?")}
             </QuestionLabel>
             <YesNoCards name="has_debts" value={values.hasDebts} registration={toggleDebts} />
 
@@ -1047,8 +1047,7 @@ export default function LiabilitiesDebtsForm({
 
             <div className="mt-5">
               <QuestionLabel>
-                Are you currently required to make regular child maintenance or spousal
-                maintenance payments?
+                {ask("Are you currently required to make regular child maintenance or spousal maintenance payments?", "Are they currently required to make regular child maintenance or spousal maintenance payments?")}
               </QuestionLabel>
               <YesNoCards
                 name="has_maintenance"
