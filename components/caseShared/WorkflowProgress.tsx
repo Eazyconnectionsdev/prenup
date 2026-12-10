@@ -306,8 +306,8 @@ function PhaseTable({
   );
 }
 
-const firstName = (u: any, fallback: string) =>
-  (u && typeof u === "object" && (u.firstName?.trim() || u.name?.trim() || u.email)) || fallback;
+/** The partner's full name for a column heading, or the fallback when there is none yet. */
+const partnerLabel = (u: any, fallback: string) => fullName(u) || fallback;
 
 export default function WorkflowProgress({
   caseData,
@@ -316,8 +316,8 @@ export default function WorkflowProgress({
   caseData: any;
   phases?: (1 | 2)[];
 }) {
-  const p1 = firstName(caseData?.owner, "Partner 1");
-  const p2 = firstName(caseData?.invitedUser, "Partner 2");
+  const p1 = partnerLabel(caseData?.owner, "Partner 1");
+  const p2 = partnerLabel(caseData?.invitedUser, "Partner 2");
   return (
     <div className="flex flex-col gap-3">
       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Timeline</h3>
