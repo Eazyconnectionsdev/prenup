@@ -8,7 +8,6 @@ import OverviewTab from "./components/OverviewTab";
 import FormsTab from "./components/FormsTab";
 import AgreementTab from "./components/AgreementTab";
 import AdminActionsTab from "./components/AdminActionsTabs";
-import TimelineTab from "./components/TimelineTab";
 import EmailsTab from "./components/EmailsTab";
 import AuditTab from "./components/AuditTab";
 
@@ -92,16 +91,12 @@ export default function AdminCaseDetailPage() {
       label: "4. Admin Actions",
     },
     {
-      id: "timeline",
-      label: "5. Timeline",
-    },
-    {
       id: "emails",
-      label: "6. Emails",
+      label: "5. Emails",
     },
     {
       id: "audit",
-      label: "7. Audit Logs",
+      label: "6. Audit Logs",
     },
   ];
 
@@ -218,10 +213,6 @@ export default function AdminCaseDetailPage() {
 
           {activeTab === "lawyers" && (
             <AdminActionsTab caseData={caseData} onCaseUpdated={() => loadCase(true)} />
-          )}
-
-          {activeTab === "timeline" && (
-            <TimelineTab caseData={caseData} />
           )}
 
           {activeTab === "emails" && (

@@ -8,7 +8,6 @@ import OverviewTab from "./components/OverviewTab";
 import FormsTab from "./components/FormsTab";
 import AgreementTab from "./components/AgreementTab";
 import CMActionsTab from "./components/CMActionsTabs";
-import TimelineTab from "./components/TimelineTab";
 import AuditTab from "./components/AuditTab";
 import PartnerLinkPanel from "@/components/caseManager/PartnerLinkPanel";
 
@@ -82,10 +81,6 @@ export default function CaseDetailPage() {
       label: "CM Actions",
     },
     {
-      id: "timeline",
-      label: "Timeline",
-    },
-    {
       id: "audit",
       label: "Audit Logs",
     },
@@ -151,10 +146,6 @@ export default function CaseDetailPage() {
 
           {activeTab === "lawyers" && (
             <CMActionsTab caseData={caseData} onCaseUpdated={() => loadCase(true)} />
-          )}
-
-          {activeTab === "timeline" && (
-            <TimelineTab caseData={caseData} />
           )}
 
           {activeTab === "audit" && (
