@@ -63,6 +63,8 @@ import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
 import { JointStatusBanner } from "@/components/joint/JointStatusBanner";
 import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
 import { partyName } from "@/lib/partyNames";
+import FillDummyDataButton from "@/components/dev/FillDummyDataButton";
+import { dummyMatrimonialAgreement } from "@/lib/dummyData/joint";
 
 /* -------------------------------------------------------------------------- */
 /*  Config                                                                     */
@@ -1864,6 +1866,12 @@ export default function MatrimonialAgreementPage() {
   );
 
   return (
+    <>
+    {/* Testing aid: loads sample answers into the form, as a saved section would. */}
+    <FillDummyDataButton
+      onFill={() => reset(fromApi(dummyMatrimonialAgreement()))}
+      disabled={!canEdit}
+    />
     <div className="min-h-full bg-[#F8FAFC] px-4 py-8 sm:px-8 lg:px-12">
       <div className="mx-auto max-w-5xl">
         {/* ------------------------------ Header ------------------------------ */}
@@ -1967,5 +1975,6 @@ export default function MatrimonialAgreementPage() {
         )}
       </div>
     </div>
+    </>
   );
 }

@@ -53,22 +53,39 @@ export const getSectionProgress = (
   return { completed, total: keys.length, isComplete: completed === keys.length };
 };
 
+// How much each stage of the journey is worth towards 100%. Within a
+// questionnaire stage, each form counts for an equal share of that stage.
+export const PROGRESS_WEIGHTS = {
+  personalQuestionnaire: 30,
+  partnerQuestionnaire: 30,
+  jointQuestionnaire: 30,
+  finalReview: 10,
+} as const;
+
 export const calculateOverallProgress = (caseData: CaseData): ProgressResult => {
-  const myInfoResults = MY_PARTNER_KEYS.map((key) =>
-    hasData(caseData?.myInformation?.[key])
+  const personal = getSectionProgress(caseData?.myInformation, MY_PARTNER_KEYS);
+  const partner = getSectionProgress(caseData?.partnerInformation, MY_PARTNER_KEYS);
+  const joint = getSectionProgress(caseData?.jointInformation, JOINT_KEYS);
+
+  // The final review is done once both partners have approved the agreement.
+  const finalReviewDone = Boolean(
+    caseData?.approval?.user1Approved && caseData?.approval?.user2Approved,
   );
-  const partnerInfoResults = MY_PARTNER_KEYS.map((key) =>
-    hasData(caseData?.partnerInformation?.[key])
+
+  const share = (section: SectionProgress, weight: number) =>
+    (section.completed / section.total) * weight;
+
+  const percentage = Math.round(
+    share(personal, PROGRESS_WEIGHTS.personalQuestionnaire) +
+      share(partner, PROGRESS_WEIGHTS.partnerQuestionnaire) +
+      share(joint, PROGRESS_WEIGHTS.jointQuestionnaire) +
+      (finalReviewDone ? PROGRESS_WEIGHTS.finalReview : 0),
   );
-  const jointInfoResults = JOINT_KEYS.map((key) =>
-    hasData(caseData?.jointInformation?.[key])
-  );
-  const all = [...myInfoResults, ...partnerInfoResults, ...jointInfoResults];
-  const completed = all.filter(Boolean).length;
-  const total = all.length;
-  return {
-    completed,
-    total,
-    percentage: Math.round((completed / total) * 100),
-  };
+
+  // Steps for the "x / y" counter: every form, plus the final review.
+  const completed =
+    personal.completed + partner.completed + joint.completed + (finalReviewDone ? 1 : 0);
+  const total = personal.total + partner.total + joint.total + 1;
+
+  return { completed, total, percentage };
 };

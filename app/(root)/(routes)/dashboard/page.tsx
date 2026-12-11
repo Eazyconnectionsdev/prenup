@@ -4,6 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ChartNoAxesCombined,
   Check,
+  CircleCheck,
+  Clock3,
+  Hourglass,
+  Info,
   Lock,
   Send,
   UserRoundCheck,
@@ -35,7 +39,6 @@ import AgreementDocumentCard from "@/components/dashboard/AgreementDocumentCard"
 import LegalAdviceJourney from "@/components/dashboard/LegalAdviceJourney";
 import {
   journeyButtonBase,
-  journeyStatusWidth,
 } from "@/components/dashboard/journeyRowStyles";
 import LegalTeamCard from "@/components/dashboard/LegalTeamCard";
 import PurchasePrompt from "@/components/dashboard/PurchasePrompt";
@@ -50,7 +53,7 @@ const steps: StepConfig[] = [
   {
     id: "questionnaire",
     title: "My Questionnaire",
-    description: "Complete your personal details & terms",
+    description: "Complete your personal details & terms.",
     cta: "Select Terms",
     completedLabel: "Completed",
     icon: (
@@ -68,7 +71,7 @@ const steps: StepConfig[] = [
   },
   {
     id: "partner_questionnaire",
-    title: "Partner's Questionnaire",
+    title: "Partner Questionnaire",
     description: "Your partner completes their details & terms.",
     cta: "Select Terms",
     completedLabel: "Completed",
@@ -88,8 +91,7 @@ const steps: StepConfig[] = [
   {
     id: "joint_questionnaire",
     title: "Joint Questionnaire",
-    description:
-      "Complete and review your shared financial and agreement information.",
+    description: "Work through the joint agreement terms.",
     cta: "Select Terms",
     completedLabel: "Completed",
     icon: (
@@ -108,7 +110,7 @@ const steps: StepConfig[] = [
   },
   {
     id: "final_review",
-    title: "Mutual Review & Agreement",
+    title: "Final Review & Confirmation",
     description: "Review and confirm your agreement.",
     cta: "Review & Submit",
     completedLabel: "Completed",
@@ -277,12 +279,49 @@ const statusText = (progress: StepProgress) =>
 
 /** One fixed size for every row action, so the buttons line up. */
 const stepButtonBase = journeyButtonBase;
-const stepButtonDone = `${stepButtonBase} bg-[#DCFCE7] text-[#16A34A] hover:bg-[#BBF7D0]`;
+/** Outlined: a finished step, or one I can only read. */
+const stepButtonDone = `${stepButtonBase} border border-[#C4B5FD] bg-white text-[#6D4AFF] hover:bg-[#F5F3FF]`;
 const stepButtonTodo = `${stepButtonBase} bg-primary text-white hover:bg-primary/90`;
-const stepButtonMuted = `${stepButtonBase} bg-[#F1F1F6] text-[#9494AA] hover:bg-[#E8E8F0]`;
+const stepButtonMuted = stepButtonDone;
 const stepButtonReview = `${stepButtonBase} bg-[#16A34A] text-white shadow-sm hover:bg-[#15803D]`;
 const stepButtonWaiting = `${stepButtonBase} bg-amber-100 text-amber-700`;
-const stepButtonLockedBase = `${stepButtonBase} gap-1.5 bg-[#F1F1F6] text-[#9494AA]`;
+const stepButtonLockedBase = `${stepButtonBase} gap-1.5 border border-[#E5E7EB] bg-[#F3F4F6] text-[#9CA3AF]`;
+
+/** How each journey status is shown: pill colours and its icon. */
+function statusPill(status: string): { className: string; icon: ReactNode } {
+  const icon = "h-3.5 w-3.5";
+  switch (status) {
+    case "Completed":
+      return {
+        className: "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]",
+        icon: <CircleCheck className={icon} aria-hidden="true" />,
+      };
+    case "In Progress":
+      return {
+        className: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]",
+        icon: <Clock3 className={icon} aria-hidden="true" />,
+      };
+    case "Ready to Submit for Partner Review":
+      return {
+        className: "border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]",
+        icon: <Send className={icon} aria-hidden="true" />,
+      };
+    case "Waiting for Partner":
+      return {
+        className: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
+        icon: <Hourglass className={icon} aria-hidden="true" />,
+      };
+    default: // Not Started, Not Ready, Locked
+      return {
+        className: "border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563]",
+        icon: <Lock className={icon} aria-hidden="true" />,
+      };
+  }
+}
+
+/** Pill wording: the long review status is shortened to fit the pill. */
+const pillLabel = (status: string) =>
+  status === "Ready to Submit for Partner Review" ? "Ready to Submit" : status;
 /** Dead end: the step stays shut until the case is paid for. */
 const stepButtonLocked = `${stepButtonLockedBase} cursor-not-allowed opacity-80`;
 /** Clickable: opens the popup that explains why the step is still locked. */
@@ -494,6 +533,7 @@ export default function PrenupDashboard() {
     myInformation: cases.myInformation,
     partnerInformation: cases.partnerInformation,
     jointInformation: cases.jointInformation,
+    approval: (cases as any)?.approval,
   });
 
   const [activePopup, setActivePopup] = useState<PopupId | null>(null);
@@ -564,7 +604,7 @@ export default function PrenupDashboard() {
   /** "Start" / "Continue" / "Edit" for a section I fill in myself. */
   const ownActionLabel = (progress: StepProgress) => {
     if (readOnly) return "View";
-    if (progress === "completed") return "Edit";
+    if (progress === "completed") return "View / Edit";
     return progress === "in-progress" ? "Continue" : "Start";
   };
 
@@ -591,6 +631,63 @@ export default function PrenupDashboard() {
         : statusText(jointProgress),
     final_review: reviewStatus(),
   };
+
+  /** The short line under a row's status pill, saying what it means for me. */
+  function stepHint(id: StepId, status: string): string {
+    if (senderLocked) return "The agreement is with your partner for review.";
+    if (reviewerOpen) {
+      return id === "final_review"
+        ? "Review the agreement and confirm it."
+        : "Review this section before you confirm.";
+    }
+
+    switch (id) {
+      case "questionnaire":
+        if (status === "Completed") return "Your information is complete.";
+        if (status === "In Progress") return "Continue where you left off.";
+        return "Start with your personal details.";
+      case "partner_questionnaire":
+        if (status === "Completed") return "Your partner has completed their questionnaire.";
+        if (status === "In Progress") return "Your partner is completing their questionnaire.";
+        return "Waiting for your partner to start.";
+      case "joint_questionnaire":
+        if (status === "Locked") return "You can start this after completing My Questionnaire.";
+        if (status === "Waiting for Partner") return "Your partner will complete this section.";
+        if (status === "Completed") return "Your joint information is complete.";
+        if (status === "In Progress") return "Continue the joint questionnaire.";
+        return "You can now start the joint questionnaire.";
+      case "final_review":
+        if (status === "Completed") return "You have both approved the agreement.";
+        if (partnerDisapproved && isWaitingOnPartner) return "Your partner is making changes.";
+        if (status === "Ready to Submit for Partner Review")
+          return "Submit your agreement for your partner's review.";
+        if (status === "Waiting for Partner")
+          return "Your partner will send the agreement for your review.";
+        if (status === "In Progress") return "Your agreement is being reviewed.";
+        return "Complete all three questionnaires before you can submit for your partner's review.";
+    }
+  }
+
+  /** The one thing to do next, shown under the journey. */
+  function nextStepText(): string {
+    if (isMutualApproved) return "You have both approved the agreement.";
+    if (senderLocked) return "Your partner is reviewing the agreement. We'll let you know when they respond.";
+    if (reviewerOpen) return "Review the agreement and confirm it, or request changes.";
+    if (partnerDisapproved && isWaitingOnPartner) return "Your partner is making changes to the agreement.";
+    if (!isMyQuestComplete) {
+      return isUser2
+        ? "Complete your My Questionnaire to continue."
+        : "You can start the Joint Questionnaire once you have completed your My Questionnaire.";
+    }
+    if (isUser2) {
+      return isP1SentForReview
+        ? "Review the agreement and confirm it."
+        : "Your partner will complete the Joint Questionnaire and send the agreement for your review.";
+    }
+    if (!isJointComplete) return "You can now complete the Joint Questionnaire.";
+    if (!isPartnerQuestComplete) return "Waiting for your partner to complete their questionnaire.";
+    return "Everything is complete. Submit the agreement for your partner's review.";
+  }
 
 
 
@@ -666,7 +763,7 @@ export default function PrenupDashboard() {
           onClick={go}
           className={isPartnerQuestComplete ? stepButtonDone : stepButtonMuted}
         >
-          View (Read Only)
+          View (Read-only)
         </button>
       );
     }
@@ -1037,14 +1134,21 @@ export default function PrenupDashboard() {
                 </p>
               </div>
 
-              {isBothCompleted && (
-                <div className="flex flex-col items-center gap-3.5 flex-shrink-0 self-start sm:self-center">
-                  <span className="text-xs font-semibold text-[#475569]">
-                    Progress
-                  </span>
-                  <CircularProgress percent={progressResult?.percentage || 0} />
-                </div>
-              )}
+              <div className="flex flex-shrink-0 items-center gap-4 self-start sm:self-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-1 text-xs font-semibold text-[#6D28D9]">
+                  <UserRoundCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isUser2 ? "P2 (Partner)" : "P1 (Primary Applicant)"}
+                </span>
+
+                {isBothCompleted && (
+                  <div className="flex flex-col items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[#475569]">
+                      Progress
+                    </span>
+                    <CircularProgress percent={progressResult?.percentage || 0} />
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="mt-5 flex flex-col gap-3">
@@ -1081,16 +1185,35 @@ export default function PrenupDashboard() {
                       </div>
                     </div>
 
-                    <div
-                      className={`hidden ${journeyStatusWidth} flex-shrink-0 text-right text-xs font-medium text-[#8A8AA0] lg:block`}
-                    >
-                      {inReview ? "In Progress" : STEP_STATUS[step.id]}
-                    </div>
+                    {(() => {
+                      const status = inReview ? "In Progress" : STEP_STATUS[step.id];
+                      const pill = statusPill(status);
+                      return (
+                        <div className="hidden w-60 flex-shrink-0 flex-col items-start gap-1.5 md:flex">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${pill.className}`}
+                          >
+                            {pill.icon}
+                            {pillLabel(status)}
+                          </span>
+                          <span className="text-xs leading-snug text-[#6B6B80]">
+                            {stepHint(step.id, status)}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     {renderStepButton(step)}
                   </div>
                 );
               })}
+            </div>
+
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-4 py-3 text-sm text-[#4C1D95]">
+              <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#6D28D9]" aria-hidden="true" />
+              <p>
+                <span className="font-semibold">Next step:</span> {nextStepText()}
+              </p>
             </div>
           </div>
         )}
