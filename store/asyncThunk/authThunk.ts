@@ -23,6 +23,33 @@ export const LoginUser = createAsyncThunk(
   }
 );
 
+// "Continue with Google": the ID token from Google Identity Services. From
+// the login page (mode "signin") it only signs in; from the register page
+// (mode "signup", Terms accepted) it may create the account.
+export const GoogleAuth = createAsyncThunk(
+  "auth/google",
+  async (
+    body: { credential: string; mode: "signin" | "signup"; acceptedTerms?: boolean; marketingConsent?: boolean },
+    { rejectWithValue },
+  ) => {
+    try {
+      const { data } = await Axios.post("/auth/google", body);
+      return data;
+    } catch (error: any) {
+      if (error.response && error.response.data) {
+        return rejectWithValue(error.response.data);
+      }
+      if (error.code === "ECONNABORTED") {
+        return rejectWithValue("The request timed out. Please try again.");
+      }
+      if (!error.response) {
+        return rejectWithValue("Can't reach the server. Check your connection and try again.");
+      }
+      return rejectWithValue("Something went wrong. Please try again.");
+    }
+  }
+);
+
 export const registerUser = createAsyncThunk(
   "auth/register",
   async (formData: any, { rejectWithValue }) => {

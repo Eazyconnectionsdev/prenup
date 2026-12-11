@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store/store";
-import { registerUser } from "@/store/asyncThunk/authThunk";
+import { GoogleAuth, registerUser } from "@/store/asyncThunk/authThunk";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
+import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { normalizePhone } from "@/lib/utils";
 import AuthInput from "@/components/auth/AuthInput";
 import FieldError from "@/components/auth/FieldError";
 import FormAlert from "@/components/auth/FormAlert";
 import BrandLogo from "@/components/brand/BrandLogo";
+import GoogleAuthButton, { googleSignInEnabled } from "@/components/auth/GoogleAuthButton";
 import {
   registerSchema,
   type RegisterFormValues,
@@ -30,6 +32,8 @@ export default function SignUpPageStatic() {
     setError,
     setFocus,
     clearErrors,
+    getValues,
+    control,
     formState: { errors },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -46,6 +50,50 @@ export default function SignUpPageStatic() {
       acceptedTerms: false,
     },
   });
+
+  // "Sign up with Google" uses the Terms box above it too.
+  const acceptedTerms = useWatch({ control, name: "acceptedTerms" });
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+
+  const askForTerms = () => {
+    setError("acceptedTerms", {
+      type: "manual",
+      message: "Please accept the Terms & Conditions and Privacy Policy to continue with Google.",
+    });
+    setFocus("acceptedTerms");
+  };
+
+  // Google's popup returned an ID token: create the account (or, if this
+  // Google email already has one, sign in to it).
+  const onGoogle = async (credential: string) => {
+    setGoogleError(null);
+    setGoogleBusy(true);
+    try {
+      const result: any = await dispatch(
+        GoogleAuth({
+          credential,
+          mode: "signup",
+          acceptedTerms: true,
+          marketingConsent: !!getValues("marketingConsent"),
+        }),
+      ).unwrap();
+      toast.success(
+        result?.isNewUser
+          ? "Your account is ready."
+          : "You already had an account with this email, so we signed you in.",
+      );
+      window.location.assign("/dashboard");
+    } catch (error) {
+      setGoogleBusy(false);
+      const message = getErrorMessage(error, "Google sign-up failed. Please try again.");
+      if (/terms|privacy/i.test(message)) {
+        askForTerms();
+        return;
+      }
+      setGoogleError(message);
+    }
+  };
 
   const onSubmit = async (values: RegisterFormValues) => {
     clearErrors("root");
@@ -282,6 +330,26 @@ export default function SignUpPageStatic() {
                 >
                   {isLoading ? <span>Please wait...</span> : "Create Account"}
                 </button>
+
+                {googleSignInEnabled && (
+                  <div className="pt-1">
+                    <div className="flex items-center my-2.5">
+                      <span className="flex-1 border-b border-[#CBD5E1]" />
+                      <span className="mx-4 text-[11px] text-slate-500">or</span>
+                      <span className="flex-1 border-b border-[#CBD5E1]" />
+                    </div>
+                    <GoogleAuthButton
+                      text="signup_with"
+                      onCredential={onGoogle}
+                      blocked={!acceptedTerms}
+                      onBlockedClick={askForTerms}
+                      busy={googleBusy}
+                    />
+                    <div className="mt-2">
+                      <FormAlert message={googleError} />
+                    </div>
+                  </div>
+                )}
 
                 <div className="mt-2.5 text-[13px] text-center text-[#1A202C]">
                   Already have an account?{" "}

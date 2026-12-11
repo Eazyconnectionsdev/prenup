@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store/store";
-import { LoginUser, resendOtp } from "@/store/asyncThunk/authThunk";
+import { GoogleAuth, LoginUser, resendOtp } from "@/store/asyncThunk/authThunk";
 import { toast } from "react-toastify";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -15,8 +15,7 @@ import FormAlert from "@/components/auth/FormAlert";
 import { loginSchema, type LoginFormValues } from "@/lib/validations/auth";
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import { resetLoading, setUserProfileData } from "@/store/slices/authSlice";
-import Image from "next/image";
-import Google from "@/images/icons/google.png";
+import GoogleAuthButton, { googleSignInEnabled } from "@/components/auth/GoogleAuthButton";
 
 
 // Said once per page load, however often the effect below is run.
@@ -33,10 +32,20 @@ function callbackTarget(): string | null {
   return raw;
 }
 
+// Each role's home after signing in.
+function homeFor(role?: string): string {
+  if (role === "case_manager") return "/cm";
+  if (role === "admin") return "/admin";
+  if (role === "lawyer") return "/lawyer";
+  return "/dashboard";
+}
+
 export default function LoginPageStatic() {
   const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleNoAccount, setGoogleNoAccount] = useState(false);
 
   useEffect(() => {
     dispatch(resetLoading());
@@ -89,10 +98,7 @@ export default function LoginPageStatic() {
     try {
       const result: any = await dispatch(LoginUser(values)).unwrap();
       toast.success("Signed in successfully");
-      const target = callbackTarget();
-      const role = result?.user?.role;
-      const home = role === "case_manager" ? "/cm" : role === "admin" ? "/admin" : role === "lawyer" ? "/lawyer" : "/dashboard";
-      window.location.href = target || home;
+      window.location.assign(callbackTarget() || homeFor(result?.user?.role));
     } catch (error) {
       setIsSubmitting(false);
       const message = getErrorMessage(
@@ -127,6 +133,23 @@ export default function LoginPageStatic() {
     }
   };
 
+  // "Sign in with Google": Google's popup returned an ID token.
+  const onGoogle = async (credential: string) => {
+    clearErrors("root");
+    setGoogleNoAccount(false);
+    setGoogleBusy(true);
+    try {
+      const result: any = await dispatch(GoogleAuth({ credential, mode: "signin" })).unwrap();
+      toast.success("Signed in successfully");
+      window.location.assign(callbackTarget() || homeFor(result?.user?.role));
+    } catch (error) {
+      setGoogleBusy(false);
+      const message = getErrorMessage(error, "Google sign-in failed. Please try again.");
+      if (/no account uses this google email/i.test(message)) setGoogleNoAccount(true);
+      setError("root", { type: "server", message });
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <AuthHeader />
@@ -138,27 +161,31 @@ export default function LoginPageStatic() {
           </h3>
 
           <form onSubmit={handleSubmit(onSubmit)} noValidate>
-            {/* <div className="mt-4 flex items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => toast.info("Google sign-in is coming soon")}
-                className="flex-1 py-3 flex items-center justify-center gap-2 font-medium border border-[#888f97] text-[#414c58] hover:bg-[#e7e9ea] text-[12px] rounded"
-              >
-                <Image src={Google} height={20} width={20} alt="" />
-                Google
-              </button>
-            </div> */}
+            {googleSignInEnabled && (
+              <>
+                <div className="mt-4">
+                  <GoogleAuthButton text="signin_with" onCredential={onGoogle} busy={googleBusy} />
+                </div>
 
-            {/* Divider */}
-            {/* <div className="flex items-center px-3 my-8">
-              <span className="flex-1 border-b border-[#b8bcc0]" />
-              <span className="mx-5 text-[10px] text-gray-500">
-                Or use your work email
-              </span>
-              <span className="flex-1 border-b border-[#b8bcc0]" />
-            </div> */}
+                {/* Divider */}
+                <div className="flex items-center px-3 my-6">
+                  <span className="flex-1 border-b border-[#b8bcc0]" />
+                  <span className="mx-5 text-[10px] text-gray-500">Or sign in with your email</span>
+                  <span className="flex-1 border-b border-[#b8bcc0]" />
+                </div>
+              </>
+            )}
 
             <FormAlert message={errors.root?.message} />
+            {googleNoAccount && (
+              <p className="mt-2 text-[12px] text-[#495060]">
+                New here?{" "}
+                <Link className="text-[#6a69ff] font-medium" href="/register">
+                  Create an account
+                </Link>{" "}
+                and choose &quot;Sign up with Google&quot;.
+              </p>
+            )}
 
             {/* Email */}
             <div className="mt-4">

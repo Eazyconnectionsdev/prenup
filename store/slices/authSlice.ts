@@ -2,7 +2,7 @@
 
 import { createSlice } from "@reduxjs/toolkit";
 import { REHYDRATE } from "redux-persist";
-import { emailVerification, getFreshProfile, LoginUser, logOutUser, registerUser } from "@/store/asyncThunk/authThunk";
+import { emailVerification, getFreshProfile, GoogleAuth, LoginUser, logOutUser, registerUser } from "@/store/asyncThunk/authThunk";
 import { getCasesDetails } from "@/store/asyncThunk/casesThunk";
 import { endUserTypeOnCase } from "@/lib/caseSections";
 import type { authState } from "@/types/store/auth-slice";
@@ -74,6 +74,29 @@ const AuthSlice = createSlice({
         state.isAuthenticated = false;
         state.message = null;
         state.user = {};
+        state.submitError = payload as string;
+      });
+
+    // Continue with Google: same session as a password sign-in.
+    builder
+      .addCase(GoogleAuth.pending, (state) => {
+        state.isLoading = true;
+        state.submitError = null;
+        state.message = null;
+      })
+      .addCase(GoogleAuth.fulfilled, (state, { payload }) => {
+        state.isLoading = false;
+        state.isAuthenticated = true;
+        state.caseId = payload.caseId;
+        state.user = {
+          ...payload.user,
+          caseNumber: payload.user?.caseNumber || payload.caseNumber || state.user?.caseNumber,
+        };
+        state.message = payload.message;
+        state.submitError = null;
+      })
+      .addCase(GoogleAuth.rejected, (state, { payload }) => {
+        state.isLoading = false;
         state.submitError = payload as string;
       });
 
