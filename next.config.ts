@@ -9,6 +9,7 @@
 
 
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const BACKEND_URL =
   process.env.BACKEND_URL || "https://api.letsprenup.co.uk/api";
@@ -26,4 +27,17 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Sentry: on a production build, uploads the source maps so stack traces
+// show the real code, then removes the browser source maps from the output
+// so they are not served publicly. Needs SENTRY_ORG, SENTRY_PROJECT and
+// SENTRY_AUTH_TOKEN in the build environment; without the token the build
+// works as before and nothing is uploaded. The EU region is read from the
+// token.
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  telemetry: false,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+});

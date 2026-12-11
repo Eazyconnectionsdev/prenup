@@ -10,6 +10,7 @@ import {
   Settings,
   BarChart3,
   Database,
+  Bug,
   LogOut,
 } from "lucide-react";
 import { RootState, AppDispatch } from "@/store/store";
@@ -19,6 +20,7 @@ const MENU_ITEMS = [
   { path: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { path: "/admin/cases", label: "Cases", icon: Briefcase },
   { path: "/admin/admin-settings", label: "Admin Settings", icon: Settings },
+  { path: "/admin/internal-errors", label: "Internal Errors", icon: Bug },
   { path: "/admin/reports", label: "Reports", icon: BarChart3 },
   { path: "/admin/data-management", label: "Data Management", icon: Database },
 ];
