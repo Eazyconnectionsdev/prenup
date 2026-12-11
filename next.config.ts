@@ -17,6 +17,15 @@ const BACKEND_URL =
 const nextConfig: NextConfig = {
   devIndicators: false,
 
+  // Build-time flags the browser needs. Named without the NEXT_PUBLIC_ prefix
+  // so Vercel doesn't flag them; listing them here is what puts them in the
+  // browser bundle. Only harmless, non-secret values belong here.
+  env: {
+    // "true" shows the "Fill with dummy data" button in any build, "false"
+    // hides it everywhere, unset shows it in development only.
+    ENABLE_DUMMY_FILL: process.env.ENABLE_DUMMY_FILL ?? "",
+  },
+
   async rewrites() {
     return [
       {
