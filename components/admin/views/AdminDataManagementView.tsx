@@ -81,6 +81,8 @@ export function AdminDataManagementView() {
   const [previewing, setPreviewing] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [resetNumbers, setResetNumbers] = useState(false);
+  // Cases tab: also delete the client accounts on the selected cases.
+  const [deleteAccounts, setDeleteAccounts] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
@@ -119,15 +121,37 @@ export function AdminDataManagementView() {
     });
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r._id)));
 
+  const fetchPreview = async (withAccounts: boolean) => {
+    const { data } = await Axios.post(`/admin/data/${kind}/preview`, {
+      ids: [...selected],
+      ...(kind === "cases" && withAccounts ? { deleteAccounts: true } : {}),
+    });
+    return data;
+  };
+
   const openPreview = async () => {
     setPreviewing(true);
     try {
-      const { data } = await Axios.post(`/admin/data/${kind}/preview`, { ids: [...selected] });
-      setPreview(data);
+      setPreview(await fetchPreview(false));
+      setDeleteAccounts(false);
       setConfirmText("");
       setResetNumbers(false);
     } catch (err) {
       toast.error(getErrorMessage(err, "Couldn't prepare the deletion."));
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  // Ticking the box re-runs the preview, so the counts show the accounts too.
+  const toggleDeleteAccounts = async (checked: boolean) => {
+    setDeleteAccounts(checked);
+    setPreviewing(true);
+    try {
+      setPreview(await fetchPreview(checked));
+    } catch (err) {
+      setDeleteAccounts(!checked);
+      toast.error(getErrorMessage(err, "Couldn't update the preview."));
     } finally {
       setPreviewing(false);
     }
@@ -140,8 +164,14 @@ export function AdminDataManagementView() {
         ids: [...selected],
         confirm: confirmText,
         ...(resetNumbers ? { resetCaseNumbers: true } : {}),
+        ...(kind === "cases" && deleteAccounts ? { deleteAccounts: true } : {}),
       });
-      toast.success(`Deleted ${data.selected} ${TABS.find((t) => t.kind === kind)?.label.toLowerCase()}.${data.caseNumbersReset ? " Case numbering reset." : ""}`);
+      const accounts = kind === "cases" ? Number(data.removed?.accounts ?? 0) : 0;
+      toast.success(
+        `Deleted ${data.selected} ${TABS.find((t) => t.kind === kind)?.label.toLowerCase()}` +
+          `${accounts ? ` and ${accounts} client account${accounts === 1 ? "" : "s"}` : ""}.` +
+          `${data.caseNumbersReset ? " Case numbering reset." : ""}`,
+      );
       setPreview(null);
       setSelected(new Set());
       await load();
@@ -165,8 +195,9 @@ export function AdminDataManagementView() {
           <p className="font-bold">Permanent deletion, for clearing test data</p>
           <p className="text-xs mt-1 text-rose-800">
             Records deleted here cannot be recovered. Deleting a case also removes its agreement versions, documents,
-            notes, timeline, invitations, payment records and history. Deleting a client also deletes the cases they
-            started. Admin accounts cannot be deleted here.
+            notes, timeline, invitations, payment records and history; tick the option when confirming to delete the
+            clients&apos; accounts as well. Deleting a client also deletes the cases they started. Admin accounts cannot
+            be deleted here.
           </p>
         </div>
       </div>
@@ -288,7 +319,37 @@ export function AdminDataManagementView() {
               {wc.casesUnassignedFromCaseManager > 0 && <p>• {wc.casesUnassignedFromCaseManager} case(s) become unassigned</p>}
               {wc.casesLosingLawyer > 0 && <p>• {wc.casesLosingLawyer} case(s) lose their chosen lawyer</p>}
               {preview.skipped > 0 && <p className="text-amber-700 pt-1">{preview.skipped} selected record(s) no longer exist and will be skipped.</p>}
+              {preview.keptAccounts?.length > 0 && (
+                <div className="pt-2 text-amber-800">
+                  <p className="font-bold">Kept, because they are also on another case:</p>
+                  {preview.keptAccounts.map((a: any) => (
+                    <p key={a.email || a.name}>
+                      • {a.name || a.email}
+                      {a.name && a.email ? ` (${a.email})` : ""}: case {a.otherCases.join(", ")}
+                    </p>
+                  ))}
+                </div>
+              )}
             </div>
+
+            {kind === "cases" && (
+              <label className="flex items-start gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={deleteAccounts}
+                  disabled={previewing || deleting}
+                  onChange={(e) => toggleDeleteAccounts(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Also delete the client accounts on {preview.selected === 1 ? "this case" : "these cases"} (Partner 1 and Partner 2)
+                  <span className="block text-[10px] text-slate-400">
+                    Their logins are removed too, so the same email addresses can register again. A client who is also
+                    on another case is kept.
+                  </span>
+                </span>
+              </label>
+            )}
 
             {(kind === "cases" || kind === "clients") && (
               <label className={`flex items-start gap-2 text-xs ${casesLeftAfter === 0 ? "text-slate-700" : "text-slate-400"}`}>
@@ -323,7 +384,7 @@ export function AdminDataManagementView() {
               <button
                 type="button"
                 onClick={runDelete}
-                disabled={confirmText !== "DELETE" || deleting}
+                disabled={confirmText !== "DELETE" || deleting || previewing}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-40 cursor-pointer"
               >
                 {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Delete permanently
