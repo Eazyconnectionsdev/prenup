@@ -336,6 +336,65 @@ const blankInheritance = () => ({
   customText: "",
 });
 
+// ── Saving ──────────────────────────────────────────────────────────────────
+
+/** The answers the couple's own form requires on every inheritance row. */
+const REQUIRED_ROW_FIELDS: [string, string][] = [
+  ["recipientPartner", "who it is for"],
+  ["inheritanceStatus", "its status"],
+  ["composition", "what it consists of"],
+  ["treatment", "how it should be treated"],
+];
+
+/**
+ * Row answers the database only accepts as one of its codes. Left blank they
+ * are sent as null: the database refuses "" there, and a refused save comes
+ * back as a bare server error.
+ */
+const ROW_CODE_FIELDS = ["inheritanceStatus", "originalCurrency", "treatment"];
+
+const listOf = (items: string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0];
+
+/**
+ * The staff form's answers -> the body for
+ * POST /cases/{id}/questionnaire/matrimonial-agreement, held to the same rules
+ * as the couple's own page: inheritances are only sent while "provide
+ * details" is chosen, and each one needs the answers that page asks for.
+ * Throws an Error that says what to fill in when they are missing.
+ */
+export function matrimonialAgreementPayload(data: Record<string, any> | null | undefined) {
+  const d: Record<string, any> = data && typeof data === "object" ? data : {};
+  const logging = d.inheritanceSelection === "LogDetails";
+  const rows: Record<string, any>[] =
+    logging && Array.isArray(d.inheritanceEntries) ? d.inheritanceEntries : [];
+
+  if (logging && rows.length === 0) {
+    throw new Error(
+      "Matrimonial Agreement: add at least one inheritance, or choose \"No inheritance to record\".",
+    );
+  }
+  rows.forEach((row, index) => {
+    const missing = REQUIRED_ROW_FIELDS.filter(([key]) => !String(row?.[key] ?? "").trim()).map(
+      ([, label]) => label,
+    );
+    if (missing.length) {
+      throw new Error(
+        `Matrimonial Agreement, Inheritance ${index + 1} still needs ${listOf(missing)}. Fill these in, or remove the inheritance, before saving.`,
+      );
+    }
+  });
+
+  return {
+    ...d,
+    inheritanceEntries: rows.map((row) => {
+      const next = { ...row };
+      for (const key of ROW_CODE_FIELDS) if (next[key] === "") next[key] = null;
+      return next;
+    }),
+  };
+}
+
 // ── The form ────────────────────────────────────────────────────────────────
 
 export default function MatrimonialAgreementFields({
@@ -451,7 +510,12 @@ export default function MatrimonialAgreementFields({
           onSelect={(v) => {
             onChange("inheritanceSelection", v);
             // Recording details with nothing listed says nothing: open a row.
-            if (v === "LogDetails" && entries.length === 0) setEntries([blankInheritance()]);
+            // Any other answer clears the list, as on the couple's own page.
+            if (v === "LogDetails") {
+              if (entries.length === 0) setEntries([blankInheritance()]);
+            } else if (entries.length) {
+              setEntries([]);
+            }
           }}
         />
 
