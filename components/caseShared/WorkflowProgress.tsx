@@ -49,6 +49,13 @@ const FINISHED = ["COMPLETED", "ARCHIVED"];
 const overallOf = (a: boolean, b: boolean, started = a || b): Cell =>
   a && b ? done() : started ? progress() : pending();
 
+/** A person's full name (first, middle, last), falling back to their email. */
+const fullName = (u: any): string => {
+  if (!u || typeof u !== "object") return "";
+  const name = [u.firstName, u.middleName, u.lastName].filter(Boolean).join(" ").trim();
+  return name || u.email || "";
+};
+
 export function phase1Rows(c: any): Row[] {
   const status = String(c?.workflowStatus || "");
   const raw = String(c?.paymentStatus || "").toUpperCase();
@@ -66,6 +73,11 @@ export function phase1Rows(c: any): Row[] {
     paid && (paidById ? Boolean(ownerId && paidById === ownerId) : c?.rolesEstablishedBy !== "staff");
   const p2Paid = paid && Boolean(paidById && invitedId && paidById === invitedId);
 
+  // Who made the payment: the partner matched above, by full name.
+  const paidCell = (name: string) => done(name ? `Paid by ${name}` : "Paid");
+  const p1Name = p1Paid ? fullName(c?.owner) : "";
+  const p2Name = p2Paid ? fullName(c?.invitedUser) : "";
+
   const invited = Boolean(c?.invitedUser || c?.partnerInvited || c?.invitedEmail);
   const joined = Boolean(c?.invitedUser);
 
@@ -78,13 +90,9 @@ export function phase1Rows(c: any): Row[] {
   const u2 = Boolean(c?.approval?.user2Approved);
   const mutual = c?.approval?.mutualApprovalAndSnapshot === "COMPLETED" || (u1 && u2);
 
+  // Case Manager assignment is one fact for the couple, so it sits in the joint column only.
   const cmAssigned = Boolean(c?.assignedCaseManager?._id || c?.assignedCaseManager);
-  const cmAssignmentPartner: Cell = cmAssigned ? done() : pending();
-  const cmAssignment: Cell = cmAssigned
-    ? done()
-    : status === "COUPLE_SUBMITTED"
-    ? progress()
-    : pending();
+  const cmAssignment: Cell = cmAssigned ? done("Assigned") : pending("Unassigned");
 
   // The steps run in order: the case manager's review can only be in
   // progress or done once the couple's mutual approval (step 4) is done.
@@ -105,8 +113,8 @@ export function phase1Rows(c: any): Row[] {
     {
       no: 1,
       stage: "Payment",
-      p1: p1Paid ? done("Paid") : none,
-      p2: p2Paid ? done("Paid") : none,
+      p1: p1Paid ? paidCell(p1Name) : none,
+      p2: p2Paid ? paidCell(p2Name) : none,
       overall: paid
         ? done("Successful")
         : raw === "FAILED"
@@ -136,7 +144,7 @@ export function phase1Rows(c: any): Row[] {
       p2: u2 ? done("Approved") : pending(),
       overall: mutual ? done() : pending(),
     },
-    { no: 5, stage: "Case Manager Assignment", p1: cmAssignmentPartner, p2: cmAssignmentPartner, overall: cmAssignment },
+    { no: 5, stage: "Case Manager Assignment", p1: none, p2: none, overall: cmAssignment },
     { no: 6, stage: "Case Manager Review", p1: cmReviewPartner, p2: cmReviewPartner, overall: cm },
   ];
 }
@@ -298,8 +306,8 @@ function PhaseTable({
   );
 }
 
-const firstName = (u: any, fallback: string) =>
-  (u && typeof u === "object" && (u.firstName?.trim() || u.name?.trim() || u.email)) || fallback;
+/** The partner's full name for a column heading, or the fallback when there is none yet. */
+const partnerLabel = (u: any, fallback: string) => fullName(u) || fallback;
 
 export default function WorkflowProgress({
   caseData,
@@ -308,8 +316,8 @@ export default function WorkflowProgress({
   caseData: any;
   phases?: (1 | 2)[];
 }) {
-  const p1 = firstName(caseData?.owner, "Partner 1");
-  const p2 = firstName(caseData?.invitedUser, "Partner 2");
+  const p1 = partnerLabel(caseData?.owner, "Partner 1");
+  const p2 = partnerLabel(caseData?.invitedUser, "Partner 2");
   return (
     <div className="flex flex-col gap-3">
       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Timeline</h3>

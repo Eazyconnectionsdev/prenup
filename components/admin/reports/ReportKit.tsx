@@ -335,6 +335,9 @@ export const FilterBar: React.FC<{
 export type Column<T> = {
   key: string;
   label: string;
+  // Shown in the table header instead of the label (e.g. a select-all box);
+  // CSV export still uses the label.
+  header?: React.ReactNode;
   render?: (row: T) => React.ReactNode;
   csv?: (row: T) => string | number | null | undefined;
   align?: "left" | "right" | "center";
@@ -435,7 +438,7 @@ export function DataTable<T>({
                   key={c.key}
                   className={`py-3 px-4 whitespace-nowrap ${c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""}`}
                 >
-                  {c.label}
+                  {c.header ?? c.label}
                 </th>
               ))}
             </tr>

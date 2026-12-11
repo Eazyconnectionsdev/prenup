@@ -29,7 +29,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowLeft, FileText, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
-import { DECLARATIONS } from "@/components/questionnaire/declarations";
+import {
+  DECLARATIONS,
+  INTERNATIONAL_DETAIL_LABEL,
+  INTERNATIONAL_QUESTION,
+  INTERNATIONAL_TOOLTIP,
+  PREVIOUS_AGREEMENT_QUESTION,
+  PREVIOUS_AGREEMENT_STATUSES,
+  PREVIOUS_AGREEMENT_TOOLTIP,
+  PREVIOUS_AGREEMENT_TYPES,
+} from "@/components/questionnaire/declarations";
 import {
   pageInnerClass,
   pageShellClass,
@@ -64,6 +73,15 @@ const TIPS = {
 const mustConfirm = (message: string) =>
   z.boolean().refine((value) => value === true, { message });
 
+/** A Yes or No question: an empty choice is an unanswered question. */
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  // The explicit boolean stops TypeScript narrowing the type to "Yes" | "No" alone.
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
+
+/** Optional, trimmed free text with a length limit. */
+const optionalText = (max: number) => z.string().trim().max(max, "This answer is too long");
+
 export const legalDeclarationSchema = z.object({
   /* The two written answers */
   agreementObjectives: z
@@ -77,6 +95,16 @@ export const legalDeclarationSchema = z.object({
     .min(1, "Your living situation answer is required")
     .max(1500, "Your living situation answer is too long"),
 
+  /* Previous agreements and orders */
+  hasPreviousAgreement: yesNo,
+  previousAgreementType: optionalText(80),
+  previousAgreementStatus: optionalText(80),
+  previousAgreementSummary: optionalText(1500),
+
+  /* International connections */
+  hasInternationalConnections: yesNo,
+  internationalSummary: optionalText(1500),
+
   /* Declarations of understanding */
   confirmPersonalEffects: mustConfirm("Confirm how personal possessions should be treated"),
   confirmHouseholdDivision: mustConfirm("Confirm how household items should be divided"),
@@ -89,6 +117,31 @@ export const legalDeclarationSchema = z.object({
   confirmFinancialDisclosure: mustConfirm("Confirm you understand the financial disclosure point"),
   confirmPlatformDisclaimer: mustConfirm("Confirm you have read the platform disclaimer"),
   confirmAccuracy: mustConfirm("Confirm the information you have given is accurate"),
+}).superRefine((value, ctx) => {
+  // The follow-up details are needed only when the answer above is Yes.
+  if (value.hasPreviousAgreement === "Yes") {
+    if (!value.previousAgreementType.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["previousAgreementType"],
+        message: "Select the type of agreement or order",
+      });
+    }
+    if (!value.previousAgreementStatus.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["previousAgreementStatus"],
+        message: "Select whether it still applies",
+      });
+    }
+  }
+  if (value.hasInternationalConnections === "Yes" && !value.internationalSummary.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["internationalSummary"],
+      message: "Briefly describe the countries, assets or plans involved",
+    });
+  }
 });
 
 export type LegalDeclarationForm = z.infer<typeof legalDeclarationSchema>;
@@ -96,6 +149,12 @@ export type LegalDeclarationForm = z.infer<typeof legalDeclarationSchema>;
 const EMPTY_FORM: LegalDeclarationForm = {
   agreementObjectives: "",
   livingSituationFuture: "",
+  hasPreviousAgreement: "",
+  previousAgreementType: "",
+  previousAgreementStatus: "",
+  previousAgreementSummary: "",
+  hasInternationalConnections: "",
+  internationalSummary: "",
   confirmPersonalEffects: false,
   confirmHouseholdDivision: false,
   acknowledgeCourtChildren: false,
@@ -113,12 +172,20 @@ const EMPTY_FORM: LegalDeclarationForm = {
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const flag = (value: unknown) => value === true;
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 
 /** `myInformation.legalDeclaration` -> the form values. */
 export function fromApi(saved: Record<string, unknown> | undefined): LegalDeclarationForm {
   return {
     agreementObjectives: text(saved?.agreementObjectives),
     livingSituationFuture: text(saved?.livingSituationFuture),
+    hasPreviousAgreement: choice(saved?.hasPreviousAgreement),
+    previousAgreementType: text(saved?.previousAgreementType),
+    previousAgreementStatus: text(saved?.previousAgreementStatus),
+    previousAgreementSummary: text(saved?.previousAgreementSummary),
+    hasInternationalConnections: choice(saved?.hasInternationalConnections),
+    internationalSummary: text(saved?.internationalSummary),
     confirmPersonalEffects: flag(saved?.confirmPersonalEffects),
     confirmHouseholdDivision: flag(saved?.confirmHouseholdDivision),
     acknowledgeCourtChildren: flag(saved?.acknowledgeCourtChildren),
@@ -136,6 +203,12 @@ export function toPayload(values: LegalDeclarationForm) {
   return {
     agreementObjectives: values.agreementObjectives,
     livingSituationFuture: values.livingSituationFuture,
+    hasPreviousAgreement: values.hasPreviousAgreement,
+    previousAgreementType: values.hasPreviousAgreement === "Yes" ? values.previousAgreementType : "",
+    previousAgreementStatus: values.hasPreviousAgreement === "Yes" ? values.previousAgreementStatus : "",
+    previousAgreementSummary: values.hasPreviousAgreement === "Yes" ? values.previousAgreementSummary : "",
+    hasInternationalConnections: values.hasInternationalConnections,
+    internationalSummary: values.hasInternationalConnections === "Yes" ? values.internationalSummary : "",
     confirmPersonalEffects: values.confirmPersonalEffects,
     confirmHouseholdDivision: values.confirmHouseholdDivision,
     acknowledgeCourtChildren: values.acknowledgeCourtChildren,
@@ -220,6 +293,52 @@ function Question({
       </div>
       {children}
       <FieldError id={htmlFor} error={error} />
+    </div>
+  );
+}
+
+/** A select box, styled to sit on the white card with the written answers. */
+const selectClass = (hasError: boolean) =>
+  [
+    "w-full rounded-xl border bg-white px-4 py-3 text-[13.5px] font-medium text-slate-900 transition-all duration-200",
+    "hover:border-slate-300 focus:ring-4 outline-none disabled:cursor-not-allowed disabled:opacity-70",
+    hasError
+      ? "border-rose-300 focus:border-rose-400 focus:ring-rose-500/10"
+      : "border-slate-200 focus:border-[#6366F1] focus:ring-[#6366F1]/10",
+  ].join(" ");
+
+const subLabelClass = "mb-1.5 block text-[12.5px] font-semibold text-slate-700";
+
+/** Two large Yes / No cards, for a question that has to be answered. */
+function YesNoChoice({
+  name,
+  value,
+  registration,
+}: {
+  name: string;
+  value: "Yes" | "No" | "";
+  registration: UseFormRegisterReturn;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      {(["Yes", "No"] as const).map((option) => {
+        const id = `${name}_${option}`;
+        const checked = value === option;
+        return (
+          <label
+            key={option}
+            htmlFor={id}
+            className={`flex cursor-pointer items-center justify-center rounded-xl border-2 px-5 py-3.5 text-[14px] font-semibold transition-all duration-200 ${
+              checked
+                ? "border-[#6366F1] bg-indigo-50 text-[#4338CA] shadow-[0_6px_18px_rgba(99,102,241,0.12)]"
+                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50/50"
+            }`}
+          >
+            <input type="radio" id={id} value={option} className="sr-only" {...registration} />
+            {option}
+          </label>
+        );
+      })}
     </div>
   );
 }
@@ -429,6 +548,7 @@ export default function LegalDeclarationForm({
     register,
     handleSubmit,
     getValues,
+    setValue,
     formState: { errors },
   } = form;
 
@@ -447,6 +567,22 @@ export default function LegalDeclarationForm({
   // The cards show whether they are ticked, and the two written answers are
   // checked for first-person wording as they are typed.
   const values = useWatch({ control, defaultValue: EMPTY_FORM });
+
+  // Answering No clears the follow-up details, so nothing hidden is saved.
+  const previousAgreementRegistration = register("hasPreviousAgreement", {
+    onChange: (event) => {
+      if (event.target.value !== "Yes") {
+        setValue("previousAgreementType", "");
+        setValue("previousAgreementStatus", "");
+        setValue("previousAgreementSummary", "");
+      }
+    },
+  });
+  const internationalRegistration = register("hasInternationalConnections", {
+    onChange: (event) => {
+      if (event.target.value !== "Yes") setValue("internationalSummary", "");
+    },
+  });
 
   const summary = errorSummary(Object.keys(errors).length);
   const livePayload = SHOW_PAYLOAD_PREVIEW ? toPayload(getValues()) : null;
@@ -525,6 +661,108 @@ export default function LegalDeclarationForm({
               {...register("livingSituationFuture")}
             />
             {FIRST_PERSON.test(values.livingSituationFuture ?? "") && <ThirdPersonTip />}
+          </Question>
+
+          {/* ------------------ Previous agreements and orders ------------------ */}
+          <Question
+            number={3}
+            htmlFor="hasPreviousAgreement_Yes"
+            question={PREVIOUS_AGREEMENT_QUESTION}
+            info={PREVIOUS_AGREEMENT_TOOLTIP}
+            error={errors.hasPreviousAgreement?.message}
+          >
+            <YesNoChoice
+              name="hasPreviousAgreement"
+              value={values.hasPreviousAgreement ?? ""}
+              registration={previousAgreementRegistration}
+            />
+            {values.hasPreviousAgreement === "Yes" && (
+              <div className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div>
+                  <label htmlFor="previousAgreementType" className={subLabelClass}>
+                    Type of agreement or order
+                  </label>
+                  <select
+                    id="previousAgreementType"
+                    className={selectClass(!!errors.previousAgreementType)}
+                    {...register("previousAgreementType")}
+                  >
+                    <option value="">Select...</option>
+                    {PREVIOUS_AGREEMENT_TYPES.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError id="previousAgreementType" error={errors.previousAgreementType?.message} />
+                </div>
+
+                <div>
+                  <label htmlFor="previousAgreementStatus" className={subLabelClass}>
+                    Does it still apply or have ongoing effect?
+                  </label>
+                  <select
+                    id="previousAgreementStatus"
+                    className={selectClass(!!errors.previousAgreementStatus)}
+                    {...register("previousAgreementStatus")}
+                  >
+                    <option value="">Select...</option>
+                    {PREVIOUS_AGREEMENT_STATUSES.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError id="previousAgreementStatus" error={errors.previousAgreementStatus?.message} />
+                </div>
+
+                <div>
+                  <label htmlFor="previousAgreementSummary" className={subLabelClass}>
+                    Approximate date and brief summary
+                  </label>
+                  <textarea
+                    id="previousAgreementSummary"
+                    rows={3}
+                    maxLength={1500}
+                    placeholder="Provide any details you know..."
+                    className={textareaClass(!!errors.previousAgreementSummary)}
+                    {...register("previousAgreementSummary")}
+                  />
+                  <FieldError id="previousAgreementSummary" error={errors.previousAgreementSummary?.message} />
+                </div>
+              </div>
+            )}
+          </Question>
+
+          {/* ------------------------ International links ----------------------- */}
+          <Question
+            number={4}
+            htmlFor="hasInternationalConnections_Yes"
+            question={INTERNATIONAL_QUESTION}
+            info={INTERNATIONAL_TOOLTIP}
+            error={errors.hasInternationalConnections?.message}
+          >
+            <YesNoChoice
+              name="hasInternationalConnections"
+              value={values.hasInternationalConnections ?? ""}
+              registration={internationalRegistration}
+            />
+            {values.hasInternationalConnections === "Yes" && (
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <label htmlFor="internationalSummary" className={subLabelClass}>
+                  {INTERNATIONAL_DETAIL_LABEL}
+                </label>
+                <textarea
+                  id="internationalSummary"
+                  rows={3}
+                  maxLength={1500}
+                  placeholder="Provide any details you know..."
+                  className={textareaClass(!!errors.internationalSummary)}
+                  {...register("internationalSummary")}
+                />
+                <FieldError id="internationalSummary" error={errors.internationalSummary?.message} />
+              </div>
+            )}
           </Question>
 
           {/* --------------------- Declarations of understanding --------------- */}

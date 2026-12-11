@@ -62,8 +62,7 @@ import { getCasesDetails } from "@/store/asyncThunk/casesThunk";
 import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
 import { JointStatusBanner } from "@/components/joint/JointStatusBanner";
 import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
-import FillDummyDataButton from "@/components/dev/FillDummyDataButton";
-import { dummyMatrimonialAgreement } from "@/lib/dummyData/joint";
+import { partyName } from "@/lib/partyNames";
 
 /* -------------------------------------------------------------------------- */
 /*  Config                                                                     */
@@ -1074,17 +1073,11 @@ export default function MatrimonialAgreementPage() {
   const caseId = cases.caseId || user?.inviteCaseId;
 
   // Inheritance rows are stored against "Partner 1" (case owner) and
-  // "Partner 2" (invited partner), but shown with their names.
-  const fullNameOf = (info: unknown) => {
-    const p = (info as { personalInformation?: { firstName?: string; lastName?: string } })
-      ?.personalInformation;
-    return [p?.firstName, p?.lastName].filter(Boolean).join(" ").trim();
-  };
-  const labelFor = (name: string, side: "Partner 1" | "Partner 2") =>
-    name ? `${name} (${side})` : side;
+  // "Partner 2" (invited partner) -- the backend only accepts those -- but
+  // the dropdown shows just each partner's name.
   const recipientOptions = [
-    { value: "Partner 1", label: labelFor(fullNameOf(cases.myInformation), "Partner 1") },
-    { value: "Partner 2", label: labelFor(fullNameOf(cases.partnerInformation), "Partner 2") },
+    { value: "Partner 1", label: partyName(cases, "P1") },
+    { value: "Partner 2", label: partyName(cases, "P2") },
   ];
 
   // The joint section is read-only while the partner holds the pen or once
@@ -1871,12 +1864,6 @@ export default function MatrimonialAgreementPage() {
   );
 
   return (
-    <>
-    {/* Testing aid: loads sample answers into the form, as a saved section would. */}
-    <FillDummyDataButton
-      onFill={() => reset(fromApi(dummyMatrimonialAgreement()))}
-      disabled={!canEdit}
-    />
     <div className="min-h-full bg-[#F8FAFC] px-4 py-8 sm:px-8 lg:px-12">
       <div className="mx-auto max-w-5xl">
         {/* ------------------------------ Header ------------------------------ */}
@@ -1980,6 +1967,5 @@ export default function MatrimonialAgreementPage() {
         )}
       </div>
     </div>
-    </>
   );
 }

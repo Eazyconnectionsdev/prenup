@@ -13,15 +13,15 @@
  * DATA FLOW
  *   1. LOAD     useQuestionnaire -> GET /cases/{caseId}/section/{section}
  *                               -> fromApi() -> reset(form values)
- *   2. EDIT     react-hook-form holds the answers; the children are a useFieldArray
+ *   2. EDIT     react-hook-form holds the answers; the previous relationships and
+ *               the children are useFieldArray lists
  *   3. VALIDATE familySchema (below) through zodResolver, on "Save & continue" only
- *   4. EXTRACT  toPayload(): the flat object the API expects, children included
+ *   4. EXTRACT  toPayload(): the flat object the API expects, lists included
  *   5. SAVE     useQuestionnaire.save() -> POST /cases/{caseId}/questionnaire/family-and-dependents
  *   6. NAVIGATE save() raises the saved toast, whose countdown moves to the next step
  *
- * Everything this page needs is in this file, apart from the option lists,
- * which the partner's read-only view shows too and so live in one place:
- * components/questionnaire/family.ts
+ * The option lists and question wording, which the partner's read-only view
+ * shows too, live in components/questionnaire/family.ts
  */
 
 import React from "react";
@@ -47,8 +47,28 @@ import {
   type SectionFormProps,
 } from "./sectionForm";
 import {
+  CHILDREN_QUESTION,
+  CHILDREN_TOOLTIP,
+  DEPENDANTS_DETAIL_LABEL,
+  DEPENDANTS_QUESTION,
+  DEPENDANTS_TOOLTIP,
+  FAMILY_DESCRIPTION,
+  FUTURE_PLANS_QUESTION,
+  FUTURE_PLANS_TOOLTIP,
+  NOT_FINALISED_SITUATIONS,
   PARENTAL_INTENTION_OPTIONS,
   PARENTAL_RELATIONSHIP_OPTIONS,
+  PETS_DETAIL_LABEL,
+  PETS_QUESTION,
+  PETS_TOOLTIP,
+  PRIOR_QUESTION,
+  PRIOR_SITUATION_OPTIONS,
+  PRIOR_TOOLTIP,
+  PRIOR_YES_NO,
+  YES_NO_NOT_SURE,
+  makeChildRow,
+  makePriorRelationshipRow,
+  normalizeFamily,
 } from "@/components/questionnaire/family";
 
 /* -------------------------------------------------------------------------- */
@@ -60,34 +80,24 @@ const PREVIOUS_STEP = "/dashboard/legal-declaration";
 /** Set to true while developing to see the extracted payload under the form. */
 const SHOW_PAYLOAD_PREVIEW = false;
 
-/** The one answer that asks whether the divorce has gone through. */
-const PREVIOUSLY_DIVORCED = "Yes, previously divorced";
-
-const PRIOR_MARRIAGE_OPTIONS = [
-  { id: "prior-never", value: "No, never married" },
-  { id: "prior-divorced", value: PREVIOUSLY_DIVORCED },
-  { id: "prior-widowed", value: "Yes, widowed" },
-] as const;
-
-const TIPS = {
-  priorMarriage:
-    "Please include any previous marriages or civil partnerships, whether in the UK or overseas.",
-  separated:
-    "You may continue completing your questionnaire; however, your agreement may not be finalized until your divorce or dissolution has been legally completed.",
-  children:
-    "Please include all biological children, legally adopted children, and stepchildren from current or previous relationships.",
-  childDetails:
-    "Provide the child's full legal name, date of birth, and their relationship to you. This information helps your solicitor understand any existing or future family considerations.",
-  futureChildren:
-    "This helps determine whether provisions relating to future children should be considered as part of your agreement.",
-  pets: "Family pets can be included in an agreement to clarify ownership, care arrangements, and responsibility should circumstances change.",
-};
+/** Shown beside the children's details. */
+const CHILDREN_DETAILS_TIP =
+  "Provide the child's full legal name, date of birth, and their relationship to you. This information helps your solicitor understand any existing or future family considerations.";
 
 /* -------------------------------------------------------------------------- */
 /*  Validation schema                                                          */
 /* -------------------------------------------------------------------------- */
 
 const isRealDate = (value: string) => !Number.isNaN(new Date(value).getTime());
+
+/** One previous marriage or civil partnership. */
+const priorRelationshipRow = z.object({
+  id: z.string().optional(),
+  situation: z.string().trim().min(1, "Select the situation that applies"),
+  details: z.string().trim().max(1500, "This answer is too long"),
+  financialObligations: z.string().trim().max(20),
+  childrenFromRelationship: z.string().trim().max(20),
+});
 
 /** One child. The row keeps the id the server stores it under. */
 const childRow = z.object({
@@ -101,17 +111,17 @@ const childRow = z.object({
     .string()
     .trim()
     .min(1, "The child's date of birth is required")
-    .refine(isRealDate, "Enter a valid the child's date of birth"),
+    .refine(isRealDate, "Enter a valid date of birth for the child"),
   parentalRelationship: z.string().trim().min(1, "Select the parental relationship"),
 });
 
 export const familySchema = z
   .object({
-    priorMarriageStatus: z
+    hasPriorRelationship: z
       .string()
       .trim()
-      .min(1, "Select whether you have previously been married"),
-    isLegallySeparated: z.boolean(),
+      .min(1, "Select whether you have been married or in a civil partnership before"),
+    priorRelationships: z.array(priorRelationshipRow),
     hasLivingChildren: z.string().trim().min(1, "Select whether you have living children"),
     children: z.array(childRow),
     futureParentalIntentions: z
@@ -119,10 +129,19 @@ export const familySchema = z
       .trim()
       .min(1, "Select your intentions about children"),
     hasFamilyPets: z.string().trim().min(1, "Select whether you have family pets"),
+    petsDetails: z.string().trim().max(1500, "This answer is too long"),
+    hasOtherDependants: z.string().trim().min(1, "Select whether you have other dependants"),
+    dependantsDetails: z.string().trim().max(1500, "This answer is too long"),
   })
   .superRefine((values, ctx) => {
-    // Saying "yes, I have children" and then adding none leaves the question
-    // unanswered rather than answered with an empty list.
+    // Saying "yes" and then adding no entry leaves the question unanswered.
+    if (values.hasPriorRelationship === "Yes" && values.priorRelationships.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["priorRelationships"],
+        message: "Add at least one previous marriage or civil partnership",
+      });
+    }
     if (values.hasLivingChildren === "Yes" && values.children.length === 0) {
       ctx.addIssue({
         code: "custom",
@@ -130,30 +149,34 @@ export const familySchema = z
         message: "Add the details of at least one child",
       });
     }
+    if (values.hasFamilyPets === "Yes" && !values.petsDetails.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["petsDetails"],
+        message: "Briefly describe your pet(s) and the arrangements you would like",
+      });
+    }
   });
 
 export type FamilyForm = z.infer<typeof familySchema>;
 type ChildRow = FamilyForm["children"][number];
+type PriorRow = FamilyForm["priorRelationships"][number];
 
 const EMPTY_FORM: FamilyForm = {
-  priorMarriageStatus: "",
-  isLegallySeparated: false,
+  hasPriorRelationship: "",
+  priorRelationships: [],
   hasLivingChildren: "",
   children: [],
   futureParentalIntentions: "",
   hasFamilyPets: "",
+  petsDetails: "",
+  hasOtherDependants: "",
+  dependantsDetails: "",
 };
 
 /** A row id in the shape the rest of the questionnaire uses. */
 const makeId = (prefix: string) =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-const emptyChild = (): ChildRow => ({
-  id: makeId("child"),
-  fullName: "",
-  dob: "",
-  parentalRelationship: "",
-});
 
 /* -------------------------------------------------------------------------- */
 /*  Data extraction: API section  <->  form values                             */
@@ -161,41 +184,70 @@ const emptyChild = (): ChildRow => ({
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const dateText = (value: unknown) => text(value).slice(0, 10);
-const flag = (value: unknown) => value === true;
 
-/** `myInformation.familyAndDependents` -> the form values. */
+/**
+ * `myInformation.familyAndDependents` -> the form values. Answers saved by the
+ * older single-question form are brought into the current shape first.
+ */
 export function fromApi(saved: Record<string, unknown> | undefined): FamilyForm {
-  const savedChildren = Array.isArray(saved?.children) ? saved.children : [];
+  const family = normalizeFamily(saved as Parameters<typeof normalizeFamily>[0]);
 
   return {
-    priorMarriageStatus: text(saved?.priorMarriageStatus),
-    isLegallySeparated: flag(saved?.isLegallySeparated),
-    hasLivingChildren: text(saved?.hasLivingChildren),
-    children: savedChildren.map((row: Record<string, unknown>) => ({
-      id: text(row?.id) || makeId("child"),
-      fullName: text(row?.fullName),
-      dob: dateText(row?.dob),
-      parentalRelationship: text(row?.parentalRelationship),
+    hasPriorRelationship: text(family.hasPriorRelationship),
+    priorRelationships: family.priorRelationships.map((row) => ({
+      id: text(row.id) || makeId("prior"),
+      situation: text(row.situation),
+      details: text(row.details),
+      financialObligations: text(row.financialObligations),
+      childrenFromRelationship: text(row.childrenFromRelationship),
     })),
-    futureParentalIntentions: text(saved?.futureParentalIntentions),
-    hasFamilyPets: text(saved?.hasFamilyPets),
+    hasLivingChildren: text(family.hasLivingChildren),
+    children: family.children.map((row) => ({
+      id: text(row.id) || makeId("child"),
+      fullName: text(row.fullName),
+      dob: dateText(row.dob),
+      parentalRelationship: text(row.parentalRelationship),
+    })),
+    futureParentalIntentions: text(family.futureParentalIntentions),
+    hasFamilyPets: text(family.hasFamilyPets),
+    petsDetails: text(family.petsDetails),
+    hasOtherDependants: text(family.hasOtherDependants),
+    dependantsDetails: text(family.dependantsDetails),
   };
 }
 
-/** The form values -> the body posted to the questionnaire endpoint. */
+/**
+ * The form values -> the body posted to the questionnaire endpoint. Follow-up
+ * answers behind a "No" are dropped so they cannot contradict it.
+ */
 export function toPayload(values: FamilyForm) {
   return {
-    priorMarriageStatus: values.priorMarriageStatus,
-    isLegallySeparated: values.isLegallySeparated,
+    hasPriorRelationship: values.hasPriorRelationship,
+    priorRelationships:
+      values.hasPriorRelationship === "Yes"
+        ? values.priorRelationships.map((row) => ({
+            id: row.id,
+            situation: row.situation,
+            details: row.details,
+            financialObligations: row.financialObligations,
+            childrenFromRelationship: row.childrenFromRelationship,
+          }))
+        : [],
     hasLivingChildren: values.hasLivingChildren,
-    children: values.children.map((child) => ({
-      id: child.id,
-      fullName: child.fullName,
-      dob: child.dob,
-      parentalRelationship: child.parentalRelationship,
-    })),
+    children:
+      values.hasLivingChildren === "Yes"
+        ? values.children.map((child) => ({
+            id: child.id,
+            fullName: child.fullName,
+            dob: child.dob,
+            parentalRelationship: child.parentalRelationship,
+          }))
+        : [],
     futureParentalIntentions: values.futureParentalIntentions,
     hasFamilyPets: values.hasFamilyPets,
+    petsDetails: values.hasFamilyPets === "Yes" ? values.petsDetails : "",
+    hasOtherDependants: values.hasOtherDependants,
+    dependantsDetails: values.hasOtherDependants === "Yes" ? values.dependantsDetails : "",
   };
 }
 
@@ -301,6 +353,13 @@ function QuestionLabel({
       <span>{children}</span>
       {info && <Tooltip text={info} />}
     </label>
+  );
+}
+
+/** A small label above a control inside a list row. */
+function FieldLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="mb-1.5 block text-[12.5px] font-semibold text-slate-700">{children}</span>
   );
 }
 
@@ -493,6 +552,12 @@ export default function FamilyForm({
   } = form;
 
   const {
+    fields: priorRelationships,
+    append: addPrior,
+    remove: removePrior,
+  } = useFieldArray({ control, name: "priorRelationships" });
+
+  const {
     fields: children,
     append: addChild,
     remove: removeChild,
@@ -511,17 +576,28 @@ export default function FamilyForm({
   );
 
   // The choices drive which follow-up questions are shown, so they are watched.
-  const [priorMarriageStatus, isLegallySeparated, hasLivingChildren, hasFamilyPets] = useWatch({
+  const [
+    hasPriorRelationship,
+    watchedPriors,
+    hasLivingChildren,
+    hasFamilyPets,
+    hasOtherDependants,
+  ] = useWatch({
     control,
     name: [
-      "priorMarriageStatus",
-      "isLegallySeparated",
+      "hasPriorRelationship",
+      "priorRelationships",
       "hasLivingChildren",
       "hasFamilyPets",
+      "hasOtherDependants",
     ],
   });
 
-  const isDivorced = priorMarriageStatus === PREVIOUSLY_DIVORCED;
+  // A divorce or dissolution that is not yet final needs a timeline note.
+  const notFinalised = (watchedPriors ?? []).some((row) =>
+    NOT_FINALISED_SITUATIONS.includes(row.situation),
+  );
+
   const summary = errorSummary(errors);
   const livePayload = SHOW_PAYLOAD_PREVIEW ? toPayload(getValues()) : null;
 
@@ -549,12 +625,7 @@ export default function FamilyForm({
             </div>
 
             <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
-              {description ?? (
-                <>
-                  Tell us about any previous marriages or civil partnerships, your children, your
-                  future family plans, and any family pets you would like this agreement to cover.
-                </>
-              )}
+              {description ?? FAMILY_DESCRIPTION}
             </p>
           </div>
 
@@ -564,319 +635,456 @@ export default function FamilyForm({
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
           <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
-          {/* ------------------------ Prior marital history -------------------- */}
-          <Section
-            icon={<History className="h-5 w-5" />}
-            colorIndex={0}
-            title="Prior Marital History"
-            info={TIPS.priorMarriage}
-          >
-            <QuestionLabel>
-              Have you previously been married or in a civil partnership before this relationship?
-            </QuestionLabel>
-            <p className="mb-4 text-[13px] text-slate-500 leading-relaxed">
-              If your previous relationship was a civil partnership, please choose the equivalent
-              option below.
-            </p>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {PRIOR_MARRIAGE_OPTIONS.map((option) => (
-                <RadioCard
-                  key={option.id}
-                  id={option.id}
-                  label={option.value}
-                  checked={priorMarriageStatus === option.value}
-                  registration={register("priorMarriageStatus", {
-                    // The separation question only belongs to "previously
-                    // divorced", so it is put away again with any other answer.
-                    onChange: (event) => {
-                      if (event.target.value !== PREVIOUSLY_DIVORCED) {
-                        setValue("isLegallySeparated", false);
-                      }
-                    },
-                  })}
-                />
-              ))}
-            </div>
-            <FieldError
-              path="priorMarriageStatus"
-              error={errors.priorMarriageStatus?.message}
-              className="mt-2"
-            />
-
-            {isDivorced && (
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-[10px] border border-dashed border-slate-300 bg-slate-50 p-4">
-                <label className="flex cursor-pointer items-center gap-3 flex-1">
-                  <input
-                    type="checkbox"
-                    id="isLegallySeparated"
-                    className="h-[18px] w-[18px] cursor-pointer accent-indigo-600"
-                    {...register("isLegallySeparated")}
+            {/* ------------------------ Prior marital history -------------------- */}
+            <Section
+              icon={<History className="h-5 w-5" />}
+              colorIndex={0}
+              title="Prior Marital History"
+              info={PRIOR_TOOLTIP}
+            >
+              <QuestionLabel info={PRIOR_TOOLTIP}>{PRIOR_QUESTION}</QuestionLabel>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {PRIOR_YES_NO.map((option) => (
+                  <RadioCard
+                    key={option.value}
+                    id={`prior_${option.value}`}
+                    label={option.label}
+                    checked={hasPriorRelationship === option.value}
+                    registration={register("hasPriorRelationship", {
+                      // Answering "yes" opens the list with one entry ready to fill;
+                      // answering "no" clears any entries already entered.
+                      onChange: (event) => {
+                        if (event.target.value === "Yes") {
+                          if (getValues("priorRelationships").length === 0) {
+                            addPrior(makePriorRelationshipRow());
+                          }
+                        } else {
+                          setValue("priorRelationships", []);
+                        }
+                      },
+                    })}
                   />
-                  <span className="text-[0.9rem] font-semibold text-slate-900">
-                    I am currently legally separated, and my divorce has not yet been finalised.
-                  </span>
-                </label>
-                <Tooltip text={TIPS.separated} />
-              </div>
-            )}
-
-            {isDivorced && isLegallySeparated && (
-              <Notice>
-                <strong>Important timeline note:</strong> You can continue completing your
-                questionnaire. However, your prenuptial agreement cannot usually be finalised
-                until your previous divorce has been legally completed. Your independent
-                solicitor will advise you on the appropriate timing.
-              </Notice>
-            )}
-          </Section>
-
-          {/* ---------------------------- The children ------------------------- */}
-          <Section
-            icon={<Baby className="h-5 w-5" />}
-            colorIndex={1}
-            title="Current Children"
-            info={TIPS.children}
-          >
-            <QuestionLabel>
-              Do you have any children, including biological, adopted, or stepchildren, from this
-              relationship or a previous relationship?
-            </QuestionLabel>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {(["Yes", "No"] as const).map((option) => (
-                <RadioCard
-                  key={option}
-                  id={`children_${option}`}
-                  label={option}
-                  checked={hasLivingChildren === option}
-                  registration={register("hasLivingChildren", {
-                    // Answering "yes" opens the list with one row ready to fill.
-                    onChange: (event) => {
-                      if (
-                        event.target.value === "Yes" &&
-                        getValues("children").length === 0
-                      ) {
-                        addChild(emptyChild());
-                      }
-                    },
-                  })}
-                />
-              ))}
-            </div>
-            <FieldError
-              path={errors.hasLivingChildren ? "hasLivingChildren" : "children"}
-              error={errors.hasLivingChildren?.message ?? listError(errors.children)}
-              className="mt-2"
-            />
-
-            {hasLivingChildren === "Yes" && (
-              <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
-                <div className="mb-4 flex items-center gap-2 text-[0.8rem] font-bold uppercase tracking-wide text-slate-500">
-                  <span>Children&apos;s details</span>
-                  <Tooltip text={TIPS.childDetails} />
-                </div>
-
-                {children.map((child, index) => {
-                  const rowErrors = errors.children?.[index];
-                  return (
-                    <div
-                      key={child.id}
-                      className={`mb-3 grid grid-cols-1 items-start gap-3.5 rounded-[10px] border bg-white p-4 sm:grid-cols-[2fr_1.5fr_2fr_auto] ${
-                        rowErrors ? "border-rose-300" : "border-slate-200"
-                      }`}
-                    >
-                      <div>
-                        <input
-                          type="text"
-                          placeholder="Child's full name"
-                          title="Enter the legal first and last name of the child."
-                          className={inputClass(!!rowErrors?.fullName)}
-                          {...register(`children.${index}.fullName`)}
-                        />
-                        <FieldError
-                          path={`children.${index}.fullName`}
-                          error={rowErrors?.fullName?.message}
-                        />
-                      </div>
-
-                      <div>
-                        <input
-                          type="date"
-                          title="Date of birth determines dependency status. Under UK family law, children under 18 (or older with special care needs) carry statutory priority rights."
-                          className={inputClass(!!rowErrors?.dob)}
-                          {...register(`children.${index}.dob`)}
-                        />
-                        <FieldError
-                          path={`children.${index}.dob`}
-                          error={rowErrors?.dob?.message}
-                        />
-                      </div>
-
-                      <div>
-                        <select
-                          title="Specify the child's relational background."
-                          className={inputClass(!!rowErrors?.parentalRelationship)}
-                          {...register(`children.${index}.parentalRelationship`)}
-                        >
-                          <option value="">Select parental relationship</option>
-                          {PARENTAL_RELATIONSHIP_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                        <FieldError
-                          path={`children.${index}.parentalRelationship`}
-                          error={rowErrors?.parentalRelationship?.message}
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => removeChild(index)}
-                        aria-label="Remove child"
-                        className="flex h-9 w-9 items-center justify-center justify-self-start rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-500"
-                      >
-                        <Trash2 className="h-[18px] w-[18px]" />
-                      </button>
-                    </div>
-                  );
-                })}
-
-                <button
-                  type="button"
-                  onClick={() => addChild(emptyChild())}
-                  className="flex w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-indigo-400 bg-white/60 px-6 py-3 font-semibold text-indigo-600 transition hover:border-solid hover:border-indigo-600 hover:bg-indigo-50"
-                >
-                  + Add child
-                </button>
-              </div>
-            )}
-          </Section>
-
-          {/* --------------------- Future family plans & pets ------------------ */}
-          <Section
-            icon={<PawPrint className="h-5 w-5" />}
-            colorIndex={2}
-            title={<>Future Family Plans &amp; Pets</>}
-          >
-            <div className="mb-6">
-              <QuestionLabel htmlFor="futureParentalIntentions" info={TIPS.futureChildren}>
-                Do you and your partner plan, or think you may decide in the future, to have or
-                adopt children together?
-              </QuestionLabel>
-              <select
-                id="futureParentalIntentions"
-                className={inputClass(!!errors.futureParentalIntentions)}
-                {...register("futureParentalIntentions")}
-              >
-                <option value="" disabled>
-                  Select an option...
-                </option>
-                {PARENTAL_INTENTION_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
                 ))}
-              </select>
+              </div>
               <FieldError
-                path="futureParentalIntentions"
-                error={errors.futureParentalIntentions?.message}
+                path={errors.hasPriorRelationship ? "hasPriorRelationship" : "priorRelationships"}
+                error={errors.hasPriorRelationship?.message ?? listError(errors.priorRelationships)}
+                className="mt-2"
               />
-            </div>
 
-            <div>
-              <QuestionLabel info={TIPS.pets}>
-                Do you currently own, or expect to have, any pets whose ownership or care you
-                would like to include in this agreement?
-              </QuestionLabel>
+              {hasPriorRelationship === "Yes" && (
+                <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
+                  {priorRelationships.map((row, index) => {
+                    const rowErrors = errors.priorRelationships?.[index];
+                    return (
+                      <div
+                        key={row.id}
+                        className={`mb-3 rounded-[10px] border bg-white p-4 ${
+                          rowErrors ? "border-rose-300" : "border-slate-200"
+                        }`}
+                      >
+                        <div className="mb-3 flex items-center justify-between">
+                          <span className="text-[0.8rem] font-bold uppercase tracking-wide text-slate-500">
+                            Previous relationship {index + 1}
+                          </span>
+                          {index > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => removePrior(index)}
+                              aria-label="Remove previous relationship"
+                              className="flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-500"
+                            >
+                              <Trash2 className="h-[18px] w-[18px]" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3.5">
+                          <div>
+                            <FieldLabel>Please select the situation that applies</FieldLabel>
+                            <select
+                              className={inputClass(!!rowErrors?.situation)}
+                              {...register(`priorRelationships.${index}.situation`)}
+                            >
+                              <option value="">Select an option...</option>
+                              {PRIOR_SITUATION_OPTIONS.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
+                                </option>
+                              ))}
+                            </select>
+                            <FieldError
+                              path={`priorRelationships.${index}.situation`}
+                              error={rowErrors?.situation?.message}
+                            />
+                          </div>
+
+                          <div>
+                            <FieldLabel>
+                              Briefly provide the approximate date and any relevant details
+                            </FieldLabel>
+                            <textarea
+                              rows={2}
+                              maxLength={1500}
+                              placeholder="Optional details..."
+                              className={`${inputClass(false)} h-auto py-3`}
+                              {...register(`priorRelationships.${index}.details`)}
+                            />
+                          </div>
+
+                          <div>
+                            <FieldLabel>
+                              Are there any financial orders or ongoing financial obligations from
+                              this relationship?
+                            </FieldLabel>
+                            <select
+                              className={inputClass(false)}
+                              {...register(`priorRelationships.${index}.financialObligations`)}
+                            >
+                              <option value="">Select an option...</option>
+                              {YES_NO_NOT_SURE.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <FieldLabel>
+                              Were there any children from this previous relationship?
+                            </FieldLabel>
+                            <select
+                              className={inputClass(false)}
+                              {...register(`priorRelationships.${index}.childrenFromRelationship`)}
+                            >
+                              <option value="">Select an option...</option>
+                              {YES_NO_NOT_SURE.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => addPrior(makePriorRelationshipRow())}
+                    className="flex w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-indigo-400 bg-white/60 px-6 py-3 font-semibold text-indigo-600 transition hover:border-solid hover:border-indigo-600 hover:bg-indigo-50"
+                  >
+                    + Add another previous relationship
+                  </button>
+                  <p className="mt-2 text-[12px] text-slate-500">
+                    You can add an entry for each previous marriage or civil partnership.
+                  </p>
+
+                  {notFinalised && (
+                    <Notice>
+                      <strong>Important timeline note:</strong> You can continue completing your
+                      questionnaire. However, your prenuptial agreement cannot usually be finalised
+                      until your previous divorce or dissolution has been legally completed. Your
+                      independent solicitor will advise you on the appropriate timing.
+                    </Notice>
+                  )}
+                </div>
+              )}
+            </Section>
+
+            {/* ---------------------------- The children ------------------------- */}
+            <Section
+              icon={<Baby className="h-5 w-5" />}
+              colorIndex={1}
+              title="Current Children"
+              info={CHILDREN_TOOLTIP}
+            >
+              <QuestionLabel info={CHILDREN_TOOLTIP}>{CHILDREN_QUESTION}</QuestionLabel>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(["Yes", "No"] as const).map((option) => (
                   <RadioCard
                     key={option}
-                    id={`pets_${option}`}
+                    id={`children_${option}`}
                     label={option}
-                    checked={hasFamilyPets === option}
-                    registration={register("hasFamilyPets")}
+                    checked={hasLivingChildren === option}
+                    registration={register("hasLivingChildren", {
+                      // Answering "yes" opens the list with one row ready to fill.
+                      onChange: (event) => {
+                        if (
+                          event.target.value === "Yes" &&
+                          getValues("children").length === 0
+                        ) {
+                          addChild(makeChildRow());
+                        }
+                      },
+                    })}
                   />
                 ))}
               </div>
               <FieldError
-                path="hasFamilyPets"
-                error={errors.hasFamilyPets?.message}
+                path={errors.hasLivingChildren ? "hasLivingChildren" : "children"}
+                error={errors.hasLivingChildren?.message ?? listError(errors.children)}
                 className="mt-2"
               />
-            </div>
-          </Section>
 
+              {hasLivingChildren === "Yes" && (
+                <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
+                  <div className="mb-4 flex items-center gap-2 text-[0.8rem] font-bold uppercase tracking-wide text-slate-500">
+                    <span>Children&apos;s details</span>
+                    <Tooltip text={CHILDREN_DETAILS_TIP} />
+                  </div>
+
+                  {children.map((child, index) => {
+                    const rowErrors = errors.children?.[index];
+                    return (
+                      <div
+                        key={child.id}
+                        className={`mb-3 grid grid-cols-1 items-start gap-3.5 rounded-[10px] border bg-white p-4 sm:grid-cols-[2fr_1.5fr_2fr_auto] ${
+                          rowErrors ? "border-rose-300" : "border-slate-200"
+                        }`}
+                      >
+                        <div>
+                          <input
+                            type="text"
+                            placeholder="Child's full name"
+                            aria-label="Child's full name"
+                            className={inputClass(!!rowErrors?.fullName)}
+                            {...register(`children.${index}.fullName`)}
+                          />
+                          <FieldError
+                            path={`children.${index}.fullName`}
+                            error={rowErrors?.fullName?.message}
+                          />
+                        </div>
+
+                        <div>
+                          <input
+                            type="date"
+                            aria-label="Child's date of birth"
+                            className={inputClass(!!rowErrors?.dob)}
+                            {...register(`children.${index}.dob`)}
+                          />
+                          <FieldError
+                            path={`children.${index}.dob`}
+                            error={rowErrors?.dob?.message}
+                          />
+                        </div>
+
+                        <div>
+                          <select
+                            aria-label="Parental relationship"
+                            className={inputClass(!!rowErrors?.parentalRelationship)}
+                            {...register(`children.${index}.parentalRelationship`)}
+                          >
+                            <option value="">Select parental relationship</option>
+                            {PARENTAL_RELATIONSHIP_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                          <FieldError
+                            path={`children.${index}.parentalRelationship`}
+                            error={rowErrors?.parentalRelationship?.message}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeChild(index)}
+                          aria-label="Remove child"
+                          className="flex h-9 w-9 items-center justify-center justify-self-start rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-500"
+                        >
+                          <Trash2 className="h-[18px] w-[18px]" />
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => addChild(makeChildRow())}
+                    className="flex w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-indigo-400 bg-white/60 px-6 py-3 font-semibold text-indigo-600 transition hover:border-solid hover:border-indigo-600 hover:bg-indigo-50"
+                  >
+                    + Add child
+                  </button>
+                </div>
+              )}
+            </Section>
+
+            {/* --------------------- Future family plans & pets ------------------ */}
+            <Section
+              icon={<PawPrint className="h-5 w-5" />}
+              colorIndex={2}
+              title={<>Future Family Plans &amp; Pets</>}
+            >
+              <div className="mb-6">
+                <QuestionLabel htmlFor="futureParentalIntentions" info={FUTURE_PLANS_TOOLTIP}>
+                  {FUTURE_PLANS_QUESTION}
+                </QuestionLabel>
+                <select
+                  id="futureParentalIntentions"
+                  className={inputClass(!!errors.futureParentalIntentions)}
+                  {...register("futureParentalIntentions")}
+                >
+                  <option value="" disabled>
+                    Select an option...
+                  </option>
+                  {PARENTAL_INTENTION_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <FieldError
+                  path="futureParentalIntentions"
+                  error={errors.futureParentalIntentions?.message}
+                />
+              </div>
+
+              <div>
+                <QuestionLabel info={PETS_TOOLTIP}>{PETS_QUESTION}</QuestionLabel>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {(["Yes", "No"] as const).map((option) => (
+                    <RadioCard
+                      key={option}
+                      id={`pets_${option}`}
+                      label={option}
+                      checked={hasFamilyPets === option}
+                      registration={register("hasFamilyPets")}
+                    />
+                  ))}
+                </div>
+                <FieldError
+                  path="hasFamilyPets"
+                  error={errors.hasFamilyPets?.message}
+                  className="mt-2"
+                />
+
+                {hasFamilyPets === "Yes" && (
+                  <div className="mt-4">
+                    <FieldLabel>{PETS_DETAIL_LABEL}</FieldLabel>
+                    <textarea
+                      rows={3}
+                      maxLength={1500}
+                      placeholder="For example, type of pet and your intended care arrangements..."
+                      className={`${inputClass(!!errors.petsDetails)} h-auto py-3`}
+                      {...register("petsDetails")}
+                    />
+                    <FieldError path="petsDetails" error={errors.petsDetails?.message} />
+                  </div>
+                )}
+              </div>
+            </Section>
+
+            {/* ------------------------- Other dependants -------------------------- */}
+            <Section
+              icon={<UsersRound className="h-5 w-5" />}
+              colorIndex={0}
+              title="Other Dependants"
+            >
+              <QuestionLabel info={DEPENDANTS_TOOLTIP}>{DEPENDANTS_QUESTION}</QuestionLabel>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {(["Yes", "No"] as const).map((option) => (
+                  <RadioCard
+                    key={option}
+                    id={`dependants_${option}`}
+                    label={option}
+                    checked={hasOtherDependants === option}
+                    registration={register("hasOtherDependants")}
+                  />
+                ))}
+              </div>
+              <FieldError
+                path="hasOtherDependants"
+                error={errors.hasOtherDependants?.message}
+                className="mt-2"
+              />
+
+              {hasOtherDependants === "Yes" && (
+                <div className="mt-4">
+                  <FieldLabel>{DEPENDANTS_DETAIL_LABEL}</FieldLabel>
+                  <textarea
+                    rows={3}
+                    maxLength={1500}
+                    placeholder="Optional details..."
+                    className={`${inputClass(!!errors.dependantsDetails)} h-auto py-3`}
+                    {...register("dependantsDetails")}
+                  />
+                  <FieldError path="dependantsDetails" error={errors.dependantsDetails?.message} />
+                </div>
+              )}
+            </Section>
           </fieldset>
 
           {/* ------------------------------ Footer ----------------------------- */}
           {/* Only when the form saves itself; an embedded form uses its parent's save. */}
           {onSubmit && (
-          <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-            {exitHref ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== "undefined") window.location.href = exitHref;
-                }}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
-              >
-                Save and exit
-              </button>
-            ) : (
-              <span />
-            )}
-
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              {summary && (
-                <p
-                  role="alert"
-                  className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
+            <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
+              {exitHref ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") window.location.href = exitHref;
+                  }}
+                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
                 >
-                  <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {summary}
-                </p>
+                  Save and exit
+                </button>
+              ) : (
+                <span />
               )}
 
-              {!summary && status && (
-                <p
-                  role={status.tone === "error" ? "alert" : "status"}
-                  className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
-                >
-                  {status.text}
-                </p>
-              )}
-
-              <div className="flex items-center gap-3">
-                {stepInfo && (
-                  <Link
-                    href={stepInfo.prevPath || PREVIOUS_STEP}
-                    className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
+              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                {summary && (
+                  <p
+                    role="alert"
+                    className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
                   >
-                    <ArrowLeft className="h-4 w-4" />
-                    Back
-                  </Link>
+                    <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {summary}
+                  </p>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={isSaving || iAmWaitingForReview}
-                  title={
-                    iAmWaitingForReview
-                      ? "Your partner is reviewing or editing. Editing is locked."
-                      : undefined
-                  }
-                  className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-                >
-                  {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
-                </button>
+                {!summary && status && (
+                  <p
+                    role={status.tone === "error" ? "alert" : "status"}
+                    className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
+                  >
+                    {status.text}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-3">
+                  {stepInfo && (
+                    <Link
+                      href={stepInfo.prevPath || PREVIOUS_STEP}
+                      className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      Back
+                    </Link>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isSaving || iAmWaitingForReview}
+                    title={
+                      iAmWaitingForReview
+                        ? "Your partner is reviewing or editing. Editing is locked."
+                        : undefined
+                    }
+                    className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                  >
+                    {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                  </button>
+                </div>
               </div>
-            </div>
-          </footer>
+            </footer>
           )}
         </form>
 

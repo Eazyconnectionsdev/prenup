@@ -1,9 +1,10 @@
 "use client"
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { toast } from "react-toastify";
 import Axios from "@/lib/ApiConfig";
-import { useSelector } from "react-redux";
-import { RootState } from "@/store/store";
+import { getErrorMessage } from "@/lib/api/http-error";
 import type { LawyerQuestionnaireFormProps, QuestionnaireData, SelectFieldProps } from "@/types/case-detail/update-case/lawyer-questionaries";
 
 const initialData: QuestionnaireData = {
@@ -155,47 +156,63 @@ export default function LawyerQuestionnaire({
   onContinue,
 }: LawyerQuestionnaireFormProps = {}) {
 
-  const caseId = useSelector(
-  (state: RootState) => state.auth.caseId
-);
+  // The case is the one in the URL. (auth.caseId is a client's own case,
+  // which staff and lawyers do not have.)
+  const params = useParams<{ id: string }>();
+  const caseId = params?.id;
 
   const [data, setData] = useState<QuestionnaireData>(initialData);
+  // Submitted once, then view only -- also when it was submitted earlier.
   const [submitted, setSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(caseId));
+
+  useEffect(() => {
+    if (!caseId) return;
+    let cancelled = false;
+    Axios.get(`/cases/${caseId}`)
+      .then(({ data: c }) => {
+        const saved = c?.independentLegalAdvice?.lawyerQuestionnaire;
+        if (cancelled || !saved || typeof saved !== "object" || !Object.keys(saved).length) {
+          return;
+        }
+        setData({ ...initialData, ...saved });
+        setSubmitted(true);
+      })
+      .catch(() => {
+        // Nothing saved yet, or it could not be read: the form opens empty.
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [caseId]);
 
   const set = <K extends keyof QuestionnaireData>(
     key: K,
     value: QuestionnaireData[K],
   ) => setData((prev) => ({ ...prev, [key]: value }));
 
- const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-console.log("inside submit")
-  try {
-    const payload = {
-      ...data,
-    };
-
-    await Axios.post(
-      `/cases/${caseId}/questionnaire/lawyer-questionnaire`,
-      payload
-    );
-
-    setSubmitted(true);
-
-    if (onContinue) {
-      onContinue();
-    } else {
-      window.alert(
-        "Thank you. Your questionnaire has been submitted successfully and will be available to your independent solicitor."
-      );
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitted || isSubmitting || !caseId) return;
+    setIsSubmitting(true);
+    try {
+      await Axios.post(`/cases/${caseId}/questionnaire/lawyer-questionnaire`, { ...data });
+      setSubmitted(true);
+      if (onContinue) {
+        onContinue();
+      } else {
+        toast.success("Questionnaire submitted. It is now view only.");
+      }
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Could not submit the questionnaire. Please try again."));
+    } finally {
+      setIsSubmitting(false);
     }
-  } catch (error) {
-    console.error(
-      "Error saving lawyer questionnaire:",
-      error
-    );
-  }
-};
+  };
 
   return (
     <div className="min-h-screen bg-slate-100 px-5 py-14">
@@ -212,7 +229,17 @@ console.log("inside submit")
             understand your circumstances and provide tailored legal advice.
           </p>
 
+          {submitted && (
+            <div className="mb-6 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+              This questionnaire has been submitted and is now view only.
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} noValidate>
+            <fieldset
+              disabled={submitted || isSubmitting || isLoading}
+              className="m-0 min-w-0 border-0 p-0"
+            >
             {/* ================= SECTION 1 ================= */}
             <PartHeader>
               Section 1: Personal Choice, Independence & Professional Guidance
@@ -892,21 +919,20 @@ console.log("inside submit")
               </span>
             </label>
 
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                className="rounded-[10px] bg-indigo-600 px-10 py-4 font-semibold text-white shadow-[0_4px_14px_rgba(79,70,229,0.3)] transition hover:-translate-y-px hover:bg-indigo-700"
-              >
-                Submit Questionnaire
-              </button>
-            </div>
-          </form>
+            </fieldset>
 
-          {submitted && (
-            <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
-              Lawyers questionnaire saved successfully.
-            </div>
-          )}
+            {!submitted && (
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isSubmitting || isLoading}
+                  className="rounded-[10px] bg-indigo-600 px-10 py-4 font-semibold text-white shadow-[0_4px_14px_rgba(79,70,229,0.3)] transition hover:-translate-y-px hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+                >
+                  {isSubmitting ? "Submitting..." : "Submit Questionnaire"}
+                </button>
+              </div>
+            )}
+          </form>
         </div>
       </div>
     </div>

@@ -64,6 +64,7 @@ const ACTIVITY_TYPES = [
   { value: "STATUS_CHANGE", label: "Status Change" },
   { value: "DOCUMENT_ACCESS", label: "Document Access" },
   { value: "ACCOUNT_CHANGE", label: "Account Change" },
+  { value: "SECURITY", label: "Security & Access" },
 ];
 
 const GDPR_TYPES = [
@@ -104,7 +105,8 @@ const COLUMNS: Record<string, Column<any>[]> = {
     { key: "role", label: "Role", render: (r) => <RoleBadge role={r.role} />, csv: (r) => r.role },
     at,
     ip,
-    { key: "result", label: "Login Status", render: (r) => <Badge tone={r.result === "Successful" ? "green" : "red"}>{r.result}</Badge>, csv: (r) => r.result },
+    { key: "event", label: "Event", render: (r) => r.event || "—" },
+    { key: "result", label: "Login Status", render: (r) => <Badge tone={r.result === "Successful" ? "green" : r.result === "Expired" ? "amber" : "red"}>{r.result}</Badge>, csv: (r) => r.result },
     { key: "failureReason", label: "Failure Reason", render: (r) => r.failureReason || "—" },
   ],
   access: [
@@ -224,7 +226,7 @@ export const SecurityReports: React.FC<{ options: ReportOptions | null }> = ({ o
       f.push({ key: "attemptType", label: "Attempt Type", type: "select", options: ["all", "Failed Login", "Restricted Page Access", "Unauthorized Case Access"].map((v) => ({ value: v, label: v === "all" ? "All" : v })) });
     }
     if (active === "sensitive") {
-      f.push({ key: "infoType", label: "Information Type", type: "select", options: ["all", "Financial", "Personal", "Legal Docs", "Supporting Docs"].map((v) => ({ value: v, label: v === "all" ? "All" : v })) });
+      f.push({ key: "infoType", label: "Information Type", type: "select", options: ["all", "Financial", "Personal", "Legal Docs", "Supporting Docs", "Audit Trail"].map((v) => ({ value: v, label: v === "all" ? "All" : v })) });
       f.push({ key: "action", label: "Action", type: "select", options: ["all", "Viewed", "Downloaded", "Uploaded"].map((v) => ({ value: v, label: v === "all" ? "All" : v })) });
     }
     if (active === "gdpr") {
