@@ -1,6 +1,6 @@
 import axios from "axios";
-
-const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000/api").trim();
+import { backendUrl } from "@/lib/backendUrl";
+import { reportClientError } from "@/lib/errorReporting";
 
 const clientConfig = {
   baseURL: backendUrl,
@@ -110,6 +110,27 @@ Axios.interceptors.response.use(
   async (error) => {
     const status = error?.response?.status;
     const path = requestPath(error?.config?.url);
+
+    // No answer at all: the API is down, unreachable or timed out. The backend
+    // cannot record these itself, so the browser does (Admin -> Internal
+    // Errors). Skipped when the user is simply offline or the call was
+    // cancelled on purpose.
+    if (
+      !error?.response &&
+      error?.code !== "ERR_CANCELED" &&
+      typeof window !== "undefined" &&
+      navigator.onLine !== false
+    ) {
+      const timedOut = error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT";
+      reportClientError("NETWORK", error, {
+        name: timedOut ? "Timeout" : "NetworkError",
+        message: error?.message || (timedOut ? "Request timed out" : "Network Error"),
+        stack: undefined,
+        apiMethod: String(error?.config?.method || "GET").toUpperCase(),
+        apiPath: `/${path}`,
+        code: error?.code,
+      });
+    }
 
     if (
       status === 401 &&
