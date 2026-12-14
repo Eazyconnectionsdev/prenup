@@ -1021,7 +1021,7 @@ export default function PrenupDashboard() {
         {/* Until the case is paid for, what to buy and what it unlocks stand
             in for the progress cards and the journey. */}
         {!isPaymentDone && (
-          <PurchasePrompt agreementType={cases?.agreementType} />
+          <PurchasePrompt />
         )}
 
         {isPaymentDone && !isBothCompleted && (
