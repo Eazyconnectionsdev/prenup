@@ -212,6 +212,7 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const [p2Notes, setP2Notes] = useState("");
   const isApproved = Boolean(caseData?.cmApproved);
 
+
   // 5. Change a partner's lawyer (after approval, while the lawyers work)
   const LAWYER_CHANGE_STAGES = [
     "CM_APPROVED",
@@ -248,6 +249,23 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const p2Name = caseData?.invitedUser
     ? `${caseData.invitedUser.firstName || ""} ${caseData.invitedUser.lastName || ""}`.trim() || "Secondary Applicant"
     : "Secondary Applicant";
+
+  // A case is approved on each partner's confirmation document, so one must be
+  // on file for both, or chosen here, before Approve is offered. The API
+  // refuses an approval without them too.
+  const p1OnFile = Boolean(caseData?.p1Confirmed);
+  const p2OnFile = Boolean(caseData?.p2Confirmed);
+  const missingConfirmations = [
+    !p1OnFile && p1Files.length === 0 ? `${p1Name} (Partner 1)` : null,
+    !p2OnFile && p2Files.length === 0 ? `${p2Name} (Partner 2)` : null,
+  ].filter(Boolean) as string[];
+  const confirmationsHint = missingConfirmations.length
+    ? `Upload the confirmation document for ${missingConfirmations.join(" and ")} to approve the case.`
+    : null;
+  const onFileNote = (at: unknown) =>
+    `A confirmation document is already on file${
+      at ? ` (uploaded ${new Date(String(at)).toLocaleDateString()})` : ""
+    }. Add another if needed.`;
 
   const loadCaseManagers = async () => {
     try {
@@ -392,6 +410,10 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   // ── 3. Approve Case ───────────────────────────────────────────────────────────
   const handleApproveCase = async () => {
     if (decisionInFlight.current) return;
+    if (confirmationsHint) {
+      toast.error(confirmationsHint);
+      return;
+    }
     decisionInFlight.current = true;
     try {
       setLoading(true);
@@ -651,7 +673,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                     <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
                       <Label className="text-xs font-bold text-slate-900 block">
                         Primary Applicant ({p1Name}) Confirmation Documents
+                        <span className="ml-0.5 text-red-500">*</span>
                       </Label>
+                      {p1OnFile && (
+                        <p className="text-[11px] font-medium text-emerald-700">
+                          {onFileNote(caseData?.p1ConfirmedAt)}
+                        </p>
+                      )}
                       <FancyFileUpload
                         id="p1-confirm-files"
                         files={p1Files}
@@ -675,7 +703,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                     <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
                       <Label className="text-xs font-bold text-slate-900 block">
                         Secondary Applicant ({p2Name}) Confirmation Documents
+                        <span className="ml-0.5 text-red-500">*</span>
                       </Label>
+                      {p2OnFile && (
+                        <p className="text-[11px] font-medium text-emerald-700">
+                          {onFileNote(caseData?.p2ConfirmedAt)}
+                        </p>
+                      )}
                       <FancyFileUpload
                         id="p2-confirm-files"
                         files={p2Files}
@@ -695,11 +729,20 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                       </div>
                     </div>
 
-                    <div className="flex justify-end pt-1">
+                    <div className="flex flex-col items-end gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end">
+                      {isWithCaseManager && confirmationsHint && (
+                        <p role="status" className="text-xs font-semibold text-amber-700 sm:mr-2">
+                          {confirmationsHint}
+                        </p>
+                      )}
                       <Button
                         onClick={handleApproveCase}
-                        disabled={loading || !isWithCaseManager}
-                        title={isWithCaseManager ? undefined : "This case is no longer with the case manager for review"}
+                        disabled={loading || !isWithCaseManager || Boolean(confirmationsHint)}
+                        title={
+                          !isWithCaseManager
+                            ? "This case is no longer with the case manager for review"
+                            : confirmationsHint ?? undefined
+                        }
                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                       >
                         {loading ? "Processing..." : "Approve Case"}
