@@ -11,8 +11,6 @@ import {
   MessageCircleQuestion,
   Sparkles,
 } from "lucide-react";
-import { paymentHref } from "@/lib/casePayment";
-import { isAgreementType } from "@/lib/agreementTypes";
 import { formatPounds, LEGAL_ADVICE_FEE_GBP } from "@/lib/servicePricing";
 import { QUESTIONNAIRE_STEPS } from "@/components/questionnaire/steps";
 import { SERVICE_SELECTOR_HREF } from "@/components/ServiceStatus";
@@ -44,19 +42,14 @@ const outlineButton =
  * Shown on the dashboard in place of the progress cards and the journey until
  * the case is paid for: what to buy, and what buying it unlocks.
  */
-export default function PurchasePrompt({
-  agreementType,
-}: {
-  agreementType?: string | null;
-}) {
+export default function PurchasePrompt() {
   const [showTopics, setShowTopics] = useState(false);
 
-  // Once a service has been saved the selector only shows it read-only, so a
-  // couple who chose already goes straight on to pay for it.
-  const purchaseHref =
-    isAgreementType(agreementType) && agreementType !== "help-choose"
-      ? paymentHref(agreementType)
-      : SERVICE_SELECTOR_HREF;
+  // Always through the service selection, even when a service was picked
+  // already: it opens with that pick filled in (an unpaid pick stays
+  // editable), and payment comes after it, so Back from the payment page --
+  // the page's own link or the browser's -- returns to the service selection.
+  const purchaseHref = SERVICE_SELECTOR_HREF;
 
   return (
     <div className="mt-6 space-y-5">
