@@ -73,7 +73,9 @@ export async function downloadVersionFile(
   try {
     const response = await Axios.get<Blob>(
       `/agreement/${caseId}/document/${versionId}/download/${kind}`,
-      { responseType: "blob" },
+      // The API reads the file from storage before sending it, so allow longer
+      // than the client's usual 20 seconds.
+      { responseType: "blob", timeout: 60_000 },
     );
 
     // Honour the filename the server sent, so the saved file matches the
