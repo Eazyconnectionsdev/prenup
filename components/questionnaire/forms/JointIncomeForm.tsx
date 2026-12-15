@@ -39,7 +39,6 @@ import { z } from "zod";
 import {
   ArrowLeft,
   Banknote,
-  ChevronDown,
   Loader2,
   Trash2,
   TrendingUp,
@@ -51,7 +50,15 @@ import {
   useSectionFormSync,
   type SectionFormProps,
 } from "./sectionForm";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import {
+  BoxedField,
+  DownwardSelect,
+  FieldQuestionLabel,
+  SectionSubHeading,
+  Tooltip,
+  WrappedInput,
+  boxedTextareaClasses,
+} from "@/components/questionnaire/QuestionnaireUI";
 
 /* -------------------------------------------------------------------------- */
 /*  Config                                                                     */
@@ -79,7 +86,7 @@ const TIPS = {
   annualIncome:
     "Please provide the approximate annual amount received before any deductions. An estimate is acceptable.",
   treatment:
-    "This records your current intentions. Your independent solicitors will review the proposed arrangements.",
+    "Tell us how you would like this to be shared or divided under this agreement. Your independent solicitor will review whether your preference is appropriate and legally workable.",
   contribution:
     "Explain how ownership or entitlement should be determined, for example, based on deposits paid, income contributions, or other financial inputs.",
   percentage:
@@ -294,20 +301,9 @@ function rowHasError(errors: unknown, index: number): boolean {
 /*  Small UI building blocks                                                   */
 /* -------------------------------------------------------------------------- */
 
-/** Every control looks the same, and turns rose when its answer was refused. */
-const inputClass = (hasError: boolean, extra = "") =>
-  [
-    "w-full rounded-xl border px-4 py-3 text-[13.5px] font-medium text-slate-900 transition-all duration-200",
-    "placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:ring-4 outline-none",
-    "disabled:cursor-not-allowed disabled:opacity-70 min-h-[46px] h-[46px]",
-    hasError
-      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
-      : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
-    extra,
-  ].join(" ");
-
-const textareaClass =
-  "w-full rounded-xl border border-slate-200 bg-[#FBFBFE] px-4 py-3 text-[13.5px] font-medium text-slate-900 transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-[#6366F1] focus:ring-4 focus:ring-[#6366F1]/10 outline-none disabled:cursor-not-allowed disabled:opacity-70 min-h-[90px] resize-y";
+/** Numeric input without browser spin buttons. */
+const noSpinnerClass =
+  "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
 
 /** The first card badge colour. */
 const SECTION_BADGE =
@@ -396,28 +392,25 @@ function RadioCard({
   return (
     <label
       htmlFor={id}
-      className={`group relative flex items-center gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 cursor-pointer ${
-        checked
-          ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
-          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
-      }`}
+      className={`group relative flex items-center gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 cursor-pointer ${checked
+        ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
+        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+        }`}
     >
       <input type="radio" id={id} value={label} className="sr-only" {...registration} />
       <span
-        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${
-          checked
-            ? "border-[#6366F1] bg-[#6366F1]"
-            : "border-slate-300 bg-white group-hover:border-slate-400"
-        }`}
+        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${checked
+          ? "border-[#6366F1] bg-[#6366F1]"
+          : "border-slate-300 bg-white group-hover:border-slate-400"
+          }`}
       >
         {checked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
       </span>
       <span
-        className={`text-[13.5px] transition-colors ${
-          checked
-            ? "font-bold text-[#4338CA]"
-            : "font-semibold text-slate-900 group-hover:text-black"
-        }`}
+        className={`text-[13.5px] transition-colors ${checked
+          ? "font-bold text-[#4338CA]"
+          : "font-semibold text-slate-900 group-hover:text-black"
+          }`}
       >
         {label}
       </span>
@@ -443,9 +436,8 @@ function MatrixBox({
 }) {
   return (
     <div
-      className={`mt-5 mb-5 rounded-2xl border p-5 sm:p-6 ${
-        error ? "border-rose-300 bg-rose-50/40" : "border-slate-200/80 bg-slate-50/70"
-      }`}
+      className={`mt-5 mb-5 rounded-2xl border p-5 sm:p-6 ${error ? "border-rose-300 bg-rose-50/40" : "border-slate-200/80 bg-slate-50/70"
+        }`}
     >
       <div className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-500">
         {title}
@@ -463,23 +455,38 @@ function MatrixBox({
   );
 }
 
-/** One row of the list, with the button that removes it. */
+/** One row of the list, with a numbered heading and the button that removes it. */
 function RowItem({
+  index,
+  title,
   hasError,
   onDelete,
   children,
 }: {
+  index?: number;
+  title?: string;
   hasError: boolean;
   onDelete: () => void;
   children: React.ReactNode;
 }) {
   return (
     <div
-      className={`relative rounded-xl border bg-white p-5 shadow-xs transition-all ${
-        hasError ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200/90"
-      }`}
+      className={`relative rounded-xl border bg-white p-5 shadow-xs transition-all ${hasError ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200/90"
+        }`}
     >
-      <div className="mb-3.5 flex items-center justify-end">
+      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+        {title ? (
+          <div className="flex items-center gap-2.5 min-w-0">
+            {typeof index === "number" && (
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#EEF2FF] text-[11px] font-bold text-[#4F46E5]">
+                {index + 1}
+              </span>
+            )}
+            <span className="truncate text-[13.5px] font-bold text-slate-900">{title}</span>
+          </div>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           onClick={onDelete}
@@ -511,87 +518,86 @@ function TreatmentSelect({
   const errors = form.formState.errors;
   const path = (field: string) => `${rowPath}.${field}` as Path;
   const error = (field: string) => errorAt(errors, path(field));
+  const selectId = `treatment_${rowPath.replace(/\./g, "_")}`;
 
   return (
-    <div className="mt-3.5">
-      <div className="relative">
-        <select
-          id={`treatment_${rowPath.replace(/\./g, "_")}`}
-          required
-          title={TIPS.treatment}
-          className={[
-            "w-full appearance-none rounded-xl border bg-white px-4 py-3 text-[13.5px] font-medium text-slate-900 shadow-2xs transition-all",
-            "hover:border-slate-300 focus:ring-4 outline-none cursor-pointer pr-16",
-            "disabled:cursor-not-allowed disabled:opacity-70",
-            error("treatment")
-              ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
-              : "border-slate-200 focus:border-[#6366F1] focus:ring-[#6366F1]/10",
-          ].join(" ")}
-          {...form.register(path("treatment"))}
-        >
-          <option value="">
-            How would you like this income to be treated under the agreement?
-          </option>
-          {SHARED_TREATMENTS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <div className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 text-slate-400">
-          <ChevronDown className="h-4.5 w-4.5" />
-        </div>
-        <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-          <Tooltip text={TIPS.treatment} />
-        </div>
-      </div>
+    <div className="mt-1">
+      <SectionSubHeading>AGREEMENT PREFERENCE</SectionSubHeading>
+      <FieldQuestionLabel htmlFor={selectId} required info={TIPS.treatment}>
+        How should this income be treated under the agreement?
+      </FieldQuestionLabel>
+      <DownwardSelect
+        id={selectId}
+        name={path("treatment")}
+        value={treatment}
+        onChange={(next) =>
+          form.setValue(path("treatment"), next as never, {
+            shouldDirty: true,
+            shouldTouch: true,
+            shouldValidate: form.formState.submitCount > 0,
+          })
+        }
+        options={SHARED_TREATMENTS}
+        placeholder="Select an option..."
+        hasError={!!error("treatment")}
+        title={TIPS.treatment}
+        className="bg-white min-h-[42px] h-[42px] py-2 text-[13px]"
+      />
       <FieldError path={path("treatment")} error={error("treatment")} />
 
       {treatment === "Contribution" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Define contribution (e.g., salary, initial deposit):</span>
-            <Tooltip text={TIPS.contribution} />
-          </label>
-          <input
-            type="text"
-            placeholder="Explain your contribution logic"
-            className={inputClass(!!error("contributionText"))}
-            {...form.register(path("contributionText"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Define contribution (e.g., salary, initial deposit)"
+            required
+            info={TIPS.contribution}
+            hasError={!!error("contributionText")}
+          >
+            <WrappedInput
+              type="text"
+              placeholder="Explain your contribution logic"
+              {...form.register(path("contributionText"))}
+            />
+          </BoxedField>
           <FieldError path={path("contributionText")} error={error("contributionText")} />
         </div>
       )}
 
       {treatment === "Percentage" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Specify percentage (e.g., 60/40):</span>
-            <Tooltip text={TIPS.percentage} />
-          </label>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            placeholder="Percentage (%)"
-            className={inputClass(!!error("percentageValue"))}
-            {...form.register(path("percentageValue"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Specify percentage (e.g., 60/40)"
+            required
+            info={TIPS.percentage}
+            hasError={!!error("percentageValue")}
+          >
+            <WrappedInput
+              type="number"
+              min={0}
+              max={100}
+              placeholder="Percentage (%)"
+              className={noSpinnerClass}
+              {...form.register(path("percentageValue"))}
+            />
+          </BoxedField>
           <FieldError path={path("percentageValue")} error={error("percentageValue")} />
         </div>
       )}
 
       {treatment === "Custom" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Custom arrangement details:</span>
-            <Tooltip text={TIPS.custom} />
-          </label>
-          <textarea
-            placeholder="Create your own arrangement..."
-            className={textareaClass}
-            {...form.register(path("customText"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Custom arrangement details"
+            required
+            info={TIPS.custom}
+            hasError={!!error("customText")}
+          >
+            <textarea
+              placeholder="Create your own arrangement..."
+              className={boxedTextareaClasses}
+              {...form.register(path("customText"))}
+            />
+          </BoxedField>
           <FieldError path={path("customText")} error={error("customText")} />
         </div>
       )}
@@ -797,7 +803,7 @@ export default function JointIncomeForm({
               </h1>
             </div>
 
-            <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
+            <p className="mt-2 sm:pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
               {description ?? (
                 <>
                   Please declare any income that you and your partner receive jointly and how you
@@ -821,11 +827,11 @@ export default function JointIncomeForm({
               info={TIPS.sharedIncome}
             >
               <QuestionLabel>
-                Do you and your partner receive any income jointly, such as rental income,
-                business income, dividends, trust distributions, royalties or investment income?
+                "Do you and your partner jointly receive any income, such as rental income,
+                business income, dividends, trust distributions, royalties or investment income?"
               </QuestionLabel>
 
-              <div className="mb-4 grid grid-cols-2 gap-4">
+              <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
                 {(["Yes", "No"] as const).map((option) => (
                   <RadioCard
                     key={option}
@@ -847,7 +853,7 @@ export default function JointIncomeForm({
                   title="Shared Income Sources"
                   path="sharedIncomeRows"
                   error={listError(errors)}
-                  addLabel="Add Shared Income Source"
+                  addLabel="Add Another Shared Income Source"
                   onAdd={() => sharedIncome.append(blankSharedIncome())}
                 >
                   {sharedIncome.fields.map((row, index) => {
@@ -856,27 +862,30 @@ export default function JointIncomeForm({
                     return (
                       <RowItem
                         key={row.id}
+                        index={index}
+                        title={current?.description?.trim() || "Shared Income Source"}
                         hasError={rowHasError(errors, index)}
                         onDelete={() => sharedIncome.remove(index)}
                       >
-                        <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-3 items-start">
+                        <SectionSubHeading first>SHARED INCOME DETAILS</SectionSubHeading>
+                        <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 items-start">
                           <div>
-                            <div className="relative">
-                              <input
+                            <BoxedField
+                              label="Income Source Description"
+                              htmlFor={`${rowPath}.description`}
+                              required
+                              info={TIPS.description}
+                              hasError={!!errorAt(errors, `${rowPath}.description`)}
+                            >
+                              <WrappedInput
+                                id={`${rowPath}.description`}
                                 type="text"
                                 required
-                                placeholder="Income Description (e.g. Rental Income, Dividends, Business Income)"
+                                placeholder="e.g. Rental Income, Dividends, Business Income"
                                 title={TIPS.description}
-                                className={inputClass(
-                                  !!errorAt(errors, `${rowPath}.description`),
-                                  "pr-9",
-                                )}
                                 {...register(`${rowPath}.description` as Path)}
                               />
-                              <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                                <Tooltip text={TIPS.description} />
-                              </div>
-                            </div>
+                            </BoxedField>
                             <FieldError
                               path={`${rowPath}.description`}
                               error={errorAt(errors, `${rowPath}.description`)}
@@ -884,13 +893,20 @@ export default function JointIncomeForm({
                           </div>
 
                           <div>
-                            <input
-                              type="text"
+                            <BoxedField
+                              label="Income Source / Payer"
+                              htmlFor={`${rowPath}.source`}
                               required
-                              placeholder="Income Source (e.g. Company X, ABC Property Management, XYZ Trust)"
-                              className={inputClass(!!errorAt(errors, `${rowPath}.source`))}
-                              {...register(`${rowPath}.source` as Path)}
-                            />
+                              hasError={!!errorAt(errors, `${rowPath}.source`)}
+                            >
+                              <WrappedInput
+                                id={`${rowPath}.source`}
+                                type="text"
+                                required
+                                placeholder="e.g. Company name, tenant, investment provider."
+                                {...register(`${rowPath}.source` as Path)}
+                              />
+                            </BoxedField>
                             <FieldError
                               path={`${rowPath}.source`}
                               error={errorAt(errors, `${rowPath}.source`)}
@@ -898,22 +914,23 @@ export default function JointIncomeForm({
                           </div>
 
                           <div>
-                            <div className="relative">
-                              <input
+                            <BoxedField
+                              label="Annual Income (GBP)"
+                              htmlFor={`${rowPath}.annualIncome`}
+                              required
+                              info={TIPS.annualIncome}
+                              hasError={!!errorAt(errors, `${rowPath}.annualIncome`)}
+                            >
+                              <WrappedInput
+                                id={`${rowPath}.annualIncome`}
                                 type="number"
                                 required
-                                placeholder="Annual Income (£)"
+                                placeholder="£ Enter amount"
                                 title={TIPS.annualIncome}
-                                className={inputClass(
-                                  !!errorAt(errors, `${rowPath}.annualIncome`),
-                                  "pr-9 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                                )}
+                                className={noSpinnerClass}
                                 {...register(`${rowPath}.annualIncome` as Path)}
                               />
-                              <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                                <Tooltip text={TIPS.annualIncome} />
-                              </div>
-                            </div>
+                            </BoxedField>
                             <FieldError
                               path={`${rowPath}.annualIncome`}
                               error={errorAt(errors, `${rowPath}.annualIncome`)}
@@ -972,7 +989,7 @@ export default function JointIncomeForm({
                   </p>
                 )}
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   {prevHref && (
                     <Link
                       href={prevHref}

@@ -28,7 +28,7 @@ import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowLeft, FileText, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import { DownwardSelect, Tooltip } from "@/components/questionnaire/QuestionnaireUI";
 import {
   DECLARATIONS,
   INTERNATIONAL_DETAIL_LABEL,
@@ -307,7 +307,7 @@ const selectClass = (hasError: boolean) =>
       : "border-slate-200 focus:border-[#6366F1] focus:ring-[#6366F1]/10",
   ].join(" ");
 
-const subLabelClass = "mb-1.5 block text-[12.5px] font-semibold text-slate-700";
+const subLabelClass = "mb-2 block text-[13.5px] font-bold text-slate-900 leading-snug";
 
 /** Two large Yes / No cards, for a question that has to be answered. */
 function YesNoChoice({
@@ -680,45 +680,59 @@ export default function LegalDeclarationForm({
               <div className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                 <div>
                   <label htmlFor="previousAgreementType" className={subLabelClass}>
-                    Type of agreement or order
+                    Type of agreement or order <span className="ml-0.5 text-red-500 font-bold">*</span>
                   </label>
-                  <select
+                  <DownwardSelect
                     id="previousAgreementType"
-                    className={selectClass(!!errors.previousAgreementType)}
-                    {...register("previousAgreementType")}
-                  >
-                    <option value="">Select...</option>
-                    {PREVIOUS_AGREEMENT_TYPES.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+                    name="previousAgreementType"
+                    value={values.previousAgreementType ?? ""}
+                    onChange={(next) =>
+                      setValue("previousAgreementType", next, {
+                        shouldDirty: true,
+                        shouldTouch: true,
+                        shouldValidate: form.formState.submitCount > 0,
+                      })
+                    }
+                    options={PREVIOUS_AGREEMENT_TYPES.map((option) => ({
+                      value: option,
+                      label: option,
+                    }))}
+                    placeholder="Select..."
+                    hasError={!!errors.previousAgreementType}
+                    className="bg-white"
+                  />
                   <FieldError id="previousAgreementType" error={errors.previousAgreementType?.message} />
                 </div>
 
                 <div>
                   <label htmlFor="previousAgreementStatus" className={subLabelClass}>
-                    Does it still apply or have ongoing effect?
+                    Does it still apply or have ongoing effect? <span className="ml-0.5 text-red-500 font-bold">*</span>
                   </label>
-                  <select
+                  <DownwardSelect
                     id="previousAgreementStatus"
-                    className={selectClass(!!errors.previousAgreementStatus)}
-                    {...register("previousAgreementStatus")}
-                  >
-                    <option value="">Select...</option>
-                    {PREVIOUS_AGREEMENT_STATUSES.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+                    name="previousAgreementStatus"
+                    value={values.previousAgreementStatus ?? ""}
+                    onChange={(next) =>
+                      setValue("previousAgreementStatus", next, {
+                        shouldDirty: true,
+                        shouldTouch: true,
+                        shouldValidate: form.formState.submitCount > 0,
+                      })
+                    }
+                    options={PREVIOUS_AGREEMENT_STATUSES.map((option) => ({
+                      value: option,
+                      label: option,
+                    }))}
+                    placeholder="Select..."
+                    hasError={!!errors.previousAgreementStatus}
+                    className="bg-white"
+                  />
                   <FieldError id="previousAgreementStatus" error={errors.previousAgreementStatus?.message} />
                 </div>
 
                 <div>
                   <label htmlFor="previousAgreementSummary" className={subLabelClass}>
-                    Approximate date and brief summary
+                    Approximate date and brief summary (optional)
                   </label>
                   <textarea
                     id="previousAgreementSummary"
@@ -750,7 +764,7 @@ export default function LegalDeclarationForm({
             {values.hasInternationalConnections === "Yes" && (
               <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                 <label htmlFor="internationalSummary" className={subLabelClass}>
-                  {INTERNATIONAL_DETAIL_LABEL}
+                  {INTERNATIONAL_DETAIL_LABEL} <span className="ml-0.5 text-red-500 font-bold">*</span>
                 </label>
                 <textarea
                   id="internationalSummary"
