@@ -37,7 +37,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   ArrowLeft,
-  ChevronDown,
   CreditCard,
   HandCoins,
   Loader2,
@@ -45,7 +44,15 @@ import {
   TriangleAlert,
   Wallet,
 } from "lucide-react";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import {
+  BoxedField,
+  DownwardSelect,
+  FieldQuestionLabel,
+  SectionSubHeading,
+  Tooltip,
+  WrappedInput,
+  boxedTextareaClasses,
+} from "@/components/questionnaire/QuestionnaireUI";
 import {
   pageInnerClass,
   pageShellClass,
@@ -186,26 +193,48 @@ function checkTreatment(
 
 const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
 
+/** Choosing "Other" in a dropdown requires the paired specification box. */
+const checkOtherChoice =
+  (choiceField: string, matchValue: string, textField: string, message: string) =>
+    (row: Record<string, unknown>, ctx: z.RefinementCtx) => {
+      if (row[choiceField] === matchValue && !String(row[textField] ?? "").trim()) {
+        ctx.addIssue({ code: "custom", path: [textField], message });
+      }
+    };
+
 const debtRow = z
   .object({
     id: z.string().optional(),
     lenderName: requiredText("The lender's name", 160),
     debtType: requiredChoice("the type of debt"),
+    otherDebtType: optionalText(200),
     outstandingBalance: requiredAmount("The outstanding balance"),
     ...treatmentShape,
   })
-  .superRefine(checkTreatment);
+  .superRefine(checkTreatment)
+  .superRefine(
+    checkOtherChoice("debtType", "Other", "otherDebtType", "Please specify the type of liability"),
+  );
 
 const maintenanceRow = z
   .object({
     id: z.string().optional(),
-    dependentLink: requiredChoice("who the payments are for"),
+    dependentLink: requiredChoice("the type of payment"),
+    otherDependentLink: optionalText(200),
     monthlyPayment: requiredAmount("The monthly payment"),
     // Free text, not a date: the field asks for "June 2032" or "age 18".
     projectedEndDate: optionalText(120),
     ...treatmentShape,
   })
-  .superRefine(checkTreatment);
+  .superRefine(checkTreatment)
+  .superRefine(
+    checkOtherChoice(
+      "dependentLink",
+      "Other Dependent",
+      "otherDependentLink",
+      "Please specify what this payment relates to",
+    ),
+  );
 
 export const liabilitiesSchema = z
   .object({
@@ -250,6 +279,7 @@ const blankDebt = () => ({
   id: makeId("debt"),
   lenderName: "",
   debtType: "",
+  otherDebtType: "",
   outstandingBalance: "",
   ...blankTreatment,
 });
@@ -257,6 +287,7 @@ const blankDebt = () => ({
 const blankMaintenance = () => ({
   id: makeId("maint"),
   dependentLink: "",
+  otherDependentLink: "",
   monthlyPayment: "",
   projectedEndDate: "",
   ...blankTreatment,
@@ -295,6 +326,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): Liabilities
       id: text(row.id) || makeId("debt"),
       lenderName: text(row.lenderName),
       debtType: text(row.debtType),
+      otherDebtType: text(row.otherDebtType),
       outstandingBalance: text(row.outstandingBalance),
       ...treatmentFrom(row),
     })),
@@ -302,6 +334,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): Liabilities
     maintenance: rows(saved.maintenance).map((row) => ({
       id: text(row.id) || makeId("maint"),
       dependentLink: text(row.dependentLink),
+      otherDependentLink: text(row.otherDependentLink),
       monthlyPayment: text(row.monthlyPayment),
       projectedEndDate: text(row.projectedEndDate),
       ...treatmentFrom(row),
@@ -313,9 +346,15 @@ export function fromApi(saved: Record<string, unknown> | undefined): Liabilities
 export function toPayload(values: LiabilitiesForm) {
   return {
     hasDebts: values.hasDebts,
-    debts: values.debts,
+    debts: values.debts.map((row) => ({
+      ...row,
+      otherDebtType: row.debtType === "Other" ? row.otherDebtType : "",
+    })),
     hasMaintenance: values.hasMaintenance,
-    maintenance: values.maintenance,
+    maintenance: values.maintenance.map((row) => ({
+      ...row,
+      otherDependentLink: row.dependentLink === "Other Dependent" ? row.otherDependentLink : "",
+    })),
   };
 }
 
@@ -417,9 +456,8 @@ function Section({
     <section className="rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(99,102,241,0.06)] hover:border-slate-300/90 transition-all duration-300">
       <div className="mb-5 flex items-center gap-3.5">
         <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${
-            SECTION_BADGES[colorIndex % SECTION_BADGES.length]
-          } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${SECTION_BADGES[colorIndex % SECTION_BADGES.length]
+            } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
         >
           {icon}
         </div>
@@ -473,28 +511,25 @@ function RadioCard({
   return (
     <label
       htmlFor={id}
-      className={`group relative flex items-center gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 cursor-pointer ${
-        checked
-          ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
-          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
-      }`}
+      className={`group relative flex items-center gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 cursor-pointer ${checked
+        ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
+        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+        }`}
     >
       <input type="radio" id={id} value={label} className="sr-only" {...registration} />
       <span
-        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${
-          checked
-            ? "border-[#6366F1] bg-[#6366F1]"
-            : "border-slate-300 bg-white group-hover:border-slate-400"
-        }`}
+        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${checked
+          ? "border-[#6366F1] bg-[#6366F1]"
+          : "border-slate-300 bg-white group-hover:border-slate-400"
+          }`}
       >
         {checked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
       </span>
       <span
-        className={`text-[13.5px] transition-colors ${
-          checked
-            ? "font-bold text-[#4338CA]"
-            : "font-semibold text-slate-900 group-hover:text-black"
-        }`}
+        className={`text-[13.5px] transition-colors ${checked
+          ? "font-bold text-[#4338CA]"
+          : "font-semibold text-slate-900 group-hover:text-black"
+          }`}
       >
         {label}
       </span>
@@ -513,7 +548,7 @@ function YesNoCards({
   registration: UseFormRegisterReturn;
 }) {
   return (
-    <div className="mb-4 grid grid-cols-2 gap-4">
+    <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
       {(["Yes", "No"] as const).map((option) => (
         <RadioCard
           key={option}
@@ -545,9 +580,8 @@ function MatrixBox({
 }) {
   return (
     <div
-      className={`mt-5 mb-5 rounded-2xl border p-5 sm:p-6 ${
-        error ? "border-rose-300 bg-rose-50/40" : "border-slate-200/80 bg-slate-50/70"
-      }`}
+      className={`mt-5 mb-5 rounded-2xl border p-4 sm:p-6 ${error ? "border-rose-300 bg-rose-50/40" : "border-slate-200/80 bg-slate-50/70"
+        }`}
     >
       <div className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-500">
         {title}
@@ -565,23 +599,38 @@ function MatrixBox({
   );
 }
 
-/** One row of a list, with the button that removes it. */
+/** One row of a list, with an optional numbered heading and the button that removes it. */
 function RowItem({
+  index,
+  title,
   hasError,
   onDelete,
   children,
 }: {
+  index?: number;
+  title?: string;
   hasError: boolean;
   onDelete: () => void;
   children: React.ReactNode;
 }) {
   return (
     <div
-      className={`relative rounded-xl border bg-white p-5 shadow-xs transition-all ${
-        hasError ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200/90"
-      }`}
+      className={`relative rounded-xl border bg-white p-4 sm:p-5 shadow-xs transition-all ${hasError ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200/90"
+        }`}
     >
-      <div className="mb-3.5 flex items-center justify-end">
+      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+        {title ? (
+          <div className="flex items-center gap-2.5">
+            {index !== undefined && (
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[12px] font-bold text-[#6366F1]">
+                {index + 1}
+              </span>
+            )}
+            <span className="text-[13.5px] font-bold text-slate-900">{title}</span>
+          </div>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           onClick={onDelete}
@@ -605,92 +654,98 @@ function SettlementSelect({
   form,
   rowPath,
   treatment,
+  placeholder = "How should this be settled?",
 }: {
   form: Form;
   rowPath: string;
   treatment: string;
+  placeholder?: string;
 }) {
   const errors = form.formState.errors;
   const path = (field: string) => `${rowPath}.${field}` as Path;
   const error = (field: string) => errorAt(errors, path(field));
+  const selectId = `treatment_${rowPath.replace(/\./g, "_")}`;
 
   return (
-    <div className="mt-3.5">
-      <div className="relative">
-        <select
-          id={`treatment_${rowPath.replace(/\./g, "_")}`}
-          required
-          title={TIPS.settlement}
-          className={[
-            "w-full appearance-none rounded-xl border bg-white px-4 py-3 text-[13.5px] font-medium text-slate-900 shadow-2xs transition-all",
-            "hover:border-slate-300 focus:ring-4 outline-none cursor-pointer pr-16",
-            error("treatment")
-              ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
-              : "border-slate-200 focus:border-[#6366F1] focus:ring-[#6366F1]/10",
-          ].join(" ")}
-          {...form.register(path("treatment"))}
-        >
-          <option value="">How should this be settled?</option>
-          {SETTLEMENT_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <div className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 text-slate-400">
-          <ChevronDown className="h-4.5 w-4.5" />
-        </div>
-        <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-          <Tooltip text={TIPS.settlement} />
-        </div>
-      </div>
+    <div className="mt-1">
+      <SectionSubHeading>AGREEMENT PREFERENCE</SectionSubHeading>
+      <FieldQuestionLabel htmlFor={selectId} required info={TIPS.settlement}>
+        {placeholder}
+      </FieldQuestionLabel>
+      <DownwardSelect
+        id={selectId}
+        name={path("treatment")}
+        value={treatment}
+        onChange={(next) =>
+          form.setValue(path("treatment"), next as never, {
+            shouldDirty: true,
+            shouldTouch: true,
+            shouldValidate: form.formState.submitCount > 0,
+          })
+        }
+        options={SETTLEMENT_OPTIONS}
+        placeholder="Select an option..."
+        hasError={!!error("treatment")}
+        title={TIPS.settlement}
+        className="bg-white min-h-[42px] h-[42px] py-2 text-[13px]"
+      />
       <FieldError path={path("treatment")} error={error("treatment")} />
 
       {treatment === "Contribution" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Define contribution (e.g., salary, initial deposit):</span>
-            <Tooltip text={TIPS.contribution} />
-          </label>
-          <input
-            type="text"
-            placeholder="Explain your contribution logic"
-            className={inputClass(!!error("contributionText"))}
-            {...form.register(path("contributionText"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Define contribution (e.g., salary, initial deposit)"
+            required
+            info={TIPS.contribution}
+            hasError={!!error("contributionText")}
+            className="bg-white"
+          >
+            <WrappedInput
+              type="text"
+              placeholder="Explain your contribution logic"
+              {...form.register(path("contributionText"))}
+            />
+          </BoxedField>
           <FieldError path={path("contributionText")} error={error("contributionText")} />
         </div>
       )}
 
       {treatment === "Percentage" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Specify percentage (e.g., 60/40):</span>
-            <Tooltip text={TIPS.percentage} />
-          </label>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            placeholder="Percentage (%)"
-            className={inputClass(!!error("percentageValue"))}
-            {...form.register(path("percentageValue"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Specify percentage (e.g., 60/40)"
+            required
+            info={TIPS.percentage}
+            hasError={!!error("percentageValue")}
+            className="bg-white"
+          >
+            <WrappedInput
+              type="number"
+              min={0}
+              max={100}
+              placeholder="Percentage (%)"
+              {...form.register(path("percentageValue"))}
+            />
+          </BoxedField>
           <FieldError path={path("percentageValue")} error={error("percentageValue")} />
         </div>
       )}
 
       {treatment === "Custom" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Custom arrangement details:</span>
-            <Tooltip text={TIPS.custom} />
-          </label>
-          <textarea
-            placeholder="Create your own arrangement..."
-            className={textareaClass}
-            {...form.register(path("customText"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Custom arrangement details"
+            required
+            info={TIPS.custom}
+            hasError={!!error("customText")}
+            className="bg-white"
+          >
+            <textarea
+              placeholder="Create your own arrangement..."
+              className={boxedTextareaClasses}
+              {...form.register(path("customText"))}
+            />
+          </BoxedField>
           <FieldError path={path("customText")} error={error("customText")} />
         </div>
       )}
@@ -890,7 +945,7 @@ export default function LiabilitiesDebtsForm({
               </h1>
             </div>
 
-            <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
+            <p className="mt-2 sm:pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
               {description ?? (
                 <>
                   Please tell us about any debts or financial obligations that you are personally
@@ -907,316 +962,361 @@ export default function LiabilitiesDebtsForm({
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
           <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
-          {/* ------------------------ Personal debts & loans ------------------- */}
-          <Section
-            icon={<CreditCard className="h-5 w-5" />}
-            colorIndex={0}
-            title={<>Personal Debts &amp; Loans</>}
-            info={TIPS.debts}
-          >
-            <QuestionLabel>
-              {ask("Do you currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money that you owe?", "Do they currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money owed?")}
-            </QuestionLabel>
-            <YesNoCards name="has_debts" value={values.hasDebts} registration={toggleDebts} />
-
-            {values.hasDebts === "Yes" && (
-              <MatrixBox
-                title="Debts & financial obligations"
-                path="debts"
-                error={listError(errors, "debts")}
-                addLabel="Add debt"
-                onAdd={() => debts.append(blankDebt())}
-              >
-                {debts.fields.map((row, index) => {
-                  const current = values.debts?.[index];
-                  const rowPath = `debts.${index}`;
-                  return (
-                    <RowItem
-                      key={row.id}
-                      hasError={rowHasError(errors, "debts", index)}
-                      onDelete={() => debts.remove(index)}
-                    >
-                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[1.5fr_1fr_1fr] items-start">
-                        <div className="w-full">
-                          <div className="relative w-full">
-                            <input
-                              type="text"
-                              placeholder="Lender / creditor name"
-                              title={TIPS.lender}
-                              className={inputClass(
-                                !!errorAt(errors, `${rowPath}.lenderName`),
-                                "pr-9",
-                              )}
-                              {...register(`${rowPath}.lenderName` as Path)}
-                            />
-                            <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                              <Tooltip text={TIPS.lender} />
-                            </div>
-                          </div>
-                          <FieldError
-                            path={`${rowPath}.lenderName`}
-                            error={errorAt(errors, `${rowPath}.lenderName`)}
-                          />
-                        </div>
-
-                        <div className="w-full">
-                          <div className="relative w-full">
-                            <select
-                              title={TIPS.debtType}
-                              className={inputClass(
-                                !!errorAt(errors, `${rowPath}.debtType`),
-                                `appearance-none pr-16 cursor-pointer ${
-                                  current?.debtType
-                                    ? "text-slate-900 font-medium"
-                                    : "text-slate-400"
-                                }`,
-                              )}
-                              {...register(`${rowPath}.debtType` as Path)}
-                            >
-                              <option value="" disabled className="text-slate-400">
-                                Type of debt
-                              </option>
-                              {DEBT_TYPES.map((option) => (
-                                <option
-                                  key={option.value}
-                                  value={option.value}
-                                  className="text-slate-900 font-medium"
-                                >
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                            <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                              <Tooltip text={TIPS.debtType} />
-                            </div>
-                          </div>
-                          <FieldError
-                            path={`${rowPath}.debtType`}
-                            error={errorAt(errors, `${rowPath}.debtType`)}
-                          />
-                        </div>
-
-                        <div className="w-full">
-                          <div className="relative w-full">
-                            <input
-                              type="number"
-                              min={1}
-                              placeholder="Outstanding balance (£)"
-                              title={TIPS.balance}
-                              className={inputClass(
-                                !!errorAt(errors, `${rowPath}.outstandingBalance`),
-                                "pr-9",
-                              )}
-                              {...register(`${rowPath}.outstandingBalance` as Path)}
-                            />
-                            <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                              <Tooltip text={TIPS.balance} />
-                            </div>
-                          </div>
-                          <FieldError
-                            path={`${rowPath}.outstandingBalance`}
-                            error={errorAt(errors, `${rowPath}.outstandingBalance`)}
-                          />
-                        </div>
-                      </div>
-
-                      <SettlementSelect
-                        form={form}
-                        rowPath={rowPath}
-                        treatment={current?.treatment ?? ""}
-                      />
-                    </RowItem>
-                  );
-                })}
-              </MatrixBox>
-            )}
-          </Section>
-
-          {/* ------------------ Maintenance & support payments ----------------- */}
-          <Section
-            icon={<HandCoins className="h-5 w-5" />}
-            colorIndex={1}
-            title={<>Maintenance &amp; Support Payments</>}
-            info={TIPS.maintenance}
-          >
-            <Notice>
-              Ongoing child maintenance or spousal maintenance payments reduce available income
-              and should be considered when preparing a fair and accurate prenuptial agreement.
-            </Notice>
-
-            <div className="mt-5">
+            {/* ------------------------ Personal debts & loans ------------------- */}
+            <Section
+              icon={<CreditCard className="h-5 w-5" />}
+              colorIndex={0}
+              title={<>Personal Debts &amp; Loans</>}
+              info={TIPS.debts}
+            >
               <QuestionLabel>
-                {ask("Are you currently required to make regular child maintenance or spousal maintenance payments?", "Are they currently required to make regular child maintenance or spousal maintenance payments?")}
+                {ask("Do you currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money that you owe?", "Do they currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money owed?")}
               </QuestionLabel>
-              <YesNoCards
-                name="has_maintenance"
-                value={values.hasMaintenance}
-                registration={toggleMaintenance}
-              />
-            </div>
+              <YesNoCards name="has_debts" value={values.hasDebts} registration={toggleDebts} />
 
-            {values.hasMaintenance === "Yes" && (
-              <MatrixBox
-                title="Maintenance & support payments"
-                path="maintenance"
-                error={listError(errors, "maintenance")}
-                addLabel="Add maintenance payment"
-                onAdd={() => maintenance.append(blankMaintenance())}
-              >
-                {maintenance.fields.map((row, index) => {
-                  const current = values.maintenance?.[index];
-                  const rowPath = `maintenance.${index}`;
-                  return (
-                    <RowItem
-                      key={row.id}
-                      hasError={rowHasError(errors, "maintenance", index)}
-                      onDelete={() => maintenance.remove(index)}
-                    >
-                      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-[1.5fr_1fr_1fr] items-start">
-                        <div className="w-full">
-                          <div className="relative w-full">
-                            <select
-                              className={inputClass(
-                                !!errorAt(errors, `${rowPath}.dependentLink`),
-                                `appearance-none pr-10 cursor-pointer ${
-                                  current?.dependentLink
-                                    ? "text-slate-900 font-medium"
-                                    : "text-slate-400"
-                                }`,
-                              )}
-                              {...register(`${rowPath}.dependentLink` as Path)}
+              {values.hasDebts === "Yes" && (
+                <MatrixBox
+                  title="Debts & financial obligations"
+                  path="debts"
+                  error={listError(errors, "debts")}
+                  addLabel="Add another debt "
+                  onAdd={() => debts.append(blankDebt())}
+                >
+                  {debts.fields.map((row, index) => {
+                    const current = values.debts?.[index];
+                    const rowPath = `debts.${index}`;
+                    return (
+                      <RowItem
+                        key={row.id}
+                        index={index}
+                        title={current?.lenderName?.trim() || "Debt"}
+                        hasError={rowHasError(errors, "debts", index)}
+                        onDelete={() => debts.remove(index)}
+                      >
+                        <SectionSubHeading first>DEBT DETAILS</SectionSubHeading>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] items-start mb-3.5">
+                          <div className="w-full">
+                            <BoxedField
+                              label="Lender / creditor name"
+                              htmlFor={`${rowPath}.lenderName`}
+                              required
+                              info={TIPS.lender}
+                              hasError={!!errorAt(errors, `${rowPath}.lenderName`)}
                             >
-                              <option value="" disabled className="text-slate-400">
-                                Link to dependent
-                              </option>
-                              {DEPENDENT_LINKS.map((option) => (
-                                <option
-                                  key={option.value}
-                                  value={option.value}
-                                  className="text-slate-900 font-medium"
-                                >
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                              <WrappedInput
+                                id={`${rowPath}.lenderName`}
+                                type="text"
+                                placeholder="e.g. Barclays, HSBC, HMRC"
+                                title={TIPS.lender}
+                                {...register(`${rowPath}.lenderName` as Path)}
+                              />
+                            </BoxedField>
+                            <FieldError
+                              path={`${rowPath}.lenderName`}
+                              error={errorAt(errors, `${rowPath}.lenderName`)}
+                            />
                           </div>
-                          <FieldError
-                            path={`${rowPath}.dependentLink`}
-                            error={errorAt(errors, `${rowPath}.dependentLink`)}
-                          />
-                        </div>
 
-                        <div className="w-full">
-                          <input
-                            type="number"
-                            min={1}
-                            placeholder="Monthly payment (£)"
-                            className={inputClass(
-                              !!errorAt(errors, `${rowPath}.monthlyPayment`),
-                            )}
-                            {...register(`${rowPath}.monthlyPayment` as Path)}
-                          />
-                          <FieldError
-                            path={`${rowPath}.monthlyPayment`}
-                            error={errorAt(errors, `${rowPath}.monthlyPayment`)}
-                          />
-                        </div>
+                          <div className="flex w-full flex-col gap-3">
+                            <div>
+                              <DownwardSelect
+                                id={`${rowPath}.debtType`}
+                                name={`${rowPath}.debtType`}
+                                label="Type of debt"
+                                required
+                                info={TIPS.debtType}
+                                value={current?.debtType ?? ""}
+                                onChange={(next) =>
+                                  setValue(`${rowPath}.debtType` as Path, next as never, {
+                                    shouldDirty: true,
+                                    shouldTouch: true,
+                                    shouldValidate: form.formState.submitCount > 0,
+                                  })
+                                }
+                                options={DEBT_TYPES}
+                                placeholder="Select type of debt"
+                                hasError={!!errorAt(errors, `${rowPath}.debtType`)}
+                                title={TIPS.debtType}
+                              />
+                              <FieldError
+                                path={`${rowPath}.debtType`}
+                                error={errorAt(errors, `${rowPath}.debtType`)}
+                              />
+                            </div>
 
-                        <div className="relative w-full">
-                          <input
-                            type="text"
-                            placeholder="Projected end date (e.g., age 18)"
-                            title={TIPS.endDate}
-                            className={inputClass(false, "pr-9")}
-                            {...register(`${rowPath}.projectedEndDate` as Path)}
-                          />
-                          <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                            <Tooltip text={TIPS.endDate} />
+                            {current?.debtType === "Other" && (() => {
+                              const otherPath = `${rowPath}.otherDebtType` as Path;
+                              const otherErr = errorAt(errors, otherPath);
+                              return (
+                                <div className="w-full">
+                                  <BoxedField
+                                    label="Please specify the type of liability"
+                                    htmlFor={otherPath}
+                                    required
+                                    hasError={!!otherErr}
+                                  >
+                                    <textarea
+                                      id={otherPath}
+                                      rows={2}
+                                      placeholder="e.g. Money owed to family, unpaid bills or other financial obligations."
+                                      className={boxedTextareaClasses}
+                                      {...register(otherPath)}
+                                    />
+                                  </BoxedField>
+                                  <FieldError path={otherPath} error={otherErr} />
+                                </div>
+                              );
+                            })()}
+                          </div>
+
+                          <div className="w-full">
+                            <BoxedField
+                              label="Outstanding balance (£)"
+                              htmlFor={`${rowPath}.outstandingBalance`}
+                              required
+                              info={TIPS.balance}
+                              hasError={!!errorAt(errors, `${rowPath}.outstandingBalance`)}
+                            >
+                              <WrappedInput
+                                id={`${rowPath}.outstandingBalance`}
+                                type="number"
+                                min={1}
+                                placeholder="£ Enter amount"
+                                title={TIPS.balance}
+                                {...register(`${rowPath}.outstandingBalance` as Path)}
+                              />
+                            </BoxedField>
+                            <FieldError
+                              path={`${rowPath}.outstandingBalance`}
+                              error={errorAt(errors, `${rowPath}.outstandingBalance`)}
+                            />
                           </div>
                         </div>
-                      </div>
 
-                      <SettlementSelect
-                        form={form}
-                        rowPath={rowPath}
-                        treatment={current?.treatment ?? ""}
-                      />
-                    </RowItem>
-                  );
-                })}
-              </MatrixBox>
-            )}
-          </Section>
+                        <SettlementSelect
+                          form={form}
+                          rowPath={rowPath}
+                          treatment={current?.treatment ?? ""}
+                          placeholder="How should this liability be treated?"
+                        />
+                      </RowItem>
+                    );
+                  })}
+                </MatrixBox>
+              )}
+            </Section>
+
+            {/* ------------------ Maintenance & support payments ----------------- */}
+            <Section
+              icon={<HandCoins className="h-5 w-5" />}
+              colorIndex={1}
+              title={<>Maintenance &amp; Support Payments</>}
+              info={TIPS.maintenance}
+            >
+              <Notice>
+                Ongoing child maintenance or spousal maintenance payments reduce available income
+                and should be considered when preparing a fair and accurate prenuptial agreement.
+              </Notice>
+
+              <div className="mt-5">
+                <QuestionLabel>
+                  {ask("Are you currently required to make regular child maintenance or spousal maintenance payments?", "Are they currently required to make regular child maintenance or spousal maintenance payments?")}
+                </QuestionLabel>
+                <YesNoCards
+                  name="has_maintenance"
+                  value={values.hasMaintenance}
+                  registration={toggleMaintenance}
+                />
+              </div>
+
+              {values.hasMaintenance === "Yes" && (
+                <MatrixBox
+                  title="Maintenance & support payments"
+                  path="maintenance"
+                  error={listError(errors, "maintenance")}
+                  addLabel="Add another maintenance payment"
+                  onAdd={() => maintenance.append(blankMaintenance())}
+                >
+                  {maintenance.fields.map((row, index) => {
+                    const current = values.maintenance?.[index];
+                    const rowPath = `maintenance.${index}`;
+                    return (
+                      <RowItem
+                        key={row.id}
+                        index={index}
+                        title={current?.dependentLink?.trim() || "Maintenance Commitment"}
+                        hasError={rowHasError(errors, "maintenance", index)}
+                        onDelete={() => maintenance.remove(index)}
+                      >
+                        <SectionSubHeading first>PAYMENT DETAILS</SectionSubHeading>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr] items-start mb-3.5">
+                          <div className="flex w-full flex-col gap-3">
+                            <div>
+                              <DownwardSelect
+                                id={`${rowPath}.dependentLink`}
+                                name={`${rowPath}.dependentLink`}
+                                label="Type of Payment"
+                                required
+                                value={current?.dependentLink ?? ""}
+                                onChange={(next) =>
+                                  setValue(`${rowPath}.dependentLink` as Path, next as never, {
+                                    shouldDirty: true,
+                                    shouldTouch: true,
+                                    shouldValidate: form.formState.submitCount > 0,
+                                  })
+                                }
+                                options={DEPENDENT_LINKS}
+                                placeholder="Select type of payment"
+                                hasError={!!errorAt(errors, `${rowPath}.dependentLink`)}
+                              />
+                              <FieldError
+                                path={`${rowPath}.dependentLink`}
+                                error={errorAt(errors, `${rowPath}.dependentLink`)}
+                              />
+                            </div>
+
+                            {current?.dependentLink === "Other Dependent" && (() => {
+                              const otherPath = `${rowPath}.otherDependentLink` as Path;
+                              const otherErr = errorAt(errors, otherPath);
+                              return (
+                                <div className="w-full">
+                                  <BoxedField
+                                    label="Specify payment details"
+                                    htmlFor={otherPath}
+                                    required
+                                    hasError={!!otherErr}
+                                  >
+                                    <WrappedInput
+                                      id={otherPath}
+                                      type="text"
+                                      placeholder="Please specify what this payment relates to."
+                                      {...register(otherPath)}
+                                    />
+                                  </BoxedField>
+                                  <FieldError path={otherPath} error={otherErr} />
+                                </div>
+                              );
+                            })()}
+                          </div>
+
+                          <div className="w-full">
+                            <BoxedField
+                              label="Monthly payment (£)"
+                              htmlFor={`${rowPath}.monthlyPayment`}
+                              required
+                              hasError={!!errorAt(errors, `${rowPath}.monthlyPayment`)}
+                            >
+                              <WrappedInput
+                                id={`${rowPath}.monthlyPayment`}
+                                type="number"
+                                min={1}
+                                placeholder="£ Enter amount"
+                                {...register(`${rowPath}.monthlyPayment` as Path)}
+                              />
+                            </BoxedField>
+                            <FieldError
+                              path={`${rowPath}.monthlyPayment`}
+                              error={errorAt(errors, `${rowPath}.monthlyPayment`)}
+                            />
+                          </div>
+
+                          <div className="w-full">
+                            <BoxedField
+                              label="Projected end date (optional)"
+                              htmlFor={`${rowPath}.projectedEndDate`}
+                              info={TIPS.endDate}
+                            >
+                              <WrappedInput
+                                id={`${rowPath}.projectedEndDate`}
+                                type="text"
+                                placeholder="e.g., June 2032 or age 18"
+                                title={TIPS.endDate}
+                                {...register(`${rowPath}.projectedEndDate` as Path)}
+                              />
+                            </BoxedField>
+                          </div>
+                        </div>
+
+                        <SettlementSelect
+                          form={form}
+                          rowPath={rowPath}
+                          treatment={current?.treatment ?? ""}
+                          placeholder="How should this payment be treated under the agreement?"
+                        />
+                      </RowItem>
+                    );
+                  })}
+                </MatrixBox>
+              )}
+            </Section>
 
           </fieldset>
 
           {/* ------------------------------ Footer ----------------------------- */}
           {/* Only when the form saves itself; an embedded form uses its parent's save. */}
           {onSubmit && (
-          <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-            {exitHref ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== "undefined") window.location.href = exitHref;
-                }}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
-              >
-                Save and exit
-              </button>
-            ) : (
-              <span />
-            )}
-
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              {summary && (
-                <p
-                  role="alert"
-                  className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
+            <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
+              {exitHref ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== "undefined") window.location.href = exitHref;
+                  }}
+                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
                 >
-                  <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {summary}
-                </p>
+                  Save and exit
+                </button>
+              ) : (
+                <span />
               )}
 
-              {!summary && status && (
-                <p
-                  role={status.tone === "error" ? "alert" : "status"}
-                  className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
-                >
-                  {status.text}
-                </p>
-              )}
-
-              <div className="flex items-center gap-3">
-                {stepInfo && (
-                  <Link
-                    href={stepInfo.prevPath || PREVIOUS_STEP}
-                    className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
+              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                {summary && (
+                  <p
+                    role="alert"
+                    className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
                   >
-                    <ArrowLeft className="h-4 w-4" />
-                    Back
-                  </Link>
+                    <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {summary}
+                  </p>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={isSaving || iAmWaitingForReview}
-                  title={
-                    iAmWaitingForReview
-                      ? "Your partner is reviewing or editing. Editing is locked."
-                      : undefined
-                  }
-                  className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-                >
-                  {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
-                </button>
+                {!summary && status && (
+                  <p
+                    role={status.tone === "error" ? "alert" : "status"}
+                    className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
+                  >
+                    {status.text}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-3">
+                  {stepInfo && (
+                    <Link
+                      href={stepInfo.prevPath || PREVIOUS_STEP}
+                      className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                      Back
+                    </Link>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isSaving || iAmWaitingForReview}
+                    title={
+                      iAmWaitingForReview
+                        ? "Your partner is reviewing or editing. Editing is locked."
+                        : undefined
+                    }
+                    className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                  >
+                    {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                  </button>
+                </div>
               </div>
-            </div>
-          </footer>
+            </footer>
           )}
         </form>
 
