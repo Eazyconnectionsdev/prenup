@@ -7,14 +7,16 @@
  * and fills the form with dummy answers. The page passes the dummy data to the
  * form as its `initialValues`, so the form itself needs no changes.
  *
- * Shown in development, or in any build where
- * NEXT_PUBLIC_ENABLE_DUMMY_FILL=true. Set it to "false" to hide it everywhere.
+ * Shown in development, or in any build where ENABLE_DUMMY_FILL=true. Set it
+ * to "false" to hide it everywhere. The variable reaches the browser through
+ * the `env` block in next.config.ts, and is read when the app is built, so
+ * changing it on Vercel needs a redeploy.
  */
 
 import React from "react";
 import { Wand2 } from "lucide-react";
 
-const FLAG = process.env.NEXT_PUBLIC_ENABLE_DUMMY_FILL;
+const FLAG = process.env.ENABLE_DUMMY_FILL;
 
 export const DUMMY_FILL_ENABLED =
   FLAG === "true" || (FLAG !== "false" && process.env.NODE_ENV !== "production");
