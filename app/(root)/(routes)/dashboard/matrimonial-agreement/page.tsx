@@ -1867,7 +1867,6 @@ export default function MatrimonialAgreementPage() {
 
   return (
     <>
-    {/* Testing aid: loads sample answers into the form, as a saved section would. */}
     <FillDummyDataButton
       onFill={() => reset(fromApi(dummyMatrimonialAgreement()))}
       disabled={!canEdit}

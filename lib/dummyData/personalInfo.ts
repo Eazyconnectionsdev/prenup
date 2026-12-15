@@ -23,12 +23,19 @@ export function dummyPersonalInfo(): Record<string, unknown> {
     nationality: "GB",
     // Three months out, beyond the 28-day timeline warning.
     marriageDate: dateFromToday({ days: 90 }),
+    // Only needed for a 29-35 day timeline; ticked so it is never left blank.
+    ceremonyTimingAcknowledged: true,
     currentProfession: "Software Engineer",
+    // `email` is left out on purpose: the form shows the account's own email.
+    mobilePhone: "+44 7700 900123",
     languageFluency: "Yes",
-    domicileStatus: "Domiciled and resident in England",
+    requiredLanguage: "",
+    ukDomiciled: "Yes",
+    domicileStatus: "",
     street1: "221 Baker Street",
-    county: "Flat 4B",
+    street2: "Flat 4B",
     city: "London",
     postcode: "NW1 6XE",
+    country: "GB",
   };
 }
