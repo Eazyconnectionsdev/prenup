@@ -421,7 +421,7 @@ const DEFAULT_PREV_ROUTES: Record<string, string> = {
 
 export function SubmitBar({
   isSaving,
-  label = "Continue →",
+  label = "Save & Continue →",
   withArrow = false,
   backHref,
   backLabel = "Back",
@@ -461,7 +461,7 @@ export function SubmitBar({
 
   return (
     <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-      {/* Left: Save and exit link */}
+      {/* Left: Save & Exit button */}
       <button
         type="button"
         onClick={() => {
@@ -469,9 +469,9 @@ export function SubmitBar({
             window.location.href = "/dashboard";
           }
         }}
-        className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+        className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
       >
-        Save and exit
+        Save &amp; Exit
       </button>
 
       {/* Right: Back & Continue buttons */}
@@ -485,7 +485,7 @@ export function SubmitBar({
             {errorSummary}
           </p>
         )}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
         {effectiveBackHref && (
           <Link
             href={effectiveBackHref}

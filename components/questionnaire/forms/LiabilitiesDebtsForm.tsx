@@ -191,7 +191,9 @@ function checkTreatment(
   }
 }
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 /** Choosing "Other" in a dropdown requires the paired specification box. */
 const checkOtherChoice =
@@ -294,9 +296,9 @@ const blankMaintenance = () => ({
 });
 
 const EMPTY_FORM: LiabilitiesForm = {
-  hasDebts: "No",
+  hasDebts: "",
   debts: [],
-  hasMaintenance: "No",
+  hasMaintenance: "",
   maintenance: [],
 };
 
@@ -305,7 +307,8 @@ const EMPTY_FORM: LiabilitiesForm = {
 /* -------------------------------------------------------------------------- */
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
-const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
 
@@ -973,6 +976,7 @@ export default function LiabilitiesDebtsForm({
                 {ask("Do you currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money that you owe?", "Do they currently have any personal debts or financial obligations, such as loans, credit cards, overdrafts or other money owed?")}
               </QuestionLabel>
               <YesNoCards name="has_debts" value={values.hasDebts} registration={toggleDebts} />
+              <FieldError path="hasDebts" error={errors.hasDebts?.message} className="mt-2" />
 
               {values.hasDebts === "Yes" && (
                 <MatrixBox
@@ -1127,6 +1131,11 @@ export default function LiabilitiesDebtsForm({
                   value={values.hasMaintenance}
                   registration={toggleMaintenance}
                 />
+                <FieldError
+                  path="hasMaintenance"
+                  error={errors.hasMaintenance?.message}
+                  className="mt-2"
+                />
               </div>
 
               {values.hasMaintenance === "Yes" && (
@@ -1262,9 +1271,9 @@ export default function LiabilitiesDebtsForm({
                   onClick={() => {
                     if (typeof window !== "undefined") window.location.href = exitHref;
                   }}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </button>
               ) : (
                 <span />
@@ -1290,7 +1299,7 @@ export default function LiabilitiesDebtsForm({
                   </p>
                 )}
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   {stepInfo && (
                     <Link
                       href={stepInfo.prevPath || PREVIOUS_STEP}
@@ -1312,7 +1321,7 @@ export default function LiabilitiesDebtsForm({
                     className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                   </button>
                 </div>
               </div>

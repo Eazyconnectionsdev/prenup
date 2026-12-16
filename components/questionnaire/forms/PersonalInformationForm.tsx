@@ -460,7 +460,7 @@ export default function PersonalInformationForm({
   submitDisabled = false,
   stepLabel,
   description,
-  submitLabel = "Continue →",
+  submitLabel = "Save & Continue →",
   exitHref,
   status,
   onEdit,
@@ -967,9 +967,9 @@ export default function PersonalInformationForm({
               {exitHref ? (
                 <Link
                   href={exitHref}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </Link>
               ) : (
                 <span />
