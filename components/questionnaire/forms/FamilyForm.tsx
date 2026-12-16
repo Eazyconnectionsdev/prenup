@@ -394,11 +394,13 @@ function FieldLabel({
 function RadioCard({
   id,
   label,
+  value,
   checked,
   registration,
 }: {
   id: string;
   label: string;
+  value?: string;
   checked: boolean;
   registration: UseFormRegisterReturn;
 }) {
@@ -411,7 +413,7 @@ function RadioCard({
           : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
       }`}
     >
-      <input type="radio" id={id} value={label} className="sr-only" {...registration} />
+      <input type="radio" id={id} value={value ?? label} className="sr-only" {...registration} />
       <span
         className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${
           checked
@@ -677,6 +679,7 @@ export default function FamilyForm({
                     key={option.value}
                     id={`prior_${option.value}`}
                     label={option.label}
+                    value={option.value}
                     checked={hasPriorRelationship === option.value}
                     registration={register("hasPriorRelationship", {
                       // Answering "yes" opens the list with one entry ready to fill;
@@ -820,7 +823,7 @@ export default function FamilyForm({
                     onClick={() => addPrior(makePriorRelationshipRow())}
                     className="flex w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-indigo-400 bg-white/60 px-6 py-3 font-semibold text-indigo-600 transition hover:border-solid hover:border-indigo-600 hover:bg-indigo-50"
                   >
-                    + Add another previous relationship
+                    + Add Another Previous Relationship
                   </button>
                   <p className="mt-2 text-[12px] text-slate-500">
                     You can add an entry for each previous marriage or civil partnership.
@@ -971,7 +974,7 @@ export default function FamilyForm({
                     onClick={() => addChild(makeChildRow())}
                     className="flex w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-indigo-400 bg-white/60 px-6 py-3 font-semibold text-indigo-600 transition hover:border-solid hover:border-indigo-600 hover:bg-indigo-50"
                   >
-                    + Add child
+                    + Add Another Child
                   </button>
                 </div>
               )}
@@ -1098,9 +1101,9 @@ export default function FamilyForm({
                   onClick={() => {
                     if (typeof window !== "undefined") window.location.href = exitHref;
                   }}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </button>
               ) : (
                 <span />
@@ -1148,7 +1151,7 @@ export default function FamilyForm({
                     className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                   </button>
                 </div>
               </div>
