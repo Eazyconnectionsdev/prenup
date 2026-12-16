@@ -11,8 +11,20 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
-const BACKEND_URL =
-  process.env.BACKEND_URL || "https://api.letsprenup.co.uk/api";
+const PRODUCTION_API = "https://api.letsprenup.co.uk/api";
+const BACKEND_URL = process.env.BACKEND_URL || PRODUCTION_API;
+
+// The dev branch is the development site and must never use live data. Stop its
+// Vercel build if BACKEND_URL is missing (it would fall back to the live API)
+// or points at the live API.
+if (
+  process.env.VERCEL_GIT_COMMIT_REF === "dev" &&
+  BACKEND_URL.includes("//api.letsprenup.co.uk")
+) {
+  throw new Error(
+    "The dev branch must not use the live API. In Vercel, set BACKEND_URL for Preview (branch: dev) to https://api-dev.letsprenup.co.uk/api",
+  );
+}
 
 const nextConfig: NextConfig = {
   devIndicators: false,
