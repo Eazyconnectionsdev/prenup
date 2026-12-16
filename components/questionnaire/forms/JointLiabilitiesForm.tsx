@@ -182,7 +182,9 @@ function checkTreatment(
   }
 }
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 const sharedDebtRow = z
   .object({
@@ -247,7 +249,7 @@ const blankSharedDebt = () => ({
 });
 
 const EMPTY_FORM: JointLiabilitiesForm = {
-  hasSharedDebts: "No",
+  hasSharedDebts: "",
   sharedDebts: [],
 };
 
@@ -256,7 +258,8 @@ const EMPTY_FORM: JointLiabilitiesForm = {
 /* -------------------------------------------------------------------------- */
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
-const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
 
@@ -1031,9 +1034,9 @@ export default function JointLiabilitiesForm({
                     onClick={() => {
                       if (typeof window !== "undefined") window.location.href = exitHref;
                     }}
-                    className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                    className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                   >
-                    Save and exit
+                    Save &amp; Exit
                   </button>
                 ) : (
                   <span />
@@ -1067,7 +1070,7 @@ export default function JointLiabilitiesForm({
                       className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                     >
                       {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                      {isSubmitting ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                      {isSubmitting ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                     </button>
                   </div>
                 </div>
@@ -1085,12 +1088,12 @@ export default function JointLiabilitiesForm({
               <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
                 <Link
                   href={exitHref ?? "/dashboard"}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </Link>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <Link
                     href={prevHref ?? "/dashboard"}
                     className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
@@ -1103,7 +1106,7 @@ export default function JointLiabilitiesForm({
                     onClick={() => router.push(nextHref)}
                     className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                   >
-                    Save &amp; continue →
+                    Save &amp; Continue →
                   </button>
                 </div>
               </div>

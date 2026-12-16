@@ -302,7 +302,9 @@ const checkValueOrUnsure =
 const rowShape = <T extends z.ZodRawShape>(shape: T) =>
   z.object({ id: z.string().optional(), ...shape });
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 const realEstateRow = rowShape({
   addressLine1: requiredText("Address line 1", 160),
@@ -539,19 +541,19 @@ const blankOtherAsset = () => ({
 });
 
 const EMPTY_FORM: AssetsForm = {
-  hasRealEstate: "No",
+  hasRealEstate: "",
   realEstate: [],
-  hasSavings: "No",
+  hasSavings: "",
   savings: [],
-  hasPensions: "No",
+  hasPensions: "",
   pensions: [],
-  hasBusinesses: "No",
+  hasBusinesses: "",
   businesses: [],
-  hasIP: "No",
+  hasIP: "",
   ipAssets: [],
-  hasChattels: "No",
+  hasChattels: "",
   chattels: [],
-  hasOtherAssets: "No",
+  hasOtherAssets: "",
   otherAssets: [],
 };
 
@@ -561,7 +563,8 @@ const EMPTY_FORM: AssetsForm = {
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const flag = (value: unknown) => value === true;
-const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
 
@@ -1277,6 +1280,7 @@ function Category({
   question,
   flagName,
   flagValue,
+  flagError,
   registration,
   matrixTitle,
   addLabel,
@@ -1292,6 +1296,7 @@ function Category({
   question: string;
   flagName: string;
   flagValue: string;
+  flagError?: string;
   registration: UseFormRegisterReturn;
   matrixTitle: string;
   addLabel: string;
@@ -1322,6 +1327,7 @@ function Category({
       <div className="[&>*:last-child]:mb-0">
         <QuestionLabel>{question}</QuestionLabel>
         <YesNoCards name={flagName} value={flagValue} registration={registration} />
+        <FieldError path={registration.name} error={flagError} className="mt-2" />
 
         {flagValue === "Yes" && (
           <MatrixBox
@@ -1551,6 +1557,7 @@ export default function IndividualAssetsForm({
               question={ask("Do you own, partly own, or have a financial interest in any real estate / properties?", "Do they own, partly own, or have a financial interest in any real estate / properties?")}
               flagName="has_realEstate"
               flagValue={values.hasRealEstate}
+              flagError={errors.hasRealEstate?.message}
               registration={toggleList("realEstate", blankRealEstate)}
               matrixTitle="Properties"
               addLabel="Add Another property"
@@ -1712,6 +1719,7 @@ export default function IndividualAssetsForm({
               question={ask("Do you currently hold any personal bank accounts, cash savings, premium bonds, or investment portfolios?", "Do they currently hold any personal bank accounts, cash savings, premium bonds, or investment portfolios?")}
               flagName="has_savings"
               flagValue={values.hasSavings}
+              flagError={errors.hasSavings?.message}
               registration={toggleList("savings", blankSavings)}
               matrixTitle="Savings & investment accounts"
               addLabel=" Add Another Savings / Investment Account"
@@ -1789,6 +1797,7 @@ export default function IndividualAssetsForm({
               question={ask("Do you hold any private, corporate, or state pension pots or retirement annuities?", "Do they hold any private, corporate, or state pension pots or retirement annuities?")}
               flagName="has_pensions"
               flagValue={values.hasPensions}
+              flagError={errors.hasPensions?.message}
               registration={toggleList("pensions", blankPension)}
               matrixTitle="Pensions"
               addLabel="Add Another Pension Pot"
@@ -1847,6 +1856,7 @@ export default function IndividualAssetsForm({
               question={ask("Are you a director, shareholder, partner, or sole trader in any active or dormant business?", "Are they a director, shareholder, partner, or sole trader in any active or dormant business?")}
               flagName="has_businesses"
               flagValue={values.hasBusinesses}
+              flagError={errors.hasBusinesses?.message}
               registration={toggleList("businesses", blankBusiness)}
               matrixTitle="Businesses"
               addLabel="Add Another Business"
@@ -1938,7 +1948,7 @@ export default function IndividualAssetsForm({
                       />
                       <div className="w-full">
                         <BoxedField
-                          label="Valuation Basis (Optional)"
+                          label="Valuation Basis"
                           htmlFor={`${rowPath}.justification`}
                           info={TIPS.justification}
                           disabled={unknown}
@@ -1982,6 +1992,7 @@ export default function IndividualAssetsForm({
               question={ask("Do you personally own any intellectual property or licensing rights that have financial value?", "Do they personally own any intellectual property or licensing rights that have financial value?")}
               flagName="has_ipAssets"
               flagValue={values.hasIP}
+              flagError={errors.hasIP?.message}
               registration={register("hasIP", {
                 onChange: (event) => {
                   if (event.target.value === "Yes") {
@@ -2095,6 +2106,7 @@ export default function IndividualAssetsForm({
               question={ask("Do you own any personal belongings valued individually over \u00a35,000 (such as vehicles, jewellery, artwork, or cryptocurrency)?", "Do they own any personal belongings valued individually over \u00a35,000 (such as vehicles, jewellery, artwork, or cryptocurrency)?")}
               flagName="has_chattels"
               flagValue={values.hasChattels}
+              flagError={errors.hasChattels?.message}
               registration={toggleList("chattels", blankChattel)}
               matrixTitle="High-value items"
               addLabel="Add Another High-value Item"
@@ -2173,6 +2185,7 @@ export default function IndividualAssetsForm({
               question={ask("Have we missed anything? Do you own or expect to receive any other assets, financial interests, inheritances, or property not listed above?", "Do they own or expect to receive any other assets, financial interests, inheritances, or property not listed above?")}
               flagName="has_otherAssets"
               flagValue={values.hasOtherAssets}
+              flagError={errors.hasOtherAssets?.message}
               registration={toggleList("otherAssets", blankOtherAsset)}
               matrixTitle="Other assets"
               addLabel="Add Another Asset"
@@ -2235,9 +2248,9 @@ export default function IndividualAssetsForm({
                   onClick={() => {
                     if (typeof window !== "undefined") window.location.href = exitHref;
                   }}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </button>
               ) : (
                 <span />
@@ -2285,7 +2298,7 @@ export default function IndividualAssetsForm({
                     className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                   </button>
                 </div>
               </div>

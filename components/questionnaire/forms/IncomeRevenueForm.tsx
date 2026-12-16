@@ -187,7 +187,9 @@ function checkTreatment(
   }
 }
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 /** One bonus or other income entry. */
 const incomeRow = z
@@ -252,9 +254,9 @@ const blankIncomeRow = () => ({
 const EMPTY_FORM: IncomeForm = {
   grossAnnualIncome: "",
   salaryTreatment: { ...blankTreatment },
-  hasPrimaryBonus: "No",
+  hasPrimaryBonus: "",
   primaryIncomeRows: [],
-  hasAlternativeIncome: "No",
+  hasAlternativeIncome: "",
   altIncomeRows: [],
 };
 
@@ -263,7 +265,8 @@ const EMPTY_FORM: IncomeForm = {
 /* -------------------------------------------------------------------------- */
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
-const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
 
@@ -1034,7 +1037,7 @@ export default function IncomeRevenueForm({
                   "primaryIncomeRows",
                   { fields: primaryRows.fields, onAdd: () => primaryRows.append(blankIncomeRow()), onRemove: primaryRows.remove },
                   "Bonus & incentive income",
-                  "Add another bonus or incentive",
+                  "Add Another Bonus or Incentive",
                   "Description (e.g. Annual Bonus)",
                   "Please provide your best estimate of the annual amount received from this income source.",
                 )}
@@ -1074,7 +1077,7 @@ export default function IncomeRevenueForm({
                   "altIncomeRows",
                   { fields: altRows.fields, onAdd: () => altRows.append(blankIncomeRow()), onRemove: altRows.remove },
                   "Alternative income sources",
-                  "Add another alternative income source",
+                  "Add Another Alternative Income Source",
                   "Source name (e.g. Dividend, Rental Yield)",
                   "Annual income (£)",
                 )}
@@ -1090,9 +1093,9 @@ export default function IncomeRevenueForm({
                 <button
                   type="button"
                   onClick={onSaveAndExit}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </button>
               ) : (
                 <span />
@@ -1134,7 +1137,7 @@ export default function IncomeRevenueForm({
                   className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 >
                   {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {isSaving ? "Saving..." : (submitLabel ?? "Continue →")}
+                  {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                 </button>
               </div>
             </footer>

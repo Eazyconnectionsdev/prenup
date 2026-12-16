@@ -306,7 +306,9 @@ const checkValueOrUnsure =
 const rowShape = <T extends z.ZodRawShape>(shape: T) =>
   z.object({ id: z.string().optional(), ...shape });
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 const sharedRealEstateRow = rowShape({
   addressLine1: requiredText("Address line 1", 160),
@@ -591,17 +593,17 @@ const EMPTY_FORM: JointAssetsForm = {
   monthlyRent: "",
   thirdPartyDescription: "",
   otherDescription: "",
-  hasSharedRealEstate: "No",
+  hasSharedRealEstate: "",
   sharedRealEstate: [],
-  hasSharedSavings: "No",
+  hasSharedSavings: "",
   sharedSavings: [],
-  hasSharedBusinesses: "No",
+  hasSharedBusinesses: "",
   sharedBusinesses: [],
-  hasSharedIP: "No",
+  hasSharedIP: "",
   sharedIP: [],
-  hasSharedChattels: "No",
+  hasSharedChattels: "",
   sharedChattels: [],
-  hasSharedOtherAssets: "No",
+  hasSharedOtherAssets: "",
   sharedOtherAssets: [],
 };
 
@@ -611,7 +613,8 @@ const EMPTY_FORM: JointAssetsForm = {
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const flag = (value: unknown) => value === true;
-const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
 
@@ -2042,7 +2045,7 @@ export default function JointAssetsForm({
                       unknown={unknown}
                     />
                     <BoxedField
-                      label="Valuation Basis (Optional)"
+                      label="Valuation Basis"
                       htmlFor={`${rowPath}.justification`}
                       info={TIPS.justification}
                       disabled={unknown}
@@ -2484,9 +2487,9 @@ export default function JointAssetsForm({
                   onClick={() => {
                     if (typeof window !== "undefined") window.location.href = exitHref;
                   }}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </button>
               ) : (
                 <span />
@@ -2512,7 +2515,7 @@ export default function JointAssetsForm({
                   </p>
                 )}
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   {prevHref && (
                     <Link
                       href={prevHref}
@@ -2529,7 +2532,7 @@ export default function JointAssetsForm({
                     className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                   </button>
                 </div>
               </div>
@@ -2538,12 +2541,12 @@ export default function JointAssetsForm({
             <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
               <Link
                 href={exitHref ?? "/dashboard"}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
               >
-                Save and exit
+                Save &amp; Exit
               </Link>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href={prevHref ?? "/dashboard"}
                   className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
