@@ -11,6 +11,7 @@ import {
   BarChart3,
   Database,
   Bug,
+  DatabaseBackup,
   LogOut,
 } from "lucide-react";
 import { RootState, AppDispatch } from "@/store/store";
@@ -23,6 +24,7 @@ const MENU_ITEMS = [
   { path: "/admin/internal-errors", label: "Internal Errors", icon: Bug },
   { path: "/admin/reports", label: "Reports", icon: BarChart3 },
   { path: "/admin/data-management", label: "Data Management", icon: Database },
+  { path: "/admin/backups", label: "Backups", icon: DatabaseBackup },
 ];
 
 export const AdminSidebar: React.FC = () => {

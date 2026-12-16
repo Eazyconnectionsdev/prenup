@@ -10,6 +10,7 @@ const PATH_TITLES: [string, string][] = [
   ["/admin/internal-errors", "Internal Errors"],
   ["/admin/reports", "Operational Reports"],
   ["/admin/data-management", "Data Management"],
+  ["/admin/backups", "Backups"],
   ["/admin", "Dashboard Ledger"],
 ];
 
