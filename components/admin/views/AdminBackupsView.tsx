@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "react-toastify";
-import { AlertTriangle, CheckCircle2, DatabaseBackup, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, DatabaseBackup, Download, Loader2 } from "lucide-react";
 import Axios from "@/lib/ApiConfig";
 import { apiError, formatBytes } from "@/components/admin/views/AdminFormKit";
 
@@ -47,6 +47,17 @@ const selectCls =
 
 const fmt = (d: string) =>
   new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+
+/** A file request's error also arrives as a file; this reads the message in it. */
+async function blobApiError(err: unknown, fallback: string): Promise<string> {
+  const body = (err as { response?: { data?: unknown } })?.response?.data;
+  if (!(body instanceof Blob)) return apiError(err, fallback);
+  try {
+    return apiError({ response: { data: JSON.parse(await body.text()) } }, fallback);
+  } catch {
+    return fallback;
+  }
+}
 
 function BackupSettings({
   schedule: savedSchedule,
@@ -130,10 +141,115 @@ function BackupSettings({
   );
 }
 
+/** Asks for the admin's password again, then saves the backup as one ZIP. */
+function DownloadDialog({ backup, onClose }: { backup: Backup; onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !downloading) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [downloading, onClose]);
+
+  const download = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      setDownloading(true);
+      setError(null);
+      const { data } = await Axios.post<Blob>(
+        `/admin/backups/${backup.name}/download`,
+        { password },
+        { responseType: "blob", timeout: 0 },
+      );
+      const url = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${backup.name}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      toast.success("Backup downloaded.");
+      onClose();
+    } catch (err) {
+      setError(await blobApiError(err, "Could not download the backup."));
+      setPassword("");
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-6"
+      onClick={() => !downloading && onClose()}
+    >
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="download-backup-title"
+        onSubmit={download}
+        onClick={(e) => e.stopPropagation()}
+        className="flex w-full max-w-[440px] flex-col gap-4 rounded-2xl bg-white p-6 shadow-2xl"
+      >
+        <h3 id="download-backup-title" className="text-base font-bold text-slate-900">
+          Download the backup of {fmt(backup.startedAt)}
+        </h3>
+        <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          This file holds every client&apos;s data and is not encrypted. Keep it somewhere safe and delete it when you
+          no longer need it. The download is recorded in the security log.
+        </p>
+        <label className="text-xs font-semibold text-slate-600">
+          Your password
+          <input
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            readOnly={downloading}
+            className="mt-1 block w-full rounded-lg border border-slate-200 p-2.5 text-sm text-slate-900"
+          />
+        </label>
+        {error && (
+          <p role="alert" className="text-xs font-semibold text-rose-700">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={downloading}
+            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!password || downloading}
+            className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          >
+            {downloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {downloading ? "Downloading..." : "Download"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export function AdminBackupsView() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [downloading, setDownloading] = useState<Backup | null>(null);
+  const closeDownload = useCallback(() => setDownloading(null), []);
   // Set when this admin starts a backup, to say how that one ended.
   const awaiting = useRef(false);
 
@@ -246,6 +362,9 @@ export function AdminBackupsView() {
                 <th className="px-4 py-3 text-right">Records</th>
                 <th className="px-4 py-3 text-right">Size</th>
                 <th className="px-4 py-3">Check</th>
+                <th className="px-4 py-3">
+                  <span className="sr-only">Download</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -268,12 +387,25 @@ export function AdminBackupsView() {
                       </span>
                     )}
                   </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setDownloading(b)}
+                      aria-label={`Download the backup of ${fmt(b.startedAt)}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-violet-700 transition hover:bg-violet-50 cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      {downloading && <DownloadDialog backup={downloading} onClose={closeDownload} />}
 
       <p className="text-xs text-slate-500">
         Backups are stored on the server and cover the database only. Uploaded files and agreements are not included.
