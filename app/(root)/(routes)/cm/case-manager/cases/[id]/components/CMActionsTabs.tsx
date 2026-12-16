@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import Axios from "@/lib/ApiConfig";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
+import LawyerMessageBox from "@/components/ila/LawyerMessageBox";
 import {
   CheckCircle2,
   UserCheck,
@@ -235,6 +236,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
       ? [l.firstName, l.lastName].filter(Boolean).join(" ").trim() || l.name || "Lawyer"
       : "";
   const currentLawyers = caseLawyers(caseData);
+
+  // 6. Message a partner's lawyer (once they have one, until the case closes)
+  const [messageSide, setMessageSide] = useState<"P1" | "P2">("P1");
+  const messageLawyer = messageSide === "P1" ? currentLawyers.p1 : currentLawyers.p2;
+  const canMessageLawyer =
+    Boolean(currentLawyers.p1 || currentLawyers.p2) &&
+    !["ARCHIVED", "CANCELLED"].includes(caseData?.workflowStatus);
 
   // 4. Notes
   const [notes, setNotes] = useState<any[]>([]);
@@ -910,6 +918,46 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                     {changingLawyer ? "Changing..." : "Change Lawyer"}
                   </Button>
                 </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* ── 6. Message a Partner's Lawyer ── */}
+          {canMessageLawyer && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm font-bold flex items-center justify-between">
+                  <span>{canChangeLawyer ? "6" : "5"}. Message a Partner&apos;s Lawyer</span>
+                  <span className="text-[11px] font-normal text-slate-500">
+                    Emailed to the lawyer
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="message-lawyer-side" className="text-xs mb-1 block">
+                    Partner
+                  </Label>
+                  <select
+                    id="message-lawyer-side"
+                    value={messageSide}
+                    onChange={(e) => setMessageSide(e.target.value as "P1" | "P2")}
+                    className="w-full border border-slate-200 rounded-md p-2 bg-white text-xs"
+                  >
+                    <option value="P1">{p1Name} (Partner 1)</option>
+                    <option value="P2">{p2Name} (Partner 2)</option>
+                  </select>
+                </div>
+                {messageLawyer ? (
+                  <LawyerMessageBox
+                    key={`${messageSide}-${messageLawyer?._id ?? messageLawyer}`}
+                    caseId={caseId}
+                    side={messageSide}
+                    lawyerName={lawyerName(messageLawyer) || "the lawyer"}
+                  />
+                ) : (
+                  <p className="text-xs text-slate-500">This partner has no lawyer yet.</p>
+                )}
               </CardContent>
             </Card>
           )}
