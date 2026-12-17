@@ -473,11 +473,6 @@ function UserDetailsSection({
 function PartnerDetailsSection({ caseNumber }: { caseNumber?: string | null }) {
   const [partner, setPartner] = useState<PartnerProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState<PartnerForm>(toPartnerForm(null));
-  const [errors, setErrors] = useState<PartnerFormErrors>({});
-  const [saving, setSaving] = useState(false);
-
-  const initialForm = useMemo(() => toPartnerForm(partner), [partner]);
 
   useEffect(() => {
     let cancelled = false;
@@ -486,10 +481,7 @@ function PartnerDetailsSection({ caseNumber }: { caseNumber?: string | null }) {
       try {
         const { data } = await Axios.get("/users/partner");
         if (cancelled) return;
-        const next: PartnerProfile | null = data?.partner ?? null;
-        setPartner(next);
-        setForm(toPartnerForm(next));
-        setErrors({});
+        setPartner(data?.partner ?? null);
       } catch (error) {
         if (cancelled) return;
         toast.error(
@@ -506,76 +498,20 @@ function PartnerDetailsSection({ caseNumber }: { caseNumber?: string | null }) {
     };
   }, []);
 
-  const isDirty = useMemo(
-    () => JSON.stringify(form) !== JSON.stringify(initialForm),
-    [form, initialForm]
+  // Read-only: each partner's details are theirs alone to change, so there is
+  // no save or discard here (and no API route to edit the other partner).
+  const view = toPartnerForm(partner);
+
+  const fullName = formatCapitalize(
+    [partner?.firstName, partner?.lastName].filter(Boolean).join(" ")
   );
 
-  const today = new Date().toISOString().slice(0, 10);
-
-  const liveRawName = [form.firstName, form.lastName].filter(Boolean).join(" ");
-  const savedRawName = [partner?.firstName, partner?.lastName]
-    .filter(Boolean)
-    .join(" ");
-  const fullName = formatCapitalize(liveRawName || savedRawName);
-
   const initials =
-    `${(form.firstName || partner?.firstName)?.[0] ?? ""}${(form.lastName || partner?.lastName)?.[0] ?? ""}`.toUpperCase() ||
+    `${partner?.firstName?.[0] ?? ""}${partner?.lastName?.[0] ?? ""}`.toUpperCase() ||
     partner?.email?.[0]?.toUpperCase() ||
     "?";
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-    if (errors[name as keyof PartnerForm]) {
-      setErrors((prev) => ({ ...prev, [name]: undefined }));
-    }
-  };
-
-  const handleReset = () => {
-    setForm(initialForm);
-    setErrors({});
-    toast.info("Changes discarded.");
-  };
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    const nextErrors = validateNames(form, "partner");
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-
-    const payload = {
-      firstName: form.firstName.trim(),
-      middleName: form.middleName.trim(),
-      lastName: form.lastName.trim(),
-      suffix: form.suffix.trim(),
-      dateOfBirth: form.dateOfBirth || null,
-      phone: form.phone.trim(),
-    };
-
-    try {
-      setSaving(true);
-      const { data } = await Axios.patch("/users/partner/profile", payload);
-
-      const updated: PartnerProfile = {
-        ...(partner as PartnerProfile),
-        ...payload,
-        ...(data?.partner ?? {}),
-      };
-      setPartner(updated);
-      setForm(toPartnerForm(updated));
-      setErrors({});
-
-      toast.success("Partner details updated successfully.");
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, "Failed to update your partner's details.")
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
+  const readOnlyField = `${fieldClasses} ${fieldOk} cursor-not-allowed bg-slate-50 text-slate-600`;
 
   if (loading) {
     return (
@@ -642,8 +578,8 @@ function PartnerDetailsSection({ caseNumber }: { caseNumber?: string | null }) {
 
   return (
     <>
-      <form onSubmit={handleSubmit} noValidate className={cardClasses}>
-        <SectionTitle description="Use your partner's full legal name as it should appear on the agreement.">
+      <div className={cardClasses}>
+        <SectionTitle description="Your partner's details, as they entered them. Only your partner can change these.">
           Partner information
         </SectionTitle>
 
@@ -651,16 +587,15 @@ function PartnerDetailsSection({ caseNumber }: { caseNumber?: string | null }) {
           <Field
             label="Legal First name"
             htmlFor="partnerFirstName"
-            required
-            error={errors.firstName}
           >
             <input
               id="partnerFirstName"
               name="firstName"
               type="text"
-              value={form.firstName}
-              onChange={handleChange}
-              className={`${fieldClasses} ${errors.firstName ? fieldError : fieldOk}`}
+              value={view.firstName}
+              disabled
+              readOnly
+              className={readOnlyField}
             />
           </Field>
 
@@ -669,41 +604,40 @@ function PartnerDetailsSection({ caseNumber }: { caseNumber?: string | null }) {
               id="partnerMiddleName"
               name="middleName"
               type="text"
-              value={form.middleName}
-              onChange={handleChange}
-              className={`${fieldClasses} ${fieldOk}`}
+              value={view.middleName}
+              disabled
+              readOnly
+              className={readOnlyField}
             />
           </Field>
 
           <Field
             label="Legal Last name"
             htmlFor="partnerLastName"
-            required
-            error={errors.lastName}
           >
             <input
               id="partnerLastName"
               name="lastName"
               type="text"
-              value={form.lastName}
-              onChange={handleChange}
-              className={`${fieldClasses} ${errors.lastName ? fieldError : fieldOk}`}
+              value={view.lastName}
+              disabled
+              readOnly
+              className={readOnlyField}
             />
           </Field>
 
           <Field
             label="Date of birth"
             htmlFor="partnerDateOfBirth"
-            error={errors.dateOfBirth}
           >
             <input
               id="partnerDateOfBirth"
               name="dateOfBirth"
               type="date"
-              max={today}
-              value={form.dateOfBirth}
-              onChange={handleChange}
-              className={`${fieldClasses} ${errors.dateOfBirth ? fieldError : fieldOk}`}
+              value={view.dateOfBirth}
+              disabled
+              readOnly
+              className={readOnlyField}
             />
           </Field>
         </div>
@@ -733,16 +667,15 @@ function PartnerDetailsSection({ caseNumber }: { caseNumber?: string | null }) {
               id="partnerPhone"
               name="phone"
               type="tel"
-              placeholder="+44 7700 900123"
-              value={form.phone}
-              onChange={handleChange}
-              className={`${fieldClasses} ${fieldOk}`}
+              value={view.phone}
+              disabled
+              readOnly
+              className={readOnlyField}
             />
           </Field>
         </div>
 
-        <FormActions isDirty={isDirty} saving={saving} onReset={handleReset} />
-      </form>
+      </div>
 
       <SummaryCard
         fullName={fullName}
@@ -782,7 +715,7 @@ export default function ProfileSettingsPage() {
             Profile settings
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Review and update both parties' personal details.
+            Update your own details and view your partner's.
           </p>
         </div>
 

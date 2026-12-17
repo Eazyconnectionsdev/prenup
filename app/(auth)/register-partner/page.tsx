@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
@@ -25,6 +25,13 @@ export default function RegisterPartnerPage() {
   const { isLoading } = useSelector(
     (state: RootState) => state.auth
   );
+
+  // The invite token is single-use: a second submit (double click, Enter, or a
+  // click while the page is moving to sign-in) would be refused with "Invalid
+  // token". The ref blocks it within the same render; the state disables the
+  // button. It stays set after success, until the page has left.
+  const submitInFlight = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const [inviteData, setInviteData] = useState<InviteData>({
     token: "",
@@ -142,6 +149,10 @@ export default function RegisterPartnerPage() {
       return;
     }
 
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
+    setSubmitting(true);
+
     try {
       const result = await dispatch(
         acceptInvite({
@@ -164,8 +175,12 @@ export default function RegisterPartnerPage() {
         toast.success("Account created successfully");
         router.push("/login");
       }
+      // Left locked: the token is used up, and the page is on its way out.
     } catch (error: unknown) {
       console.error(error);
+      // Nothing was created, so the form can be corrected and sent again.
+      submitInFlight.current = false;
+      setSubmitting(false);
 
       // They registered separately in the meantime: hand over to sign-in.
       if ((error as { code?: string } | null)?.code === "ACCOUNT_EXISTS") {
@@ -435,10 +450,10 @@ export default function RegisterPartnerPage() {
 
                 <button
                   type="submit"
-                  disabled={isLoading}
+                  disabled={isLoading || submitting}
                   className="w-full mt-3 sm:mt-3.5 h-[42px] sm:h-[44px] rounded-xl border border-[#2A3752] bg-[#2A3752] hover:bg-[#1B2436] hover:border-[#1B2436] hover:shadow-[0_6px_22px_rgba(27,36,54,0.35)] active:bg-[#0F1522] active:border-[#0F1522] active:scale-[0.98] text-white text-[14.5px] font-semibold tracking-wide transition-all duration-200 shadow-sm cursor-pointer flex items-center justify-center disabled:opacity-50"
                 >
-                  {isLoading ? <span>Please wait...</span> : "Create Account"}
+                  {isLoading || submitting ? <span>Please wait...</span> : "Create Account"}
                 </button>
 
                 <div className="mt-2.5 text-[13px] text-center text-[#1A202C]">

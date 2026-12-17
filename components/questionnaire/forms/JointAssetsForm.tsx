@@ -113,8 +113,19 @@ const LIVING_ARRANGEMENTS: { value: string; label: string; icon: React.ElementTy
 
 const PROPERTY_TYPES: Option[] = [
   { value: "House", label: "House" },
-  { value: "Flat", label: "Flat" },
-  { value: "Commercial", label: "Commercial" },
+  { value: "Flat", label: "Flat / Apartment" },
+  { value: "Commercial", label: "Commercial property" },
+  { value: "Land", label: "Land / Building plot" },
+  { value: "Agricultural", label: "Agricultural / Farm property" },
+  { value: "HolidayHome", label: "Holiday home" },
+  { value: "BuyToLet", label: "Buy-to-let / Rental property" },
+  { value: "Other", label: "Other" },
+];
+
+const OWNERSHIP_MODES: Option[] = [
+  { value: "Solely", label: "Solely Owned" },
+  { value: "Jointly", label: "Jointly Owned (with family, business partners, etc.)" },
+  { value: "Other", label: "Other (please specify)" },
 ];
 
 const THIRD_PARTY_OPTIONS: Option[] = [
@@ -313,13 +324,20 @@ const yesNo = z
 const sharedRealEstateRow = rowShape({
   addressLine1: requiredText("Address line 1", 160),
   addressLine2: optionalText(160),
-  postcode: requiredText("Postcode", 16),
+  city: requiredText("Town / City", 100),
+  region: optionalText(100),
+  postcode: requiredText("Postcode / ZIP code", 16),
+  country: requiredText("Country", 100),
   propertyType: requiredChoice("the property type"),
+  propertyTypeOther: optionalText(120),
   value: optionalText(20),
   valueUnknown: z.boolean(),
   mortgageBalance: optionalAmount("Mortgage balance"),
   earlyPenalty: optionalAmount("Early penalty charges"),
   ownershipPercentage: optionalAmount("Ownership percentage"),
+  ownershipMode: requiredChoice("who owns this property"),
+  ownershipModeOther: optionalText(200),
+  coOwnerDetails: optionalText(500),
   thirdPartyInterest: optionalText(60),
   thirdPartyDetail: optionalText(1000),
   ...treatmentShape,
@@ -327,7 +345,20 @@ const sharedRealEstateRow = rowShape({
   .superRefine(checkTreatment)
   .superRefine(
     checkValueOrUnsure("value", 'Enter the property value, or tick "I am unsure"'),
-  );
+  )
+  .superRefine((row, ctx) => {
+    // Choosing "Other" asks the couple to say what they mean.
+    if (row.propertyType === "Other" && !row.propertyTypeOther?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["propertyTypeOther"], message: "Enter the property type" });
+    }
+    if (row.ownershipMode === "Other" && !row.ownershipModeOther?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ownershipModeOther"],
+        message: "Describe how this property is owned",
+      });
+    }
+  });
 
 const checkOtherChoice =
   (choiceField: string, textField: string, message: string) =>
@@ -520,13 +551,20 @@ const blankRealEstate = () => ({
   id: makeId("sre"),
   addressLine1: "",
   addressLine2: "",
+  city: "",
+  region: "",
   postcode: "",
+  country: "",
   propertyType: "",
+  propertyTypeOther: "",
   value: "",
   valueUnknown: false,
   mortgageBalance: "",
   earlyPenalty: "",
   ownershipPercentage: "",
+  ownershipMode: "",
+  ownershipModeOther: "",
+  coOwnerDetails: "",
   thirdPartyInterest: "",
   thirdPartyDetail: "",
   ...blankTreatment,
@@ -641,13 +679,20 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       id: text(row.id) || makeId("sre"),
       addressLine1: text(row.addressLine1),
       addressLine2: text(row.addressLine2),
+      city: text(row.city),
+      region: text(row.region),
       postcode: text(row.postcode),
+      country: text(row.country),
       propertyType: text(row.propertyType),
+      propertyTypeOther: text(row.propertyTypeOther),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
       mortgageBalance: text(row.mortgageBalance),
       earlyPenalty: text(row.earlyPenalty),
       ownershipPercentage: text(row.ownershipPercentage),
+      ownershipMode: text(row.ownershipMode),
+      ownershipModeOther: text(row.ownershipModeOther),
+      coOwnerDetails: text(row.coOwnerDetails),
       thirdPartyInterest: text(row.thirdPartyInterest),
       thirdPartyDetail: text(row.thirdPartyDetail),
       ...treatmentFrom(row),
@@ -1643,32 +1688,81 @@ export default function JointAssetsForm({
                     </BoxedField>
                   </RowGrid>
 
-                  <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3 items-start">
-                    <BoxedField label="Postcode" htmlFor={`${rowPath}.postcode`} required>
+                  <RowGrid columns="sm:grid-cols-2">
+                    <BoxedField label="Town / City" htmlFor={`${rowPath}.city`} required>
+                      <WrappedInput
+                        id={`${rowPath}.city`}
+                        type="text"
+                        required
+                        placeholder="Enter town or city"
+                        {...register(`${rowPath}.city` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField label="State / Region (Optional)" htmlFor={`${rowPath}.region`}>
+                      <WrappedInput
+                        id={`${rowPath}.region`}
+                        type="text"
+                        placeholder="Enter state or region"
+                        {...register(`${rowPath}.region` as Path)}
+                      />
+                    </BoxedField>
+                  </RowGrid>
+
+                  <RowGrid columns="sm:grid-cols-2">
+                    <BoxedField label="Postcode / ZIP Code" htmlFor={`${rowPath}.postcode`} required>
                       <WrappedInput
                         id={`${rowPath}.postcode`}
                         type="text"
                         required
-                        placeholder="Enter postcode"
+                        placeholder="Enter postcode or ZIP code"
                         {...register(`${rowPath}.postcode` as Path)}
                       />
                     </BoxedField>
-                    <DownwardSelect
-                      id={`${rowPath}.propertyType`}
-                      name={`${rowPath}.propertyType`}
-                      label="Property Type"
-                      required
-                      value={current?.propertyType ?? ""}
-                      onChange={(next) =>
-                        setValue(`${rowPath}.propertyType` as Path, next as never, {
-                          shouldDirty: true,
-                          shouldTouch: true,
-                          shouldValidate: form.formState.submitCount > 0,
-                        })
-                      }
-                      options={PROPERTY_TYPES}
-                      placeholder="Select property type"
-                    />
+                    <BoxedField label="Country" htmlFor={`${rowPath}.country`} required>
+                      <WrappedInput
+                        id={`${rowPath}.country`}
+                        type="text"
+                        required
+                        placeholder="Enter country"
+                        {...register(`${rowPath}.country` as Path)}
+                      />
+                    </BoxedField>
+                  </RowGrid>
+
+                  <RowGrid columns="sm:grid-cols-2 items-start">
+                    <div className="w-full space-y-3.5">
+                      <DownwardSelect
+                        id={`${rowPath}.propertyType`}
+                        name={`${rowPath}.propertyType`}
+                        label="Property Type"
+                        required
+                        value={current?.propertyType ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.propertyType` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={PROPERTY_TYPES}
+                        placeholder="Select property type"
+                      />
+                      {current?.propertyType === "Other" && (
+                        <BoxedField
+                          label="Please specify the property type"
+                          htmlFor={`${rowPath}.propertyTypeOther`}
+                          required
+                        >
+                          <WrappedInput
+                            id={`${rowPath}.propertyTypeOther`}
+                            type="text"
+                            required
+                            placeholder="Enter property type"
+                            {...register(`${rowPath}.propertyTypeOther` as Path)}
+                          />
+                        </BoxedField>
+                      )}
+                    </div>
                     <RowValue
                       form={form}
                       rowPath={rowPath}
@@ -1718,7 +1812,40 @@ export default function JointAssetsForm({
                     </BoxedField>
                   </RowGrid>
 
-                  <div className="mb-3.5">
+                  <RowGrid columns="sm:grid-cols-2 items-start">
+                    <div className="w-full space-y-3.5">
+                      <DownwardSelect
+                        id={`${rowPath}.ownershipMode`}
+                        name={`${rowPath}.ownershipMode`}
+                        label="Who owns this property?"
+                        required
+                        value={current?.ownershipMode ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.ownershipMode` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={OWNERSHIP_MODES}
+                        placeholder="Select ownership"
+                      />
+                      {current?.ownershipMode === "Other" && (
+                        <BoxedField
+                          label="Please specify ownership"
+                          htmlFor={`${rowPath}.ownershipModeOther`}
+                          required
+                        >
+                          <WrappedInput
+                            id={`${rowPath}.ownershipModeOther`}
+                            type="text"
+                            required
+                            placeholder="e.g. held in trust, company-owned"
+                            {...register(`${rowPath}.ownershipModeOther` as Path)}
+                          />
+                        </BoxedField>
+                      )}
+                    </div>
                     <DownwardSelect
                       id={`${rowPath}.thirdPartyInterest`}
                       name={`${rowPath}.thirdPartyInterest`}
@@ -1736,7 +1863,20 @@ export default function JointAssetsForm({
                       placeholder="Select option"
                       title={TIPS.thirdParty}
                     />
-                  </div>
+                  </RowGrid>
+
+                  {current?.ownershipMode === "Jointly" && (
+                    <div className="mb-3.5">
+                      <BoxedField label="Co-owner details" htmlFor={`${rowPath}.coOwnerDetails`}>
+                        <textarea
+                          id={`${rowPath}.coOwnerDetails`}
+                          placeholder="Specify co-owner names, shares, and relationship."
+                          className={boxedTextareaClasses}
+                          {...register(`${rowPath}.coOwnerDetails` as Path)}
+                        />
+                      </BoxedField>
+                    </div>
+                  )}
 
                   {current?.thirdPartyInterest === "Yes" && (
                     <div className="mb-3.5">

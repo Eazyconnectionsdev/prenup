@@ -25,6 +25,8 @@ import Axios from "@/lib/ApiConfig";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
 import LawyerMessageBox from "@/components/ila/LawyerMessageBox";
+import CaseDocuments from "@/components/caseShared/CaseDocuments";
+import { ALLOWED_FILE_EXTENSIONS, UPLOAD_TIMEOUT_MS, fileProblem } from "@/components/admin/views/AdminFormKit";
 import {
   CheckCircle2,
   UserCheck,
@@ -56,7 +58,15 @@ interface FileUploadProps {
 function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadProps) {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
-    const selected = Array.from(e.target.files);
+    const selected = Array.from(e.target.files).filter((file) => {
+      const problem = fileProblem(file);
+      if (problem) toast.error(`${file.name}: ${problem}`);
+      return !problem;
+    });
+    if (selected.length === 0) {
+      e.target.value = "";
+      return;
+    }
     if (multiple) {
       onChange([...files, ...selected]);
     } else {
@@ -75,6 +85,7 @@ function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadPro
         type="file"
         id={id}
         multiple={multiple}
+        accept={ALLOWED_FILE_EXTENSIONS.join(",")}
         onChange={handleFileChange}
         className="hidden"
       />
@@ -128,6 +139,7 @@ function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadPro
 export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const caseId = caseData?._id;
   const [loading, setLoading] = useState(false);
+  const [documentsVersion, setDocumentsVersion] = useState(0);
   // A ref, not state: it stops a second click in the same moment, before
   // `loading` has re-rendered the buttons as disabled.
   const decisionInFlight = useRef(false);
@@ -359,6 +371,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
     }
   };
 
+  const uploadFile = async (to: "p1-confirmation" | "p2-confirmation" | "documents", file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    await Axios.post(`/case-manager/${caseId}/${to}`, form, { timeout: UPLOAD_TIMEOUT_MS });
+    setDocumentsVersion((v) => v + 1);
+  };
+
   // ── 3. Return to Draft ────────────────────────────────────────────────────────
   const handleReturnToDraft = async () => {
     if (draftNoteP1.trim().length < 5 && draftNoteP2.trim().length < 5) {
@@ -369,19 +388,17 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
     decisionInFlight.current = true;
     try {
       setLoading(true);
+      // Attachments first: once the case is back with the couple, the case
+      // manager can no longer add to it.
+      for (const file of draftFiles) {
+        await uploadFile("documents", file);
+        setDraftFiles((files) => files.filter((f) => f !== file));
+      }
+
       await Axios.post(`/case-manager/${caseId}/return-draft`, {
         p1Note: draftNoteP1.trim(),
         p2Note: draftNoteP2.trim(),
       });
-
-      // Upload supporting attachments
-      for (const file of draftFiles) {
-        const docData = new FormData();
-        docData.append("file", file);
-        await Axios.post(`/case-manager/${caseId}/documents`, docData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-      }
 
       toast.success("Case returned to draft successfully");
       setDraftNoteP1("");
@@ -404,38 +421,15 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
     try {
       setLoading(true);
 
-      // Upload P1 confirmation files
-      if (p1Files.length > 0) {
-        const data1 = new FormData();
-        data1.append("file", p1Files[0]);
-        await Axios.post(`/case-manager/${caseId}/p1-confirmation`, data1, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-
-        for (let i = 1; i < p1Files.length; i++) {
-          const docData = new FormData();
-          docData.append("file", p1Files[i]);
-          await Axios.post(`/case-manager/${caseId}/documents`, docData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          });
-        }
+      // Each file is taken off the list once it is saved, so trying again
+      // after a failure does not upload it twice.
+      for (const file of p1Files) {
+        await uploadFile("p1-confirmation", file);
+        setP1Files((files) => files.filter((f) => f !== file));
       }
-
-      // Upload P2 confirmation files
-      if (p2Files.length > 0) {
-        const data2 = new FormData();
-        data2.append("file", p2Files[0]);
-        await Axios.post(`/case-manager/${caseId}/p2-confirmation`, data2, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-
-        for (let i = 1; i < p2Files.length; i++) {
-          const docData = new FormData();
-          docData.append("file", p2Files[i]);
-          await Axios.post(`/case-manager/${caseId}/documents`, docData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          });
-        }
+      for (const file of p2Files) {
+        await uploadFile("p2-confirmation", file);
+        setP2Files((files) => files.filter((f) => f !== file));
       }
 
       // Record notes if provided
@@ -618,7 +612,20 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
         </CardContent>
       </Card>
 
-    
+      {caseId && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-bold">Case Documents</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CaseDocuments
+              basePath={`/case-manager/${caseId}`}
+              canUpload={canPerformFullActions}
+              refreshKey={documentsVersion}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {/* Sections 3 & 4 are only available once the partner is invited and both
            users have accepted the final review. */}

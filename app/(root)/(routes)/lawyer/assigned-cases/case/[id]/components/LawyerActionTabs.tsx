@@ -25,6 +25,8 @@ import { useSelector } from "react-redux";
 import type { RootState } from "@/store/store";
 import { isMe } from "@/components/caseShared/LawyerDetails";
 import { caseLawyers } from "@/lib/caseStages";
+import CaseDocuments from "@/components/caseShared/CaseDocuments";
+import { UPLOAD_TIMEOUT_MS, fileProblem } from "@/components/admin/views/AdminFormKit";
 import type { CaseResponse, Confirmation, ConfirmationCardProps, ConfirmationResponse, ConfirmationUploadFormProps, ILACardProps, ILAPersona, ILAStatus, ILAUploadFormProps, Note, NotesResponse, Persona } from "@/types/case-detail/tabs/lawyer-action-tabs";
 
 /* ========================================================================== */
@@ -615,6 +617,9 @@ export default function LawyerCaseWorkflowPage() {
   const [savingNote, setSavingNote] =
     useState(false);
 
+  const [documentsVersion, setDocumentsVersion] =
+    useState(0);
+
   const [reviewCompleting, setReviewCompleting] =
     useState(false);
 
@@ -1012,6 +1017,12 @@ export default function LawyerCaseWorkflowPage() {
       return;
     }
 
+    const problem = fileProblem(file);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+
     setConfirmationUploadingPersona(
       persona,
     );
@@ -1029,7 +1040,9 @@ export default function LawyerCaseWorkflowPage() {
       await Axios.post(
         endpoint,
         formData,
+        { timeout: UPLOAD_TIMEOUT_MS },
       );
+      setDocumentsVersion((v) => v + 1);
 
       toast.success(
         `${
@@ -1147,6 +1160,12 @@ export default function LawyerCaseWorkflowPage() {
       return;
     }
 
+    const problem = fileProblem(file);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+
     setIlaUploadingType(type);
 
     try {
@@ -1170,7 +1189,9 @@ export default function LawyerCaseWorkflowPage() {
       await Axios.post(
         endpoint,
         formData,
+        { timeout: UPLOAD_TIMEOUT_MS },
       );
+      setDocumentsVersion((v) => v + 1);
 
       /*
        * Existing backend signoff flow.
@@ -1640,6 +1661,29 @@ export default function LawyerCaseWorkflowPage() {
             />
           </div>
         </section>
+
+        {/* ================================================================== */}
+        {/* DOCUMENTS                                                           */}
+        {/* ================================================================== */}
+
+        {(actsForP1 || actsForP2) && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-slate-900">
+              Documents
+            </h2>
+
+            <p className="mb-4 mt-1 text-sm text-slate-500">
+              Files for the partner you act for. The other
+              lawyer cannot see them.
+            </p>
+
+            <CaseDocuments
+              basePath={`/lawyer/${caseId}`}
+              canUpload
+              refreshKey={documentsVersion}
+            />
+          </section>
+        )}
 
         {/* ================================================================== */}
         {/* NOTES                                                               */}

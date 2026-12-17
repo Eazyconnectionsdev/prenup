@@ -90,7 +90,7 @@ export function fileProblem(file: File, allowed: string[] = ALLOWED_FILE_EXTENSI
 }
 
 /** Fetches a file through the authenticated API and saves it; the files are not public. */
-async function downloadStoredDocument(basePath: string, doc: StoredDocumentRecord) {
+export async function downloadStoredDocument(basePath: string, doc: Pick<StoredDocumentRecord, "_id" | "fileName">) {
   const res = await Axios.get(`${basePath}/documents/${doc._id}/download`, {
     responseType: "blob",
     timeout: UPLOAD_TIMEOUT_MS,
