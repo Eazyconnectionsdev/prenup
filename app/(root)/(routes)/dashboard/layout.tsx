@@ -2,7 +2,7 @@ import OnboardingGate from "@/components/onboarding/OnboardingGate";
 import Sidebar from "@/components/Layout/Sidebar";
 import TopBar from "@/components/Layout/TopBar";
 import EditingPartnerBanner from "@/components/Layout/EditingPartnerBanner";
-import EditLockRedirect from "@/components/Layout/EditLockRedirect";
+import ReadOnlyReviewBanner from "@/components/Layout/ReadOnlyReviewBanner";
 
 export default function MainLayouyt({
   children,
@@ -13,8 +13,8 @@ export default function MainLayouyt({
     <Sidebar>
       {/* <OnboardingGate /> */}
       <TopBar />
-      <EditLockRedirect />
       <EditingPartnerBanner />
+      <ReadOnlyReviewBanner />
       <div className="h-full">{children}</div>
     </Sidebar>
   );

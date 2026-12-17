@@ -111,7 +111,7 @@ const steps: StepConfig[] = [
   {
     id: "final_review",
     title: "Final Review & Confirmation",
-    description: "Review and confirm your agreement.",
+    description: "Review, change or confirm your agreement.",
     cta: "Review & Submit",
     completedLabel: "Completed",
     icon: (
@@ -334,6 +334,7 @@ type InviteSummary = {
 
 type PopupId =
   | "p1-joint-initial"
+  | "p1-joint-no-partner"
   | "p2-joint-initial"
   | "p1-review-locked"
   | "p2-review-waiting"
@@ -506,7 +507,9 @@ export default function PrenupDashboard() {
   // The joint questionnaire is the case owner's to fill in, and stays locked
   // until their own questionnaire is complete. The partner only ever reads it,
   // and only once there is something saved to read.
-  const jointLocked = !isMyQuestComplete;
+  // It also waits for the partner to join: the joint forms name them.
+  const jointWaitsForPartner = !hasP2Joined;
+  const jointLocked = !isMyQuestComplete || jointWaitsForPartner;
   const jointReadable = jointProgress !== "not-started";
 
   const areAll4SectionsComplete = isQuestionnaireComplete && isJointComplete;
@@ -634,10 +637,10 @@ export default function PrenupDashboard() {
 
   /** The short line under a row's status pill, saying what it means for me. */
   function stepHint(id: StepId, status: string): string {
-    if (senderLocked) return "The agreement is with your partner for review.";
+    if (senderLocked) return "With your partner for review. You can view it, read-only.";
     if (reviewerOpen) {
       return id === "final_review"
-        ? "Review the agreement and confirm it."
+        ? "Review, make changes or confirm."
         : "Review this section before you confirm.";
     }
 
@@ -651,7 +654,11 @@ export default function PrenupDashboard() {
         if (status === "In Progress") return "Your partner is completing their questionnaire.";
         return "Waiting for your partner to start.";
       case "joint_questionnaire":
-        if (status === "Locked") return "You can start this after completing My Questionnaire.";
+        if (status === "Locked") {
+          return isMyQuestComplete && jointWaitsForPartner
+            ? "You can start this once your partner has joined."
+            : "You can start this after completing My Questionnaire.";
+        }
         if (status === "Waiting for Partner") return "Your partner will complete this section.";
         if (status === "Completed") return "Your joint information is complete.";
         if (status === "In Progress") return "Continue the joint questionnaire.";
@@ -683,6 +690,9 @@ export default function PrenupDashboard() {
       return isP1SentForReview
         ? "Review the agreement and confirm it."
         : "Your partner will complete the Joint Questionnaire and send the agreement for your review.";
+    }
+    if (jointWaitsForPartner) {
+      return "Waiting for your partner to join. The Joint Questionnaire opens once they have.";
     }
     if (!isJointComplete) return "You can now complete the Joint Questionnaire.";
     if (!isPartnerQuestComplete) return "Waiting for your partner to complete their questionnaire.";
@@ -720,14 +730,12 @@ export default function PrenupDashboard() {
       );
     }
 
-    // I sent the agreement over: every row waits on my partner's review.
+    // I sent the agreement over: every row is still mine to read, but nothing
+    // can be changed until my partner responds.
     if (senderLocked) {
       return (
-        <button
-          onClick={() => setActivePopup("awaiting-review")}
-          className={`${stepButtonWaiting} opacity-80 hover:opacity-100`}
-        >
-          Partner Reviewing
+        <button onClick={go} className={stepButtonMuted}>
+          View (Read-only)
         </button>
       );
     }
@@ -740,7 +748,11 @@ export default function PrenupDashboard() {
           onClick={go}
           className={isFinal ? stepButtonReview : stepButtonTodo}
         >
-          {isFinal ? "Review & Confirm" : "Review"}
+          {isFinal
+            ? "Review Agreement"
+            : isMyTurnToApprove
+              ? "Review (Read-only)"
+              : "Review"}
         </button>
       );
     }
@@ -782,7 +794,11 @@ export default function PrenupDashboard() {
         );
       }
 
-      if (jointLocked) return lockedButton("p1-joint-initial");
+      if (jointLocked) {
+        return lockedButton(
+          isMyQuestComplete ? "p1-joint-no-partner" : "p1-joint-initial",
+        );
+      }
 
       return (
         <button
@@ -818,7 +834,7 @@ export default function PrenupDashboard() {
       if (isUser2) {
         return isP1SentForReview ? (
           <button onClick={go} className={stepButtonReview}>
-            Review &amp; Confirm
+            Review Agreement
           </button>
         ) : (
           lockedButton("p2-review-waiting")
@@ -870,6 +886,11 @@ export default function PrenupDashboard() {
       tone: "info",
       title: "Complete My Questionnaire",
       body: "Please complete all sections of My Questionnaire before proceeding to the Joint Questionnaire. Once completed, you\u2019ll be able to continue.",
+    },
+    "p1-joint-no-partner": {
+      tone: "info",
+      title: "Waiting for your partner to join",
+      body: "The Joint Questionnaire opens once your partner has accepted your invitation and joined the case, so their details can appear in the joint forms.",
     },
     "p2-joint-initial": {
       tone: "info",

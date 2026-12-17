@@ -15,7 +15,9 @@ const DASHBOARD = "/dashboard";
 export default function IndividualAssetsPage() {
   const [saved, setSaved] = useState<Record<string, unknown> | undefined>();
 
-  const { lockedOut: iAmWaitingForReview } = useJointSectionStatus();
+  // Read-only while the agreement is out for review (either side), until
+  // the reviewer presses "Make Changes".
+  const { formsReadOnly: iAmWaitingForReview } = useJointSectionStatus();
 
   const { isLoading, isSaving, save, stepInfo } = useQuestionnaire({
     step: "individual_assets",
