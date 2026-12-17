@@ -10,14 +10,17 @@ import { useIlaStage } from "@/lib/useIlaStage";
 // The same building blocks the questionnaire forms use, so this page reads
 // like the rest of the journey rather than like a form of its own.
 import {
+  BoxedField,
   CheckCard,
+  DownwardSelect,
   FormShell,
   Notice,
+  SectionSubHeading,
   SectionTitle,
   SubmitBar,
+  WrappedInput,
+  boxedTextareaClasses,
   getBadgeGradient,
-  inputClasses,
-  cardTextareaClasses as textareaClasses,
 } from "@/components/questionnaire/QuestionnaireUI";
 import type {
   LawyerQuestionnaireFormProps,
@@ -56,8 +59,9 @@ const initialData: QuestionnaireData = {
   finalDeclarationSignature: false,
 };
 
-const smallLabelClasses =
-  "mb-2 block text-[13px] font-semibold tracking-tight text-slate-700";
+/** Browser number spin buttons hidden to keep boxed age inputs clean. */
+const noSpinnerClass =
+  "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
 
 // The module's own number and title: "01. Personal Participation" becomes the
 // gradient badge and heading a NumberedQuestion would show. A module with no
@@ -129,27 +133,21 @@ function QuestionLabel({ children }: { children: React.ReactNode }) {
 
 function SelectField({
   name,
+  label,
   value,
   onChange,
   options,
   placeholder = "Select one option...",
-  required = true,
-}: SelectFieldProps) {
+}: SelectFieldProps & { label?: string }) {
   return (
-    <select
+    <DownwardSelect
       name={name}
+      label={label}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      required={required}
-      className={inputClasses}
-    >
-      <option value="">{placeholder}</option>
-      {options.map((opt) => (
-        <option key={opt.value} value={opt.value}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      options={options}
+      placeholder={placeholder}
+    />
   );
 }
 
@@ -168,17 +166,16 @@ function ConditionalTextarea({
 }) {
   if (!visible) return null;
   return (
-    <div className="mt-4 rounded-xl border border-slate-200 border-l-4 border-l-[#6366F1] bg-[#FBFBFE] p-4 sm:p-5">
-      <label className="mb-2 block text-[13px] font-semibold tracking-tight text-slate-700">
-        {label}
-      </label>
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        required
-        className={textareaClasses}
-      />
+    <div className="mt-3.5 rounded-xl border border-slate-200 border-l-4 border-l-[#6366F1] bg-[#FBFBFE] p-4">
+      <BoxedField label={label} required>
+        <textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          required
+          className={boxedTextareaClasses}
+        />
+      </BoxedField>
     </div>
   );
 }
@@ -424,7 +421,7 @@ export default function LawyerQuestionnaireForm({
               discussed and signed well in advance of a wedding or civil
               partnership ceremony.
             </QuestionLabel>
-            <label className="mb-3 mt-5 block text-[0.975rem] font-bold text-slate-800">
+            <label className="mb-3 mt-5 block text-[13.5px] font-bold text-slate-900 leading-snug">
               Approximately how many days remain before your planned wedding or
               civil partnership ceremony?
             </label>
@@ -593,10 +590,10 @@ export default function LawyerQuestionnaireForm({
             </div>
 
             {/* Ages */}
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className={smallLabelClasses}>Your Age</label>
-                <input
+            <SectionSubHeading>PERSONAL &amp; RELATIONSHIP TIMELINE</SectionSubHeading>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <BoxedField label="Your Age" required>
+                <WrappedInput
                   type="number"
                   min={18}
                   max={110}
@@ -604,12 +601,11 @@ export default function LawyerQuestionnaireForm({
                   value={data.userAge}
                   onChange={(e) => set("userAge", e.target.value)}
                   required
-                  className={inputClasses}
+                  className={noSpinnerClass}
                 />
-              </div>
-              <div>
-                <label className={smallLabelClasses}>Partner&apos;s Age</label>
-                <input
+              </BoxedField>
+              <BoxedField label="Partner's Age" required>
+                <WrappedInput
                   type="number"
                   min={18}
                   max={110}
@@ -617,35 +613,33 @@ export default function LawyerQuestionnaireForm({
                   value={data.partnerAge}
                   onChange={(e) => set("partnerAge", e.target.value)}
                   required
-                  className={inputClasses}
+                  className={noSpinnerClass}
                 />
-              </div>
+              </BoxedField>
             </div>
 
             {/* Relationship duration */}
-            <div className="mt-4">
-              <label className={smallLabelClasses}>
-                How long have you and your partner been in a relationship, and
-                if applicable, how long have you lived together?
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Together for 5 years, living together for 3 years"
-                value={data.relationshipDuration}
-                onChange={(e) => set("relationshipDuration", e.target.value)}
+            <div className="mt-3.5">
+              <BoxedField
+                label="How long have you and your partner been in a relationship, and if applicable, how long have you lived together?"
                 required
-                className={inputClasses}
-              />
+              >
+                <WrappedInput
+                  type="text"
+                  placeholder="e.g. Together for 5 years, living together for 3 years"
+                  value={data.relationshipDuration}
+                  onChange={(e) => set("relationshipDuration", e.target.value)}
+                  required
+                />
+              </BoxedField>
             </div>
 
             {/* Medical */}
-            <div className="mt-4">
-              <label className={smallLabelClasses}>
-                Do either of you have any relevant health or medical
-                circumstances?
-              </label>
+            <SectionSubHeading>HEALTH &amp; FUTURE NEEDS</SectionSubHeading>
+            <div>
               <SelectField
                 name="medical_baseline_exists"
+                label="Do either of you have any relevant health or medical circumstances?"
                 value={data.medicalExists}
                 onChange={(v) => set("medicalExists", v)}
                 placeholder="Select an option..."
@@ -668,13 +662,10 @@ export default function LawyerQuestionnaireForm({
             </div>
 
             {/* Housing needs */}
-            <div className="mt-4">
-              <label className={smallLabelClasses}>
-                Are you satisfied that the proposed agreement adequately
-                provides for your housing needs if your marriage ends?
-              </label>
+            <div className="mt-3.5">
               <SelectField
                 name="housing_needs"
+                label="Are you satisfied that the proposed agreement adequately provides for your housing needs if your marriage ends?"
                 value={data.housingNeeds}
                 onChange={(v) => set("housingNeeds", v)}
                 placeholder="Select an option..."
@@ -699,14 +690,10 @@ export default function LawyerQuestionnaireForm({
             </div>
 
             {/* Income needs */}
-            <div className="mt-4">
-              <label className={smallLabelClasses}>
-                Are you satisfied that the proposed agreement adequately
-                provides for your future income and day-to-day living expenses
-                if your marriage ends?
-              </label>
+            <div className="mt-3.5">
               <SelectField
                 name="income_needs"
+                label="Are you satisfied that the proposed agreement adequately provides for your future income and day-to-day living expenses if your marriage ends?"
                 value={data.incomeNeeds}
                 onChange={(v) => set("incomeNeeds", v)}
                 placeholder="Select an option..."
@@ -731,13 +718,10 @@ export default function LawyerQuestionnaireForm({
             </div>
 
             {/* Pension needs */}
-            <div className="mt-4">
-              <label className={smallLabelClasses}>
-                Are you satisfied that the proposed agreement adequately
-                provides for your pension and retirement needs?
-              </label>
+            <div className="mt-3.5">
               <SelectField
                 name="pension_needs"
+                label="Are you satisfied that the proposed agreement adequately provides for your pension and retirement needs?"
                 value={data.pensionNeeds}
                 onChange={(v) => set("pensionNeeds", v)}
                 placeholder="Select an option..."

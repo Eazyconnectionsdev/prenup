@@ -30,17 +30,21 @@ function DownloadIcon() {
 
 function versionLabel(version?: string | null): string {
   if (!version) return "";
-  const major = /^v?(\d+)/i.exec(version.trim())?.[1];
-  return major ? `Version ${major} Finalised` : version;
+  // The full number, so a case manager's revision (v2.0 -> v2.1) shows as new.
+  const number = /^v?(\d+(?:\.\d+)?)/i.exec(version.trim())?.[1];
+  return number ? `Version ${number}` : version;
 }
 
 type FileKind = "pdf" | "docx";
 
 type Row = {
   kind: FileKind;
-  title: string;
+  format: string;
   cta: string;
 };
+
+/** How often the card looks for a new version while the dashboard is open. */
+const REFRESH_MS = 60_000;
 
 
 export default function AgreementDocumentCard({
@@ -84,6 +88,37 @@ export default function AgreementDocumentCard({
       cancelled = true;
     };
   }, [caseId, reloadKey]);
+
+  // A case manager or lawyer can publish a new version at any time. Look again
+  // when the user comes back to the tab and once a minute while it is open,
+  // quietly: the current files stay on screen until the new list arrives.
+  useEffect(() => {
+    if (!caseId) return;
+
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      try {
+        const result = await fetchAllVersions(caseId);
+        if (result.success) {
+          setVersions(result.data ?? []);
+          setLoadError(null);
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [caseId]);
 
   const reload = () => {
     setIsLoading(true);
@@ -153,20 +188,14 @@ export default function AgreementDocumentCard({
     }
   };
 
+  // Both rows are the same, latest version of the agreement: one as a PDF to
+  // read, one as a Word file to edit. (The Word row used to be titled
+  // "Financial Disclosure Schedule", so it did not look like the agreement.)
+  const agreementTitle =
+    agreementTypeLabel(agreementType) ?? current?.title ?? "Prenuptial Agreement";
   const rows: Row[] = [
-    {
-      kind: "pdf",
-      title:
-        agreementTypeLabel(agreementType) ??
-        current?.title ??
-        "Prenuptial Agreement",
-      cta: "Download PDF",
-    },
-    {
-      kind: "docx",
-      title: "Financial Disclosure Schedule",
-      cta: "Download DOCX",
-    },
+    { kind: "pdf", format: "PDF", cta: "Download PDF" },
+    { kind: "docx", format: "Word document", cta: "Download Word" },
   ];
 
   return (
@@ -219,10 +248,10 @@ export default function AgreementDocumentCard({
                   </span>
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold text-[#1E1B3C]">
-                      {row.title}
+                      {agreementTitle}
                     </div>
                     <div className="truncate text-xs text-[#8A8AA0]">
-                      {versionLabel(current.version)}
+                      {versionLabel(current.version)} · {row.format}
                     </div>
                   </div>
                 </div>

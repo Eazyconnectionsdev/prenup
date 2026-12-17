@@ -30,7 +30,7 @@ import {
   UserRound,
 } from "lucide-react";
 import type { RootState } from "@/store/store";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import { DownwardSelect, Tooltip } from "@/components/questionnaire/QuestionnaireUI";
 import { CeremonyBlockedModal } from "@/components/questionnaire/CeremonyBlockedModal";
 import {
   CEREMONY_ACK_TEXT,
@@ -460,7 +460,7 @@ export default function PersonalInformationForm({
   submitDisabled = false,
   stepLabel,
   description,
-  submitLabel = "Continue →",
+  submitLabel = "Save & Continue →",
   exitHref,
   status,
   onEdit,
@@ -476,7 +476,7 @@ export default function PersonalInformationForm({
     reset,
     getValues,
     setValue,
-    formState: { errors },
+    formState: { errors, submitCount },
   } = useForm<PersonalInfoForm>({
     resolver: zodResolver(personalInfoSchema),
     defaultValues: fromApi(initialValues, readOnly ? "" : accountEmail),
@@ -531,8 +531,19 @@ export default function PersonalInformationForm({
 
   // Watched values drive the follow-up questions and the timing messages.
   const marriageDate = useWatch({ control, name: "marriageDate" });
+  const nationality = useWatch({ control, name: "nationality" });
   const languageFluency = useWatch({ control, name: "languageFluency" });
   const ukDomiciled = useWatch({ control, name: "ukDomiciled" });
+  const country = useWatch({ control, name: "country" });
+  const updateSelect = (field: "nationality" | "languageFluency" | "ukDomiciled" | "country", value: string) => {
+    setValue(field, value, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: submitCount > 0,
+    });
+    onEdit?.();
+    onFieldChange?.(field, value);
+  };
   const timing = isWholeYear(marriageDate) ? ceremonyTimingStatus(marriageDate) : null;
   const daysLeft = daysUntilCeremony(marriageDate);
 
@@ -573,7 +584,8 @@ export default function PersonalInformationForm({
         {/* Every input and select bubbles its change up here, so the caller hears about edits. */}
         <form onSubmit={onContinue} onChange={handleChange} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+          {/* Read-only while the partner reviews or edits (submitDisabled). */}
+          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
             {/* ------------------------- Personal details ------------------------ */}
             <Section
               icon={<UserRound className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
@@ -627,19 +639,15 @@ export default function PersonalInformationForm({
                   />
                 </Field>
                 <Field id="nationality" label="Nationality" required error={errors.nationality?.message}>
-                  <select
+                  <DownwardSelect
                     id="nationality"
-                    required
-                    className={inputClass(!!errors.nationality)}
-                    {...register("nationality")}
-                  >
-                    <option value="">Select country</option>
-                    {COUNTRIES.map((country) => (
-                      <option key={country.value} value={country.value}>
-                        {country.label}
-                      </option>
-                    ))}
-                  </select>
+                    name="nationality"
+                    value={nationality ?? ""}
+                    onChange={(next) => updateSelect("nationality", next)}
+                    options={COUNTRIES}
+                    placeholder="Select country"
+                    hasError={!!errors.nationality}
+                  />
                 </Field>
               </div>
 
@@ -690,11 +698,10 @@ export default function PersonalInformationForm({
               {timing === "TIGHT_TIMELINE_ACK" && (
                 <div
                   data-error-path="ceremonyTimingAcknowledged"
-                  className={`rounded-xl border p-4 text-[12.5px] leading-relaxed ${
-                    errors.ceremonyTimingAcknowledged
-                      ? "border-rose-300 bg-rose-50/60"
-                      : "border-amber-200 bg-amber-50/80"
-                  }`}
+                  className={`rounded-xl border p-4 text-[12.5px] leading-relaxed ${errors.ceremonyTimingAcknowledged
+                    ? "border-rose-300 bg-rose-50/60"
+                    : "border-amber-200 bg-amber-50/80"
+                    }`}
                 >
                   <p className="flex items-start gap-2 font-semibold text-amber-900">
                     <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -750,7 +757,7 @@ export default function PersonalInformationForm({
               icon={<Phone className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
               iconClass="from-violet-400 via-violet-500 to-purple-600 shadow-md shadow-violet-500/25"
               title="Contact details"
-              description="How your case manager and solicitor can reach you."
+              description="Please provide your basic contact details."
             >
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -774,10 +781,10 @@ export default function PersonalInformationForm({
                     {...register("email")}
                   />
                   <p className="mt-1.5 text-[11px] text-slate-500">
-                    From your account registration. It cannot be changed here.
+                    Your registered account email.
                   </p>
                 </div>
-                <Field id="mobilePhone" label="Mobile telephone number" required error={errors.mobilePhone?.message}>
+                <Field id="mobilePhone" label="Mobile / Telephone number" required error={errors.mobilePhone?.message}>
                   <input
                     type="tel"
                     id="mobilePhone"
@@ -807,19 +814,15 @@ export default function PersonalInformationForm({
                     info={LANGUAGE_TOOLTIP}
                     error={errors.languageFluency?.message}
                   >
-                    <select
+                    <DownwardSelect
                       id="languageFluency"
-                      required
-                      className={inputClass(!!errors.languageFluency)}
-                      {...register("languageFluency")}
-                    >
-                      <option value="">Select option</option>
-                      {LANGUAGE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                      name="languageFluency"
+                      value={languageFluency ?? ""}
+                      onChange={(next) => updateSelect("languageFluency", next)}
+                      options={LANGUAGE_OPTIONS}
+                      placeholder="Select option"
+                      hasError={!!errors.languageFluency}
+                    />
                   </Field>
                   {languageFluency === "No" && (
                     <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 p-4">
@@ -854,16 +857,18 @@ export default function PersonalInformationForm({
                     info={DOMICILE_TOOLTIP}
                     error={errors.ukDomiciled?.message}
                   >
-                    <select
+                    <DownwardSelect
                       id="ukDomiciled"
-                      required
-                      className={inputClass(!!errors.ukDomiciled)}
-                      {...register("ukDomiciled")}
-                    >
-                      <option value="">Select option</option>
-                      <option value="Yes">Yes</option>
-                      <option value="No">No</option>
-                    </select>
+                      name="ukDomiciled"
+                      value={ukDomiciled ?? ""}
+                      onChange={(next) => updateSelect("ukDomiciled", next)}
+                      options={[
+                        { value: "Yes", label: "Yes" },
+                        { value: "No", label: "No" },
+                      ]}
+                      placeholder="Select option"
+                      hasError={!!errors.ukDomiciled}
+                    />
                   </Field>
                   {ukDomiciled === "No" && (
                     <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
@@ -942,20 +947,15 @@ export default function PersonalInformationForm({
                   />
                 </Field>
                 <Field id="country" label="Country" required error={errors.country?.message}>
-                  <select
+                  <DownwardSelect
                     id="country"
-                    required
-                    autoComplete="country"
-                    className={inputClass(!!errors.country)}
-                    {...register("country")}
-                  >
-                    <option value="">Select country</option>
-                    {COUNTRIES.map((country) => (
-                      <option key={country.value} value={country.value}>
-                        {country.label}
-                      </option>
-                    ))}
-                  </select>
+                    name="country"
+                    value={country ?? ""}
+                    onChange={(next) => updateSelect("country", next)}
+                    options={COUNTRIES}
+                    placeholder="Select country"
+                    hasError={!!errors.country}
+                  />
                 </Field>
               </div>
             </Section>
@@ -968,9 +968,9 @@ export default function PersonalInformationForm({
               {exitHref ? (
                 <Link
                   href={exitHref}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </Link>
               ) : (
                 <span />

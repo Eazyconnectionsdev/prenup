@@ -118,5 +118,5 @@ export function useSectionFormSync<V extends FieldValues, P extends Record<strin
 
 /** The outer page wrapper, dropped when the form sits inside a tab. */
 export const pageShellClass = (embedded?: boolean) =>
-  embedded ? "" : "min-h-full bg-[#F8FAFC] px-4 py-8 sm:px-8 lg:px-12";
+  embedded ? "" : "min-h-full bg-[#F8FAFC] px-3 py-5 sm:px-8 sm:py-8 lg:px-12";
 export const pageInnerClass = (embedded?: boolean) => (embedded ? "" : "mx-auto max-w-5xl");

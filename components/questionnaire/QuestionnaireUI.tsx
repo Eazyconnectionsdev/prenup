@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, ReactNode } from "react";
+import { forwardRef, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   ChevronDown,
   Loader2,
   Trash2,
@@ -46,6 +47,147 @@ export const textareaClasses =
 
 // Same textarea, sitting inside a tinted card so it needs to stay white
 export const cardTextareaClasses = cn(textareaClasses, "bg-white");
+
+// Compact boxed-field styles matching the Property card design (label inside top of box)
+export const boxedInputClasses =
+  "w-full min-w-0 bg-transparent p-0 text-[13px] leading-5 font-semibold text-slate-900 placeholder:text-[12.5px] placeholder:font-normal placeholder:text-slate-400 outline-none disabled:cursor-not-allowed";
+
+export const boxedTextareaClasses =
+  "w-full min-w-0 bg-transparent p-0 text-[13px] font-semibold leading-snug text-slate-900 placeholder:text-[12.5px] placeholder:font-normal placeholder:text-slate-400 outline-none disabled:cursor-not-allowed min-h-[72px] resize-y";
+
+/**
+ * Input inside BoxedField whose placeholder wraps across lines cleanly when
+ * empty and blurred, instead of clipping on narrow columns or mobile screens.
+ */
+export const WrappedInput = forwardRef<
+  HTMLInputElement,
+  InputHTMLAttributes<HTMLInputElement>
+>(function WrappedInput({ placeholder, className, ...props }, ref) {
+  if (!placeholder) {
+    return <input ref={ref} className={cn(boxedInputClasses, className)} {...props} />;
+  }
+  return (
+    <div className="grid w-full min-w-0 items-start">
+      <input
+        ref={ref}
+        {...props}
+        placeholder=" "
+        className={cn(
+          boxedInputClasses,
+          "peer col-start-1 row-start-1 relative z-10 min-h-[20px]",
+          className,
+        )}
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none col-start-1 row-start-1 text-[12.5px] font-normal leading-snug text-slate-400 break-words peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+      >
+        {placeholder}
+      </span>
+    </div>
+  );
+});
+
+export function BoxedField({
+  label,
+  htmlFor,
+  required,
+  info,
+  hasError,
+  disabled,
+  className,
+  children,
+}: {
+  label: ReactNode;
+  htmlFor?: string;
+  required?: boolean;
+  info?: string;
+  hasError?: boolean;
+  disabled?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "w-full min-w-0 min-h-[64px] flex flex-col justify-between rounded-xl border px-3.5 py-2 transition-all duration-200",
+        disabled
+          ? "cursor-not-allowed opacity-70 bg-slate-50/70"
+          : "hover:border-slate-300 focus-within:bg-white focus-within:ring-4",
+        hasError
+          ? "border-rose-300 bg-rose-50/40 focus-within:border-rose-400 focus-within:ring-rose-500/10"
+          : "border-slate-200 bg-[#FBFBFE] focus-within:border-[#6366F1] focus-within:ring-[#6366F1]/10",
+        className,
+      )}
+    >
+      <div className="mb-1 flex min-h-[18px] items-center gap-1 text-[11px] font-semibold text-slate-500 leading-tight">
+        <label htmlFor={htmlFor} className="cursor-pointer min-w-0">
+          {label}
+          {required && <span className="ml-0.5 text-red-500 font-bold">*</span>}
+        </label>
+        {info && (
+          <span className="inline-flex shrink-0 items-center [&_span]:ml-0.5 [&_button]:p-0.5 [&_svg]:h-3.5 [&_svg]:w-3.5">
+            <Tooltip text={info} />
+          </span>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function SectionSubHeading({
+  children,
+  first = false,
+  className,
+}: {
+  children: ReactNode;
+  first?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "mb-2.5 text-[11px] font-bold uppercase tracking-wider text-[#6366F1]",
+        !first && "mt-4 border-t border-slate-100 pt-3.5",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Question label rendered outside above an unboxed select (e.g. Agreement Preference). */
+export function FieldQuestionLabel({
+  children,
+  htmlFor,
+  required,
+  info,
+  className,
+}: {
+  children: ReactNode;
+  htmlFor?: string;
+  required?: boolean;
+  info?: string;
+  className?: string;
+}) {
+  return (
+    <label
+      htmlFor={htmlFor}
+      className={cn(
+        "mb-2 flex items-center text-[12.5px] font-semibold text-slate-700 leading-snug",
+        className,
+      )}
+    >
+      <span>
+        {children}
+        {required && <span className="ml-0.5 text-red-500 font-bold">*</span>}
+      </span>
+      {info && <Tooltip text={info} />}
+    </label>
+  );
+}
 
 /* ---------------------------------------------------------------------- */
 /* Validation messages                                                     */
@@ -279,7 +421,7 @@ const DEFAULT_PREV_ROUTES: Record<string, string> = {
 
 export function SubmitBar({
   isSaving,
-  label = "Continue →",
+  label = "Save & Continue →",
   withArrow = false,
   backHref,
   backLabel = "Back",
@@ -319,7 +461,7 @@ export function SubmitBar({
 
   return (
     <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-      {/* Left: Save and exit link */}
+      {/* Left: Save & Exit button */}
       <button
         type="button"
         onClick={() => {
@@ -327,9 +469,9 @@ export function SubmitBar({
             window.location.href = "/dashboard";
           }
         }}
-        className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+        className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
       >
-        Save and exit
+        Save &amp; Exit
       </button>
 
       {/* Right: Back & Continue buttons */}
@@ -343,7 +485,7 @@ export function SubmitBar({
             {errorSummary}
           </p>
         )}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
         {effectiveBackHref && (
           <Link
             href={effectiveBackHref}
@@ -540,10 +682,32 @@ export function PartHeader({ children, tooltip }: { children: ReactNode; tooltip
   );
 }
 
-export function FieldLabel({ children, htmlFor, className }: { children: ReactNode; htmlFor?: string; className?: string }) {
+export function FieldLabel({
+  children,
+  htmlFor,
+  className,
+  required,
+  info,
+}: {
+  children: ReactNode;
+  htmlFor?: string;
+  className?: string;
+  required?: boolean;
+  info?: string;
+}) {
   return (
-    <label htmlFor={htmlFor} className={cn("mb-3 block text-[14px] sm:text-[14.5px] font-bold tracking-tight text-slate-900 leading-relaxed", className)}>
-      {children}
+    <label
+      htmlFor={htmlFor}
+      className={cn(
+        "mb-2 flex items-center text-[13.5px] font-bold tracking-tight text-slate-900 leading-snug",
+        className,
+      )}
+    >
+      <span>
+        {children}
+        {required && <span className="ml-1 text-red-500 font-bold">*</span>}
+      </span>
+      {info && <Tooltip text={info} />}
     </label>
   );
 }
@@ -754,22 +918,26 @@ export function RowItem({
         issueList.length > 0 ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200/90",
       )}
     >
-      {onDelete && (
-        <div className={`flex items-center ${title ? "justify-between" : "justify-end"} mb-3.5`}>
+      {(onDelete || title) && (
+        <div
+          className={`flex items-center ${title ? "justify-between border-b border-slate-100 pb-3" : "justify-end"} mb-4`}
+        >
           {title && (
-            <div className="text-xs font-semibold text-slate-400">
+            <div className="text-[13.5px] font-bold text-slate-900">
               {title}
             </div>
           )}
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label="Remove item"
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-500 cursor-pointer"
-            title="Remove item"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              aria-label="Remove item"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-500 cursor-pointer"
+              title="Remove item"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
       )}
       {children}
@@ -820,23 +988,54 @@ export function ValueWithUnsure({
         className={fieldClassesFor(inputClasses, error)}
       />
       <FieldMessage error={error} path={path} />
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-slate-600">
+      <UnsureValueCheckbox
+        label={label}
+        tooltip={tooltip}
+        showHint={!readOnly}
+        checkboxProps={{
+          checked: unknown,
+          onChange: (e) => onUnknownChange?.(e.target.checked),
+          disabled: readOnly,
+        }}
+      />
+    </div>
+  );
+}
+
+/** Shared checkbox + inline tooltip + hint box for uncertain asset valuations. */
+export function UnsureValueCheckbox({
+  label,
+  tooltip,
+  checkboxProps,
+  showHint = true,
+}: {
+  label: ReactNode;
+  tooltip: string;
+  checkboxProps: InputHTMLAttributes<HTMLInputElement>;
+  showHint?: boolean;
+}) {
+  return (
+    <div className="mt-2 rounded-lg border border-slate-200/70 bg-slate-50/70 px-3 py-2">
+      <div className="flex items-start gap-1.5">
+        <label className="flex min-w-0 cursor-pointer items-start gap-2 text-[12px] font-medium leading-[18px] text-slate-700">
           <input
             type="checkbox"
-            checked={unknown}
-            onChange={(e) => onUnknownChange?.(e.target.checked)}
-            disabled={readOnly}
-            className="h-4 w-4 rounded-md border-slate-300 text-indigo-600 focus:ring-indigo-500 accent-indigo-600 cursor-pointer"
+            {...checkboxProps}
+            className={cn(
+              "mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 accent-indigo-600 cursor-pointer",
+              checkboxProps.className,
+            )}
           />
-          {label}
+          <span>{label}</span>
         </label>
-        <Tooltip text={tooltip} />
+        <span className="inline-flex h-[18px] shrink-0 items-center [&_span]:ml-0 [&_button]:p-0.5 [&_svg]:h-3.5 [&_svg]:w-3.5">
+          <Tooltip text={tooltip} />
+        </span>
       </div>
-      {!readOnly && (
-        <small className="mt-1 block pl-6 text-[12px] leading-tight text-slate-400">
+      {showHint && (
+        <p className="mt-1 pl-5.5 text-[11px] leading-relaxed text-slate-500">
           Please provide an estimated value where possible. You can update this later.
-        </small>
+        </p>
       )}
     </div>
   );
@@ -849,6 +1048,189 @@ export const allTreatmentOptions: { value: Treatment; label: string }[] = [
   { value: "Percentage", label: "Share by Percentage" },
   { value: "Custom", label: "Custom Arrangement" },
 ];
+
+export function DownwardSelect({
+  id,
+  name,
+  label,
+  required,
+  info,
+  value,
+  onChange,
+  options,
+  placeholder = "Select an option...",
+  hasError,
+  disabled,
+  title,
+  className,
+}: {
+  id?: string;
+  name?: string;
+  label?: string;
+  required?: boolean;
+  info?: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  placeholder?: string;
+  hasError?: boolean;
+  disabled?: boolean;
+  title?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const selected = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className={cn("relative w-full min-w-0", open && "z-40")}>
+      {label ? (
+        <div
+          className={cn(
+            "w-full min-w-0 min-h-[64px] flex flex-col justify-between rounded-xl border px-3.5 py-2 transition-all duration-200",
+            disabled
+              ? "cursor-not-allowed opacity-70 bg-slate-50/70"
+              : "hover:border-slate-300",
+            hasError
+              ? "border-rose-300 bg-rose-50/40"
+              : "border-slate-200 bg-[#FBFBFE]",
+            open && !hasError && "bg-white border-[#6366F1] ring-4 ring-[#6366F1]/10",
+            open && hasError && "border-rose-400 ring-4 ring-rose-500/10",
+            className,
+          )}
+        >
+          <div className="mb-1 flex min-h-[18px] items-center gap-1 text-[11px] font-semibold text-slate-500 leading-tight">
+            <label htmlFor={id} className="cursor-pointer min-w-0">
+              {label}
+              {required && <span className="ml-0.5 text-red-500 font-bold">*</span>}
+            </label>
+            {info && (
+              <span className="inline-flex shrink-0 items-center [&_span]:ml-0.5 [&_button]:p-0.5 [&_svg]:h-3.5 [&_svg]:w-3.5">
+                <Tooltip text={info} />
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            id={id}
+            name={name}
+            disabled={disabled}
+            title={title}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => {
+              if (!disabled) setOpen((prev) => !prev);
+            }}
+            className="flex min-h-[20px] w-full min-w-0 items-center justify-between gap-2 text-left leading-5 cursor-pointer outline-none disabled:cursor-not-allowed"
+          >
+            <span
+              className={cn(
+                "text-[13px] leading-snug text-left break-words",
+                selected ? "font-semibold text-slate-900" : "font-medium text-slate-500",
+              )}
+            >
+              {selected?.label ?? placeholder}
+            </span>
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150",
+                open && "rotate-180 text-slate-600",
+              )}
+            />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          id={id}
+          name={name}
+          disabled={disabled}
+          title={title}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => {
+            if (!disabled) setOpen((prev) => !prev);
+          }}
+          className={cn(
+            fieldClassesFor(
+              cn(inputClasses, "flex items-center justify-between gap-2 text-left cursor-pointer"),
+              hasError,
+            ),
+            open && "bg-white border-[#6366F1] ring-4 ring-[#6366F1]/10",
+            className,
+          )}
+        >
+          <span className="leading-snug text-left break-words text-slate-900 font-medium">
+            {selected?.label ?? placeholder}
+          </span>
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150",
+              open && "rotate-180 text-slate-600",
+            )}
+          />
+        </button>
+      )}
+
+      {open && !disabled && (
+        <div
+          ref={menuRef}
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-50 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg shadow-slate-900/10 ring-1 ring-slate-900/5"
+        >
+          <div className="px-4 py-1.5 text-[12px] font-medium text-slate-400 select-none">
+            {placeholder}
+          </div>
+          {options.map((option) => {
+            const isSelected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex w-full items-center justify-between px-4 py-2 text-left text-[13px] font-medium transition-colors cursor-pointer",
+                  isSelected
+                    ? "bg-indigo-50 text-[#4338CA] font-semibold"
+                    : "text-slate-900 hover:bg-slate-50",
+                )}
+              >
+                <span className="leading-snug text-left break-words">{option.label}</span>
+                {isSelected && <Check className="h-4 w-4 shrink-0 text-[#4338CA]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function TreatmentSelect({
   id,
@@ -880,9 +1262,7 @@ export function TreatmentSelect({
     tooltips?.select ??
     (isSettled
       ? "This records your current intentions regarding responsibility for this liability. Your independent solicitor will discuss whether these arrangements are appropriate and legally workable."
-      : isJointOrProperty
-        ? "This records your current intentions. Your independent solicitors will review whether the proposed arrangements are appropriate and legally workable."
-        : "This helps us understand your intentions. Your independent solicitor will discuss whether these arrangements are appropriate and legally workable.");
+      : "Tell us how you would like this to be shared or divided under this agreement. Your independent solicitor will review whether your preference is appropriate and legally workable.");
 
   const contributionTooltip =
     tooltips?.contribution ??
@@ -910,39 +1290,36 @@ export function TreatmentSelect({
 
   return (
     <div className="mt-3.5">
-      <div className="relative">
-        <select
-          id={`treatment_${id}`}
-          value={fields.treatment}
-          onChange={(e) => update({ treatment: e.target.value as Treatment })}
-          disabled={readOnly}
-          required
-          title={selectTooltip}
-          className={fieldClassesFor(
-            "w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 py-3 text-[13.5px] font-medium text-slate-900 shadow-2xs transition-all hover:border-slate-300 focus:border-[#6366F1] focus:ring-4 focus:ring-[#6366F1]/10 outline-none cursor-pointer pr-16",
-            errorFor("treatment"),
-          )}
-        >
-          <option value="">{label}</option>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <div className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 text-slate-400">
-          <ChevronDown className="h-4.5 w-4.5" />
-        </div>
-        <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-          <Tooltip text={selectTooltip} />
-        </div>
-      </div>
+      <label
+        htmlFor={`treatment_${id}`}
+        className="mb-2 flex items-center text-[13.5px] font-bold text-slate-900 leading-snug"
+      >
+        <span>
+          {label}
+          <span className="ml-1 text-red-500 font-bold">*</span>
+        </span>
+        <Tooltip text={selectTooltip} />
+      </label>
+      <DownwardSelect
+        id={`treatment_${id}`}
+        value={fields.treatment}
+        onChange={(next) => update({ treatment: next as Treatment })}
+        disabled={readOnly}
+        options={options}
+        placeholder="Select an option..."
+        hasError={Boolean(errorFor("treatment"))}
+        title={selectTooltip}
+        className="bg-white shadow-2xs"
+      />
       <FieldMessage error={errorFor("treatment")} path={pathFor("treatment")} />
 
       {fields.treatment === "Contribution" && (
         <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Define contribution (e.g., salary, initial deposit):</span>
+          <label className="mb-2 flex items-center text-[13.5px] font-bold text-slate-900 leading-snug">
+            <span>
+              Define contribution (e.g., salary, initial deposit)
+              <span className="ml-1 text-red-500 font-bold">*</span>
+            </span>
             <Tooltip text={contributionTooltip} />
           </label>
           <input
@@ -961,8 +1338,11 @@ export function TreatmentSelect({
       )}
       {fields.treatment === "Percentage" && (
         <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Specify percentage (e.g., 60/40):</span>
+          <label className="mb-2 flex items-center text-[13.5px] font-bold text-slate-900 leading-snug">
+            <span>
+              Specify percentage (e.g., 60/40)
+              <span className="ml-1 text-red-500 font-bold">*</span>
+            </span>
             <Tooltip text={percentageTooltip} />
           </label>
           <input
@@ -983,8 +1363,11 @@ export function TreatmentSelect({
       )}
       {fields.treatment === "Custom" && (
         <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Custom arrangement details:</span>
+          <label className="mb-2 flex items-center text-[13.5px] font-bold text-slate-900 leading-snug">
+            <span>
+              Custom arrangement details
+              <span className="ml-1 text-red-500 font-bold">*</span>
+            </span>
             <Tooltip text={customTooltip} />
           </label>
           <textarea
