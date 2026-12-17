@@ -573,7 +573,8 @@ export default function PersonalInformationForm({
         {/* Every input and select bubbles its change up here, so the caller hears about edits. */}
         <form onSubmit={onContinue} onChange={handleChange} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+          {/* Read-only while the partner reviews or edits (submitDisabled). */}
+          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
             {/* ------------------------- Personal details ------------------------ */}
             <Section
               icon={<UserRound className="h-5.5 w-5.5 text-white stroke-[2.2]" />}

@@ -33,7 +33,15 @@ export function useJointSectionStatus() {
   const isMyTurnToApprove =
     reviewPending && submittedById !== null && submittedById !== myId;
   const iAmWaitingForReview = reviewPending && submittedById === myId;
-  const canEdit = !locked && !reviewPending && isMyTurn;
+  // The joint forms name both partners, so nobody fills them in until the
+  // partner has joined the case.
+  const partnerJoined = Boolean((cases.invitedUser as { _id?: unknown } | null)?._id);
+  const canEdit = !locked && !reviewPending && isMyTurn && partnerJoined;
+  // Read-only for me: my request is being reviewed, or my partner sent it
+  // back and is editing. Everything, my own information included, is locked.
+  const lockedOut =
+    iAmWaitingForReview ||
+    (!locked && !reviewPending && !isMyTurn && !!disapprovedById && disapprovedById !== myId);
 
   return {
     // false until the case has been fetched into redux
@@ -48,10 +56,10 @@ export function useJointSectionStatus() {
     isWaitingOnPartner: !locked && !reviewPending && !isMyTurn,
     partnerDisapproved: !!disapprovedById && disapprovedById !== myId,
     iDisapproved: canEdit && !!disapprovedById && disapprovedById === myId,
-    // Read-only for me: my request is being reviewed, or my partner sent it
-    // back and is editing. Everything, my own information included, is locked.
-    lockedOut:
-      iAmWaitingForReview ||
-      (!locked && !reviewPending && !isMyTurn && !!disapprovedById && disapprovedById !== myId),
+    lockedOut,
+    // My own questionnaire forms are read-only while the agreement is out for
+    // review, on both sides: the sender waits (lockedOut), and the reviewer
+    // only reads until they press "Make Changes", which ends the review.
+    formsReadOnly: lockedOut || isMyTurnToApprove,
   };
 }

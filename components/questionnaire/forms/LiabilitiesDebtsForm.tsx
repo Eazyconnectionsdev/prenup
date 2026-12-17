@@ -906,7 +906,8 @@ export default function LiabilitiesDebtsForm({
 
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+          {/* Read-only while the partner reviews or edits (submitDisabled). */}
+          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
           {/* ------------------------ Personal debts & loans ------------------- */}
           <Section
             icon={<CreditCard className="h-5 w-5" />}

@@ -1,27 +1,5 @@
 "use client";
 
-/**
- * components/questionnaire/forms/IndividualAssetsForm.tsx
- *
- * Shared by the couple's questionnaire, the partner's read-only view, the staff
- * "Update case" pages and the case detail Forms tab. Where the answers come
- * from and what a submit does are props: see ./sectionForm.ts
- *
- * Step 4 of 6 - Your Individual Assets
- * Stack: Next.js (App Router) + react-hook-form + zod + lucide-react + Tailwind
- *
- * DATA FLOW
- *   1. LOAD     useQuestionnaire -> GET /cases/{caseId}/section/{section}
- *                               -> fromApi() -> reset(form values)
- *   2. EDIT     react-hook-form holds the answers; each asset list is a useFieldArray
- *   3. VALIDATE individualAssetsSchema (below) through zodResolver, on "Save & continue" only
- *   4. EXTRACT  toPayload(): the flat object the API expects, every list included
- *   5. SAVE     useQuestionnaire.save() -> POST /cases/{caseId}/questionnaire/individual-assets
- *   6. NAVIGATE save() raises the saved toast, whose countdown moves to the next step
- *
- * The page is seven cards of the same shape: a yes/no question, and a list of
- * rows that opens when the answer is yes. Everything it needs is in this file.
- */
 
 import React from "react";
 import Link from "next/link";
@@ -71,13 +49,19 @@ type Option = { value: string; label: string };
 
 const PROPERTY_TYPES: Option[] = [
   { value: "House", label: "House" },
-  { value: "Flat", label: "Flat" },
-  { value: "Commercial", label: "Commercial" },
+  { value: "Flat", label: "Flat / Apartment" },
+  { value: "Commercial", label: "Commercial property" },
+  { value: "Land", label: "Land / Building plot" },
+  { value: "Agricultural", label: "Agricultural / Farm property" },
+  { value: "HolidayHome", label: "Holiday home" },
+  { value: "BuyToLet", label: "Buy-to-let / Rental property" },
+  { value: "Other", label: "Other" },
 ];
 
 const OWNERSHIP_MODES: Option[] = [
   { value: "Solely", label: "Solely Owned" },
   { value: "Jointly", label: "Jointly Owned (with family, business partners, etc.)" },
+  { value: "Other", label: "Other (please specify)" },
 ];
 
 const YES_NO_OPTIONS: Option[] = [
@@ -292,21 +276,39 @@ const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
 const realEstateRow = rowShape({
   addressLine1: requiredText("Address line 1", 160),
   addressLine2: optionalText(160),
-  postcode: requiredText("Postcode", 16),
+  city: requiredText("Town / City", 100),
+  region: optionalText(100),
+  postcode: requiredText("Postcode / ZIP code", 16),
+  country: requiredText("Country", 100),
   propertyType: requiredChoice("the property type"),
+  propertyTypeOther: optionalText(120),
   value: optionalText(20),
   valueUnknown: z.boolean(),
   mortgageBalance: optionalAmount("Mortgage balance"),
   earlyPenalty: optionalAmount("Early penalty charges"),
   ownershipShare: optionalAmount("Ownership share"),
-  ownershipMode: optionalText(60),
+  ownershipMode: requiredChoice("who owns this property"),
+  ownershipModeOther: optionalText(200),
   coOwnerDetails: optionalText(500),
   thirdPartyInterest: optionalText(60),
   thirdPartyDetail: optionalText(500),
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
-  .superRefine(checkValueOrUnsure("Enter the property value", "value"));
+  .superRefine(checkValueOrUnsure("Enter the property value", "value"))
+  .superRefine((row, ctx) => {
+    // Choosing "Other" asks the person to say what they mean.
+    if (row.propertyType === "Other" && !row.propertyTypeOther?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["propertyTypeOther"], message: "Enter the property type" });
+    }
+    if (row.ownershipMode === "Other" && !row.ownershipModeOther?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ownershipModeOther"],
+        message: "Describe how this property is owned",
+      });
+    }
+  });
 
 const savingsRow = rowShape({
   institution: requiredText("The bank or institution", 120),
@@ -430,14 +432,19 @@ const blankRealEstate = () => ({
   id: makeId("re"),
   addressLine1: "",
   addressLine2: "",
+  city: "",
+  region: "",
   postcode: "",
+  country: "",
   propertyType: "",
+  propertyTypeOther: "",
   value: "",
   valueUnknown: false,
   mortgageBalance: "",
   earlyPenalty: "",
   ownershipShare: "",
   ownershipMode: "",
+  ownershipModeOther: "",
   coOwnerDetails: "",
   thirdPartyInterest: "",
   thirdPartyDetail: "",
@@ -546,14 +553,19 @@ export function fromApi(saved: Record<string, unknown> | undefined): AssetsForm 
       id: text(row.id) || makeId("re"),
       addressLine1: text(row.addressLine1),
       addressLine2: text(row.addressLine2),
+      city: text(row.city),
+      region: text(row.region),
       postcode: text(row.postcode),
+      country: text(row.country),
       propertyType: text(row.propertyType),
+      propertyTypeOther: text(row.propertyTypeOther),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
       mortgageBalance: text(row.mortgageBalance),
       earlyPenalty: text(row.earlyPenalty),
       ownershipShare: text(row.ownershipShare),
       ownershipMode: text(row.ownershipMode),
+      ownershipModeOther: text(row.ownershipModeOther),
       coOwnerDetails: text(row.coOwnerDetails),
       thirdPartyInterest: text(row.thirdPartyInterest),
       thirdPartyDetail: text(row.thirdPartyDetail),
@@ -1418,7 +1430,8 @@ export default function IndividualAssetsForm({
 
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+          {/* Read-only while the partner reviews or edits (submitDisabled). */}
+          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
           {/* -------------------- 1. Property & real estate -------------------- */}
           <Category
             index={0}
@@ -1457,19 +1470,49 @@ export default function IndividualAssetsForm({
                     />
                   </RowGrid>
 
-                  <RowGrid columns="sm:grid-cols-3">
+                  <RowGrid columns="sm:grid-cols-2">
+                    <RowText
+                      form={form}
+                      path={`${rowPath}.city` as Path}
+                      placeholder="Town / City"
+                    />
+                    <RowText
+                      form={form}
+                      path={`${rowPath}.region` as Path}
+                      placeholder="State / Region (optional)"
+                    />
+                  </RowGrid>
+
+                  <RowGrid columns="sm:grid-cols-2">
                     <RowText
                       form={form}
                       path={`${rowPath}.postcode` as Path}
-                      placeholder="Postcode"
+                      placeholder="Postcode / ZIP code"
                     />
-                    <RowSelect
+                    <RowText
                       form={form}
-                      path={`${rowPath}.propertyType` as Path}
-                      placeholder="Property type"
-                      options={PROPERTY_TYPES}
-                      value={current?.propertyType ?? ""}
+                      path={`${rowPath}.country` as Path}
+                      placeholder="Country"
                     />
+                  </RowGrid>
+
+                  <RowGrid columns="sm:grid-cols-2">
+                    <div className="w-full space-y-3.5">
+                      <RowSelect
+                        form={form}
+                        path={`${rowPath}.propertyType` as Path}
+                        placeholder="Property type"
+                        options={PROPERTY_TYPES}
+                        value={current?.propertyType ?? ""}
+                      />
+                      {current?.propertyType === "Other" && (
+                        <RowText
+                          form={form}
+                          path={`${rowPath}.propertyTypeOther` as Path}
+                          placeholder="Please specify the property type"
+                        />
+                      )}
+                    </div>
                     <RowValue
                       form={form}
                       rowPath={rowPath}
@@ -1505,14 +1548,23 @@ export default function IndividualAssetsForm({
                   </RowGrid>
 
                   <RowGrid columns="sm:grid-cols-2">
-                    <RowSelect
-                      form={form}
-                      path={`${rowPath}.ownershipMode` as Path}
-                      placeholder="Ownership mode"
-                      options={OWNERSHIP_MODES}
-                      info={TIPS.ownershipMode}
-                      value={current?.ownershipMode ?? ""}
-                    />
+                    <div className="w-full space-y-3.5">
+                      <RowSelect
+                        form={form}
+                        path={`${rowPath}.ownershipMode` as Path}
+                        placeholder="Who owns this property?"
+                        options={OWNERSHIP_MODES}
+                        info={TIPS.ownershipMode}
+                        value={current?.ownershipMode ?? ""}
+                      />
+                      {current?.ownershipMode === "Other" && (
+                        <RowText
+                          form={form}
+                          path={`${rowPath}.ownershipModeOther` as Path}
+                          placeholder="Please specify, e.g. held in trust, company-owned"
+                        />
+                      )}
+                    </div>
                     <RowSelect
                       form={form}
                       path={`${rowPath}.thirdPartyInterest` as Path}

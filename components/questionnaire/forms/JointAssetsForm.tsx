@@ -82,8 +82,19 @@ const LIVING_ARRANGEMENTS: { value: string; label: string; icon: React.ElementTy
 
 const PROPERTY_TYPES: Option[] = [
   { value: "House", label: "House" },
-  { value: "Flat", label: "Flat" },
-  { value: "Commercial", label: "Commercial" },
+  { value: "Flat", label: "Flat / Apartment" },
+  { value: "Commercial", label: "Commercial property" },
+  { value: "Land", label: "Land / Building plot" },
+  { value: "Agricultural", label: "Agricultural / Farm property" },
+  { value: "HolidayHome", label: "Holiday home" },
+  { value: "BuyToLet", label: "Buy-to-let / Rental property" },
+  { value: "Other", label: "Other" },
+];
+
+const OWNERSHIP_MODES: Option[] = [
+  { value: "Solely", label: "Solely Owned" },
+  { value: "Jointly", label: "Jointly Owned (with family, business partners, etc.)" },
+  { value: "Other", label: "Other (please specify)" },
 ];
 
 const THIRD_PARTY_OPTIONS: Option[] = [
@@ -275,13 +286,20 @@ const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
 const sharedRealEstateRow = rowShape({
   addressLine1: requiredText("Address line 1", 160),
   addressLine2: optionalText(160),
-  postcode: requiredText("Postcode", 16),
+  city: requiredText("Town / City", 100),
+  region: optionalText(100),
+  postcode: requiredText("Postcode / ZIP code", 16),
+  country: requiredText("Country", 100),
   propertyType: requiredChoice("the property type"),
+  propertyTypeOther: optionalText(120),
   value: optionalText(20),
   valueUnknown: z.boolean(),
   mortgageBalance: optionalAmount("Mortgage balance"),
   earlyPenalty: optionalAmount("Early penalty charges"),
   ownershipPercentage: optionalAmount("Ownership percentage"),
+  ownershipMode: requiredChoice("who owns this property"),
+  ownershipModeOther: optionalText(200),
+  coOwnerDetails: optionalText(500),
   thirdPartyInterest: optionalText(60),
   thirdPartyDetail: optionalText(1000),
   ...treatmentShape,
@@ -289,7 +307,20 @@ const sharedRealEstateRow = rowShape({
   .superRefine(checkTreatment)
   .superRefine(
     checkValueOrUnsure("value", 'Enter the property value, or tick "I am unsure"'),
-  );
+  )
+  .superRefine((row, ctx) => {
+    // Choosing "Other" asks the couple to say what they mean.
+    if (row.propertyType === "Other" && !row.propertyTypeOther?.trim()) {
+      ctx.addIssue({ code: "custom", path: ["propertyTypeOther"], message: "Enter the property type" });
+    }
+    if (row.ownershipMode === "Other" && !row.ownershipModeOther?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ownershipModeOther"],
+        message: "Describe how this property is owned",
+      });
+    }
+  });
 
 const sharedSavingsRow = rowShape({
   accountHolder: requiredChoice("whose account this is"),
@@ -457,13 +488,20 @@ const blankRealEstate = () => ({
   id: makeId("sre"),
   addressLine1: "",
   addressLine2: "",
+  city: "",
+  region: "",
   postcode: "",
+  country: "",
   propertyType: "",
+  propertyTypeOther: "",
   value: "",
   valueUnknown: false,
   mortgageBalance: "",
   earlyPenalty: "",
   ownershipPercentage: "",
+  ownershipMode: "",
+  ownershipModeOther: "",
+  coOwnerDetails: "",
   thirdPartyInterest: "",
   thirdPartyDetail: "",
   ...blankTreatment,
@@ -573,13 +611,20 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       id: text(row.id) || makeId("sre"),
       addressLine1: text(row.addressLine1),
       addressLine2: text(row.addressLine2),
+      city: text(row.city),
+      region: text(row.region),
       postcode: text(row.postcode),
+      country: text(row.country),
       propertyType: text(row.propertyType),
+      propertyTypeOther: text(row.propertyTypeOther),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
       mortgageBalance: text(row.mortgageBalance),
       earlyPenalty: text(row.earlyPenalty),
       ownershipPercentage: text(row.ownershipPercentage),
+      ownershipMode: text(row.ownershipMode),
+      ownershipModeOther: text(row.ownershipModeOther),
+      coOwnerDetails: text(row.coOwnerDetails),
       thirdPartyInterest: text(row.thirdPartyInterest),
       thirdPartyDetail: text(row.thirdPartyDetail),
       ...treatmentFrom(row),
@@ -1533,26 +1578,63 @@ export default function JointAssetsForm({
                     />
                   </RowGrid>
 
-                  <RowGrid columns="sm:grid-cols-3 items-start">
+                  <RowGrid columns="sm:grid-cols-2">
                     <input
                       type="text"
                       required
-                      placeholder="Postcode"
+                      placeholder="Town / City"
+                      className={inputClass()}
+                      {...register(`${rowPath}.city` as Path)}
+                    />
+                    <input
+                      type="text"
+                      placeholder="State / Region (Optional)"
+                      className={inputClass()}
+                      {...register(`${rowPath}.region` as Path)}
+                    />
+                  </RowGrid>
+
+                  <RowGrid columns="sm:grid-cols-2">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Postcode / ZIP Code"
                       className={inputClass()}
                       {...register(`${rowPath}.postcode` as Path)}
                     />
-                    <select
+                    <input
+                      type="text"
                       required
+                      placeholder="Country"
                       className={inputClass()}
-                      {...register(`${rowPath}.propertyType` as Path)}
-                    >
-                      <option value="">Property Type</option>
-                      {PROPERTY_TYPES.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                      {...register(`${rowPath}.country` as Path)}
+                    />
+                  </RowGrid>
+
+                  <RowGrid columns="sm:grid-cols-2 items-start">
+                    <div className="w-full space-y-3.5">
+                      <select
+                        required
+                        className={inputClass()}
+                        {...register(`${rowPath}.propertyType` as Path)}
+                      >
+                        <option value="">Property Type</option>
+                        {PROPERTY_TYPES.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                      {current?.propertyType === "Other" && (
+                        <input
+                          type="text"
+                          required
+                          placeholder="Please specify the property type"
+                          className={inputClass()}
+                          {...register(`${rowPath}.propertyTypeOther` as Path)}
+                        />
+                      )}
+                    </div>
                     <RowValue
                       form={form}
                       rowPath={rowPath}
@@ -1597,7 +1679,39 @@ export default function JointAssetsForm({
                     </div>
                   </RowGrid>
 
-                  <div className="mb-3.5">
+                  <RowGrid columns="sm:grid-cols-2 items-start">
+                    <div className="w-full space-y-3.5">
+                      <div className="relative w-full">
+                        <select
+                          required
+                          className={inputClass(
+                            `appearance-none pr-10 cursor-pointer ${
+                              current?.ownershipMode
+                                ? "text-slate-900 font-medium"
+                                : "text-slate-400"
+                            }`,
+                          )}
+                          {...register(`${rowPath}.ownershipMode` as Path)}
+                        >
+                          <option value="">Who owns this property?</option>
+                          {OWNERSHIP_MODES.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                      </div>
+                      {current?.ownershipMode === "Other" && (
+                        <input
+                          type="text"
+                          required
+                          placeholder="Please specify, e.g. held in trust, company-owned"
+                          className={inputClass()}
+                          {...register(`${rowPath}.ownershipModeOther` as Path)}
+                        />
+                      )}
+                    </div>
                     <div className="relative w-full">
                       <select
                         required
@@ -1623,7 +1737,15 @@ export default function JointAssetsForm({
                         <Tooltip text={TIPS.thirdParty} />
                       </div>
                     </div>
-                  </div>
+                  </RowGrid>
+
+                  {current?.ownershipMode === "Jointly" && (
+                    <textarea
+                      placeholder="Specify co-owner names, shares, and relationship."
+                      className={textareaClass(false, "mb-3.5")}
+                      {...register(`${rowPath}.coOwnerDetails` as Path)}
+                    />
+                  )}
 
                   {current?.thirdPartyInterest === "Yes" && (
                     <textarea

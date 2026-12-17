@@ -439,10 +439,11 @@ export default function AppSidebar() {
     workflowStatus,
     paymentCompleted,
     paymentStatus,
+    invitedUser,
   } = useSelector((state: RootState) => state.cases);
 
   const user = useSelector((state: RootState) => state.auth.user);
-  const { lockedOut } = useJointSectionStatus();
+  const { lockedOut, isOwner } = useJointSectionStatus();
 
   const pathname = usePathname();
   const activeLeaf = activeLeafFromPath(pathname);
@@ -523,15 +524,21 @@ export default function AppSidebar() {
     status?.partnerInformation?.locked ||
     status?.jointInformation?.locked,
   );
-  // The partner who sent the request (or whose partner is editing it) waits:
-  // all four agreement steps are locked until it comes back.
-  const senderLocked = lockedOut && !bothApproved;
-  const LOCK_REASON = senderLocked
-    ? "Locked while your partner reviews"
-    : "Locked - both partners have confirmed the agreement";
+  // The partner who sent the request (or whose partner is editing it) waits.
+  // Their steps stay open so they can read every form; the forms themselves
+  // are read-only until the agreement comes back.
+  const readOnlyWhileReviewed = lockedOut && !bothApproved;
+  const LOCK_REASON = "Locked - both partners have confirmed the agreement";
   const lockedSubtitle = "Confirmed and locked";
+  const reviewSubtitle = "Read-only while your partner reviews";
 
-  const agreementStepLocked = caseLocked || senderLocked;
+  const agreementStepLocked = caseLocked;
+
+  // The case owner fills the joint questionnaire in, but only once their
+  // partner has joined: the joint forms name both partners.
+  const jointWaitsForPartner =
+    isOwner && !(invitedUser as { _id?: unknown } | null | undefined)?._id;
+  const JOINT_WAIT_REASON = "Opens once your partner has joined the case";
 
   const isLeafLocked = (leafId: string) =>
     caseLocked || (!isPaymentDone && leafId !== "personal-info");
@@ -590,7 +597,9 @@ export default function AppSidebar() {
                 title: "My Questionnaire",
                 subtitle: caseLocked
                   ? lockedSubtitle
-                  : `${myDoneCount} of ${MY_LEAF_IDS.length} complete`,
+                  : readOnlyWhileReviewed
+                    ? reviewSubtitle
+                    : `${myDoneCount} of ${MY_LEAF_IDS.length} complete`,
                 progress: caseLocked
                   ? undefined
                   : { done: myDoneCount, total: MY_LEAF_IDS.length },
@@ -634,12 +643,16 @@ export default function AppSidebar() {
                 title: "Joint Questionnaire",
                 subtitle: caseLocked
                   ? lockedSubtitle
-                  : `${jointDoneCount} of ${JOINT_LEAF_IDS.length} complete`,
+                  : jointWaitsForPartner
+                    ? "Waiting for your partner to join"
+                    : readOnlyWhileReviewed
+                    ? reviewSubtitle
+                    : `${jointDoneCount} of ${JOINT_LEAF_IDS.length} complete`,
                 progress: caseLocked
                   ? undefined
                   : { done: jointDoneCount, total: JOINT_LEAF_IDS.length },
-                locked: agreementStepLocked,
-                lockReason: LOCK_REASON,
+                locked: agreementStepLocked || jointWaitsForPartner,
+                lockReason: caseLocked ? LOCK_REASON : JOINT_WAIT_REASON,
                 isLeafDone: (id: string) => isLeafDone(id, jointInformation),
                 isLeafLocked,
                 leafLockReason,
@@ -663,7 +676,8 @@ export default function AppSidebar() {
                 subtitle: finalSubtitle,
                 href: "/dashboard/final-review-confirmation",
                 active: isFinalReview,
-                locked: senderLocked,
+                // Never locked: the partner who submitted can still read it.
+                locked: false,
                 lockReason: LOCK_REASON,
               },
             ],
