@@ -21,6 +21,7 @@ import Axios from "@/lib/ApiConfig";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
 import { UserCheck, ShieldAlert } from "lucide-react";
+import CaseDocuments from "@/components/caseShared/CaseDocuments";
 import type { Props } from "@/types/case-detail/tabs/cm-actions-tabs";
 
 const NOTE_CATEGORIES = [
@@ -291,6 +292,17 @@ export default function AdminActionsTab({
         </CardContent>
       </Card>
 
+      {caseId && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-bold">2. Case Documents</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CaseDocuments basePath={`/case-manager/${caseId}`} canUpload />
+          </CardContent>
+        </Card>
+      )}
+
       {/* Add Note */}
 
       <Card>
