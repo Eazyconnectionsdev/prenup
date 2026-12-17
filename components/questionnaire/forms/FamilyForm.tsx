@@ -39,7 +39,15 @@ import {
   TriangleAlert,
   UsersRound,
 } from "lucide-react";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import {
+  BoxedField,
+  DownwardSelect,
+  SectionSubHeading,
+  Tooltip,
+  WrappedInput,
+  boxedInputClasses,
+  boxedTextareaClasses,
+} from "@/components/questionnaire/QuestionnaireUI";
 import {
   pageInnerClass,
   pageShellClass,
@@ -357,9 +365,25 @@ function QuestionLabel({
 }
 
 /** A small label above a control inside a list row. */
-function FieldLabel({ children }: { children: React.ReactNode }) {
+function FieldLabel({
+  children,
+  required,
+  htmlFor,
+}: {
+  children: React.ReactNode;
+  required?: boolean;
+  htmlFor?: string;
+}) {
   return (
-    <span className="mb-1.5 block text-[12.5px] font-semibold text-slate-700">{children}</span>
+    <label
+      htmlFor={htmlFor}
+      className="mb-2 flex items-center text-[13.5px] font-bold text-slate-900 leading-snug"
+    >
+      <span>
+        {children}
+        {required && <span className="ml-1 text-red-500 font-bold">*</span>}
+      </span>
+    </label>
   );
 }
 
@@ -370,11 +394,13 @@ function FieldLabel({ children }: { children: React.ReactNode }) {
 function RadioCard({
   id,
   label,
+  value,
   checked,
   registration,
 }: {
   id: string;
   label: string;
+  value?: string;
   checked: boolean;
   registration: UseFormRegisterReturn;
 }) {
@@ -387,7 +413,7 @@ function RadioCard({
           : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
       }`}
     >
-      <input type="radio" id={id} value={label} className="sr-only" {...registration} />
+      <input type="radio" id={id} value={value ?? label} className="sr-only" {...registration} />
       <span
         className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${
           checked
@@ -580,6 +606,8 @@ export default function FamilyForm({
     hasPriorRelationship,
     watchedPriors,
     hasLivingChildren,
+    watchedChildren,
+    futureParentalIntentions,
     hasFamilyPets,
     hasOtherDependants,
   ] = useWatch({
@@ -588,6 +616,8 @@ export default function FamilyForm({
       "hasPriorRelationship",
       "priorRelationships",
       "hasLivingChildren",
+      "children",
+      "futureParentalIntentions",
       "hasFamilyPets",
       "hasOtherDependants",
     ],
@@ -624,7 +654,7 @@ export default function FamilyForm({
               </h1>
             </div>
 
-            <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
+            <p className="mt-2 sm:pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
               {description ?? FAMILY_DESCRIPTION}
             </p>
           </div>
@@ -650,6 +680,7 @@ export default function FamilyForm({
                     key={option.value}
                     id={`prior_${option.value}`}
                     label={option.label}
+                    value={option.value}
                     checked={hasPriorRelationship === option.value}
                     registration={register("hasPriorRelationship", {
                       // Answering "yes" opens the list with one entry ready to fill;
@@ -684,10 +715,15 @@ export default function FamilyForm({
                           rowErrors ? "border-rose-300" : "border-slate-200"
                         }`}
                       >
-                        <div className="mb-3 flex items-center justify-between">
-                          <span className="text-[0.8rem] font-bold uppercase tracking-wide text-slate-500">
-                            Previous relationship {index + 1}
-                          </span>
+                        <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[12px] font-bold text-[#6366F1]">
+                              {index + 1}
+                            </span>
+                            <span className="text-[13.5px] font-bold text-slate-900">
+                              Previous relationship
+                            </span>
+                          </div>
                           {index > 0 && (
                             <button
                               type="button"
@@ -700,20 +736,28 @@ export default function FamilyForm({
                           )}
                         </div>
 
-                        <div className="grid grid-cols-1 gap-3.5">
+                        <SectionSubHeading first>RELATIONSHIP DETAILS</SectionSubHeading>
+                        <div className="grid grid-cols-1 gap-3">
                           <div>
-                            <FieldLabel>Please select the situation that applies</FieldLabel>
-                            <select
-                              className={inputClass(!!rowErrors?.situation)}
-                              {...register(`priorRelationships.${index}.situation`)}
-                            >
-                              <option value="">Select an option...</option>
-                              {PRIOR_SITUATION_OPTIONS.map((option) => (
-                                <option key={option} value={option}>
-                                  {option}
-                                </option>
-                              ))}
-                            </select>
+                            <DownwardSelect
+                              label="Please select the situation that applies"
+                              required
+                              name={`priorRelationships.${index}.situation`}
+                              value={watchedPriors?.[index]?.situation ?? ""}
+                              onChange={(next) =>
+                                setValue(`priorRelationships.${index}.situation`, next, {
+                                  shouldDirty: true,
+                                  shouldTouch: true,
+                                  shouldValidate: form.formState.submitCount > 0,
+                                })
+                              }
+                              options={PRIOR_SITUATION_OPTIONS.map((option) => ({
+                                value: option,
+                                label: option,
+                              }))}
+                              placeholder="Select an option..."
+                              hasError={!!rowErrors?.situation}
+                            />
                             <FieldError
                               path={`priorRelationships.${index}.situation`}
                               error={rowErrors?.situation?.message}
@@ -721,51 +765,54 @@ export default function FamilyForm({
                           </div>
 
                           <div>
-                            <FieldLabel>
-                              Briefly provide the approximate date and any relevant details
-                            </FieldLabel>
-                            <textarea
-                              rows={2}
-                              maxLength={1500}
-                              placeholder="Optional details..."
-                              className={`${inputClass(false)} h-auto py-3`}
-                              {...register(`priorRelationships.${index}.details`)}
+                            <BoxedField label="Briefly provide the approximate date and any relevant details (optional)">
+                              <textarea
+                                rows={2}
+                                maxLength={1500}
+                                placeholder="Optional details..."
+                                className={boxedTextareaClasses}
+                                {...register(`priorRelationships.${index}.details`)}
+                              />
+                            </BoxedField>
+                          </div>
+
+                          <div>
+                            <DownwardSelect
+                              label="Are there any financial orders or ongoing financial obligations from this relationship?"
+                              name={`priorRelationships.${index}.financialObligations`}
+                              value={watchedPriors?.[index]?.financialObligations ?? ""}
+                              onChange={(next) =>
+                                setValue(`priorRelationships.${index}.financialObligations`, next, {
+                                  shouldDirty: true,
+                                  shouldTouch: true,
+                                })
+                              }
+                              options={YES_NO_NOT_SURE.map((option) => ({
+                                value: option,
+                                label: option,
+                              }))}
+                              placeholder="Select an option..."
                             />
                           </div>
 
                           <div>
-                            <FieldLabel>
-                              Are there any financial orders or ongoing financial obligations from
-                              this relationship?
-                            </FieldLabel>
-                            <select
-                              className={inputClass(false)}
-                              {...register(`priorRelationships.${index}.financialObligations`)}
-                            >
-                              <option value="">Select an option...</option>
-                              {YES_NO_NOT_SURE.map((option) => (
-                                <option key={option} value={option}>
-                                  {option}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div>
-                            <FieldLabel>
-                              Were there any children from this previous relationship?
-                            </FieldLabel>
-                            <select
-                              className={inputClass(false)}
-                              {...register(`priorRelationships.${index}.childrenFromRelationship`)}
-                            >
-                              <option value="">Select an option...</option>
-                              {YES_NO_NOT_SURE.map((option) => (
-                                <option key={option} value={option}>
-                                  {option}
-                                </option>
-                              ))}
-                            </select>
+                            <DownwardSelect
+                              label="Were there any children from this previous relationship?"
+                              name={`priorRelationships.${index}.childrenFromRelationship`}
+                              value={watchedPriors?.[index]?.childrenFromRelationship ?? ""}
+                              onChange={(next) =>
+                                setValue(
+                                  `priorRelationships.${index}.childrenFromRelationship`,
+                                  next,
+                                  { shouldDirty: true, shouldTouch: true },
+                                )
+                              }
+                              options={YES_NO_NOT_SURE.map((option) => ({
+                                value: option,
+                                label: option,
+                              }))}
+                              placeholder="Select an option..."
+                            />
                           </div>
                         </div>
                       </div>
@@ -777,7 +824,7 @@ export default function FamilyForm({
                     onClick={() => addPrior(makePriorRelationshipRow())}
                     className="flex w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-indigo-400 bg-white/60 px-6 py-3 font-semibold text-indigo-600 transition hover:border-solid hover:border-indigo-600 hover:bg-indigo-50"
                   >
-                    + Add another previous relationship
+                    + Add Another Previous Relationship
                   </button>
                   <p className="mt-2 text-[12px] text-slate-500">
                     You can add an entry for each previous marriage or civil partnership.
@@ -833,7 +880,7 @@ export default function FamilyForm({
 
               {hasLivingChildren === "Yes" && (
                 <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-6">
-                  <div className="mb-4 flex items-center gap-2 text-[0.8rem] font-bold uppercase tracking-wide text-slate-500">
+                  <div className="mb-4 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#6366F1]">
                     <span>Children&apos;s details</span>
                     <Tooltip text={CHILDREN_DETAILS_TIP} />
                   </div>
@@ -843,18 +890,24 @@ export default function FamilyForm({
                     return (
                       <div
                         key={child.id}
-                        className={`mb-3 grid grid-cols-1 items-start gap-3.5 rounded-[10px] border bg-white p-4 sm:grid-cols-[2fr_1.5fr_2fr_auto] ${
+                        className={`mb-3 grid grid-cols-1 items-start gap-3 rounded-[10px] border bg-white p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1.5fr_2fr_auto] ${
                           rowErrors ? "border-rose-300" : "border-slate-200"
                         }`}
                       >
                         <div>
-                          <input
-                            type="text"
-                            placeholder="Child's full name"
-                            aria-label="Child's full name"
-                            className={inputClass(!!rowErrors?.fullName)}
-                            {...register(`children.${index}.fullName`)}
-                          />
+                          <BoxedField
+                            label="Child's full name"
+                            htmlFor={`child_fullName_${index}`}
+                            required
+                            hasError={!!rowErrors?.fullName}
+                          >
+                            <WrappedInput
+                              id={`child_fullName_${index}`}
+                              type="text"
+                              placeholder="Enter child's full name"
+                              {...register(`children.${index}.fullName`)}
+                            />
+                          </BoxedField>
                           <FieldError
                             path={`children.${index}.fullName`}
                             error={rowErrors?.fullName?.message}
@@ -862,12 +915,19 @@ export default function FamilyForm({
                         </div>
 
                         <div>
-                          <input
-                            type="date"
-                            aria-label="Child's date of birth"
-                            className={inputClass(!!rowErrors?.dob)}
-                            {...register(`children.${index}.dob`)}
-                          />
+                          <BoxedField
+                            label="Date of birth"
+                            htmlFor={`child_dob_${index}`}
+                            required
+                            hasError={!!rowErrors?.dob}
+                          >
+                            <input
+                              id={`child_dob_${index}`}
+                              type="date"
+                              className={boxedInputClasses}
+                              {...register(`children.${index}.dob`)}
+                            />
+                          </BoxedField>
                           <FieldError
                             path={`children.${index}.dob`}
                             error={rowErrors?.dob?.message}
@@ -875,18 +935,23 @@ export default function FamilyForm({
                         </div>
 
                         <div>
-                          <select
-                            aria-label="Parental relationship"
-                            className={inputClass(!!rowErrors?.parentalRelationship)}
-                            {...register(`children.${index}.parentalRelationship`)}
-                          >
-                            <option value="">Select parental relationship</option>
-                            {PARENTAL_RELATIONSHIP_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
+                          <DownwardSelect
+                            id={`child_rel_${index}`}
+                            label="Parental relationship"
+                            required
+                            name={`children.${index}.parentalRelationship`}
+                            value={watchedChildren?.[index]?.parentalRelationship ?? ""}
+                            onChange={(next) =>
+                              setValue(`children.${index}.parentalRelationship`, next, {
+                                shouldDirty: true,
+                                shouldTouch: true,
+                                shouldValidate: form.formState.submitCount > 0,
+                              })
+                            }
+                            options={PARENTAL_RELATIONSHIP_OPTIONS}
+                            placeholder="Select parental relationship"
+                            hasError={!!rowErrors?.parentalRelationship}
+                          />
                           <FieldError
                             path={`children.${index}.parentalRelationship`}
                             error={rowErrors?.parentalRelationship?.message}
@@ -897,7 +962,7 @@ export default function FamilyForm({
                           type="button"
                           onClick={() => removeChild(index)}
                           aria-label="Remove child"
-                          className="flex h-9 w-9 items-center justify-center justify-self-start rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-500"
+                          className="sm:mt-2 flex h-9 w-9 items-center justify-center justify-self-start rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-500"
                         >
                           <Trash2 className="h-[18px] w-[18px]" />
                         </button>
@@ -910,7 +975,7 @@ export default function FamilyForm({
                     onClick={() => addChild(makeChildRow())}
                     className="flex w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-indigo-400 bg-white/60 px-6 py-3 font-semibold text-indigo-600 transition hover:border-solid hover:border-indigo-600 hover:bg-indigo-50"
                   >
-                    + Add child
+                    + Add Another Child
                   </button>
                 </div>
               )}
@@ -926,20 +991,21 @@ export default function FamilyForm({
                 <QuestionLabel htmlFor="futureParentalIntentions" info={FUTURE_PLANS_TOOLTIP}>
                   {FUTURE_PLANS_QUESTION}
                 </QuestionLabel>
-                <select
+                <DownwardSelect
                   id="futureParentalIntentions"
-                  className={inputClass(!!errors.futureParentalIntentions)}
-                  {...register("futureParentalIntentions")}
-                >
-                  <option value="" disabled>
-                    Select an option...
-                  </option>
-                  {PARENTAL_INTENTION_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  name="futureParentalIntentions"
+                  value={futureParentalIntentions ?? ""}
+                  onChange={(next) =>
+                    setValue("futureParentalIntentions", next, {
+                      shouldDirty: true,
+                      shouldTouch: true,
+                      shouldValidate: form.formState.submitCount > 0,
+                    })
+                  }
+                  options={PARENTAL_INTENTION_OPTIONS}
+                  placeholder="Select an option..."
+                  hasError={!!errors.futureParentalIntentions}
+                />
                 <FieldError
                   path="futureParentalIntentions"
                   error={errors.futureParentalIntentions?.message}
@@ -967,14 +1033,15 @@ export default function FamilyForm({
 
                 {hasFamilyPets === "Yes" && (
                   <div className="mt-4">
-                    <FieldLabel>{PETS_DETAIL_LABEL}</FieldLabel>
-                    <textarea
-                      rows={3}
-                      maxLength={1500}
-                      placeholder="For example, type of pet and your intended care arrangements..."
-                      className={`${inputClass(!!errors.petsDetails)} h-auto py-3`}
-                      {...register("petsDetails")}
-                    />
+                    <BoxedField label={PETS_DETAIL_LABEL} required hasError={!!errors.petsDetails}>
+                      <textarea
+                        rows={3}
+                        maxLength={1500}
+                        placeholder="For example, type of pet and your intended care arrangements..."
+                        className={boxedTextareaClasses}
+                        {...register("petsDetails")}
+                      />
+                    </BoxedField>
                     <FieldError path="petsDetails" error={errors.petsDetails?.message} />
                   </div>
                 )}
@@ -1007,14 +1074,18 @@ export default function FamilyForm({
 
               {hasOtherDependants === "Yes" && (
                 <div className="mt-4">
-                  <FieldLabel>{DEPENDANTS_DETAIL_LABEL}</FieldLabel>
-                  <textarea
-                    rows={3}
-                    maxLength={1500}
-                    placeholder="Optional details..."
-                    className={`${inputClass(!!errors.dependantsDetails)} h-auto py-3`}
-                    {...register("dependantsDetails")}
-                  />
+                  <BoxedField
+                    label={`${DEPENDANTS_DETAIL_LABEL} (optional)`}
+                    hasError={!!errors.dependantsDetails}
+                  >
+                    <textarea
+                      rows={3}
+                      maxLength={1500}
+                      placeholder="Optional details..."
+                      className={boxedTextareaClasses}
+                      {...register("dependantsDetails")}
+                    />
+                  </BoxedField>
                   <FieldError path="dependantsDetails" error={errors.dependantsDetails?.message} />
                 </div>
               )}
@@ -1031,9 +1102,9 @@ export default function FamilyForm({
                   onClick={() => {
                     if (typeof window !== "undefined") window.location.href = exitHref;
                   }}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </button>
               ) : (
                 <span />
@@ -1059,7 +1130,7 @@ export default function FamilyForm({
                   </p>
                 )}
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   {stepInfo && (
                     <Link
                       href={stepInfo.prevPath || PREVIOUS_STEP}
@@ -1081,7 +1152,7 @@ export default function FamilyForm({
                     className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                   </button>
                 </div>
               </div>

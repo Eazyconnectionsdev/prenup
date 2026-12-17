@@ -40,7 +40,6 @@ import {
   Baby,
   Briefcase,
   CalendarClock,
-  ChevronDown,
   FileSignature,
   Gem,
   Gift,
@@ -61,7 +60,15 @@ import { AppDispatch, RootState } from "@/store/store";
 import { getCasesDetails } from "@/store/asyncThunk/casesThunk";
 import { useJointSectionStatus } from "@/hooks/useJointSectionStatus";
 import { JointStatusBanner } from "@/components/joint/JointStatusBanner";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import {
+  BoxedField,
+  DownwardSelect,
+  FieldQuestionLabel,
+  SectionSubHeading,
+  Tooltip,
+  WrappedInput,
+  boxedTextareaClasses,
+} from "@/components/questionnaire/QuestionnaireUI";
 import { partyName } from "@/lib/partyNames";
 import FillDummyDataButton from "@/components/dev/FillDummyDataButton";
 import { dummyMatrimonialAgreement } from "@/lib/dummyData/joint";
@@ -84,36 +91,36 @@ type Choice = { value: string; title: string; desc: string };
 const FUTURE_ASSETS_OPTIONS: Choice[] = [
   {
     value: "SeparateToAcquirer",
-    title: "Keep them with whoever acquires them",
-    desc: "They must remain entirely the separate property or sole liability of the person who acquires them.",
+    title: "Keep individually acquired assets and debts separate",
+    desc: "We would like assets and debts acquired individually by either partner to remain that person's separate assets or liabilities.",
   },
   {
     value: "FamilyUseJoint",
-    title: "Family-use assets joint, everything else separate",
-    desc: "Assets acquired specifically for family use (for example, a family home) will be treated as joint marital assets, while all other assets and liabilities remain separate.",
+    title: "Share family-use assets; keep everything else separate",
+    desc: "We would like assets acquired for shared family use, such as a family home, to be treated as shared. Other individually acquired assets and debts would remain separate.",
   },
   {
     value: "PooledEqually",
-    title: "Pool and share everything equally",
-    desc: "They will be pooled automatically and shared equally (50/50) as joint marital assets/debts.",
+    title: "Pool and share assets equally",
+    desc: "We would like assets acquired during the marriage to be pooled and shared equally (50/50). Debts would be treated separately according to the arrangements agreed between us.",
   },
   {
     value: "Custom",
-    title: "Other",
-    desc: "We want to write a custom rule for future assets and debts.",
+    title: "Other arrangement",
+    desc: "We would like to specify a different arrangement for future assets and debts.",
   },
 ];
 
 const FUTURE_GIFTS_OPTIONS: Choice[] = [
   {
     value: "SeparateToRecipient",
-    title: "Separate property of the recipient",
-    desc: "The gift will be considered a separate asset entirely for the person who receives it.",
+    title: "Separate Property of the Recipient",
+    desc: "The gift will remain separate property belonging to the person who receives it.",
   },
   {
     value: "JointEqually",
-    title: "Joint marital asset",
-    desc: "The gift will be treated as a joint marital asset shared equally between both of us.",
+    title: "Shared Asset",
+    desc: "The gift will be treated as a shared asset between both of you.",
   },
   {
     value: "Custom",
@@ -126,7 +133,7 @@ const INHERITANCE_OPTIONS: Choice[] = [
   {
     value: "NoneExpected",
     title: "No inheritance to record",
-    desc: "Neither of us expects an inheritance / Any future inheritance stays separate automatically.",
+    desc: "Neither of us has an inheritance to disclose at present.",
   },
   {
     value: "LogDetails",
@@ -139,12 +146,12 @@ const SPOUSAL_MAINTENANCE_OPTIONS: Choice[] = [
   {
     value: "MutualWaiver",
     title: "Mutual waiver — clean break",
-    desc: "We both completely waive the right to claim spousal maintenance from each other, ensuring an immediate financial clean break.",
+    desc: "We would like both partners to be financially independent, with neither seeking ongoing spousal maintenance, subject to applicable law and the court's powers.",
   },
   {
     value: "CareerSacrificeOnly",
     title: "Payable only where a career was sacrificed",
-    desc: "Spousal maintenance will be payable, but only to support a partner who sacrificed their career to raise our mutual children.",
+    desc: "We would like spousal maintenance to be considered where one partner has reduced earning capacity or additional financial needs, for example due to caring responsibilities, raising children or taking a career break.",
   },
   {
     value: "Custom",
@@ -155,37 +162,37 @@ const SPOUSAL_MAINTENANCE_OPTIONS: Choice[] = [
 
 const CRITICAL_ILLNESS_OPTIONS: Choice[] = [
   {
-    value: "TermsFixed",
-    title: "No — the terms stay fixed",
-    desc: "The terms of this agreement must remain fixed regardless of subsequent health changes.",
+    value: "NoSpecificReview",
+    title: "No – We do not wish to include a specific safeguard",
+    desc: "We would prefer our existing financial arrangements to remain unchanged, subject to applicable law and the court's powers.",
   },
   {
-    value: "Voidable",
-    title: "Yes — the agreement becomes voidable",
-    desc: "This agreement will become voidable, allowing the courts or the parties to renegotiate a fair distribution based on the new health and care needs.",
+    value: "ReviewAgreement",
+    title: "Yes – We would like the agreement to be reviewed",
+    desc: "We would like our financial arrangements to be reconsidered if either partner develops a serious illness or disability that significantly affects their financial circumstances or needs.",
   },
   {
     value: "Custom",
     title: "Other",
-    desc: "We want to define a specific custom safeguard for illness.",
+    desc: "We would like to specify a different safeguard or arrangement.",
   },
 ];
 
 const DEATH_WILLS_OPTIONS: Choice[] = [
   {
     value: "MirrorDivorce",
-    title: "Yes — our Wills will mirror this agreement",
-    desc: "Our intentions for asset splitting upon death will mirror our intentions for divorce.",
+    title: "Yes – Our Wills will reflect these arrangements",
+    desc: "We intend to make or update our Wills so that the provision we make for each other is consistent with the financial arrangements set out in this agreement, where appropriate.",
   },
   {
     value: "ProvideDifferently",
-    title: "No — we will provide for each other differently",
-    desc: "We intend to provide for each other differently in our Wills if we are happily married when one of us passes away.",
+    title: "No – We intend to make different arrangements in our Wills",
+    desc: "We intend to make different provisions for each other in our Wills, reflecting our wishes if we are still married when either of us dies.",
   },
   {
     value: "Unsure",
     title: "Other / Unsure at this stage",
-    desc: "We have not yet decided how our Wills should relate to this agreement.",
+    desc: "We have not yet decided how the arrangements in our Wills should relate to this agreement.",
   },
 ];
 
@@ -193,12 +200,12 @@ const REVIEW_TRIGGER_OPTIONS: Choice[] = [
   {
     value: "Never",
     title: "Never",
-    desc: "This agreement is intended to remain permanent unless overridden later.",
+    desc: "We do not currently wish to set specific review milestones.",
   },
   {
     value: "Standard",
     title: "Standard Life Milestones",
-    desc: "Review automatically during major marital timeline updates.",
+    desc: "We would like to review the agreement when selected life milestones occur.",
   },
   {
     value: "Custom",
@@ -208,10 +215,13 @@ const REVIEW_TRIGGER_OPTIONS: Choice[] = [
 ];
 
 const MILESTONE_OPTIONS = [
-  { value: "child_birth", label: "Upon the birth or adoption of a child" },
-  { value: "career_change", label: "Upon a significant change in health or career capability" },
-  { value: "5_year", label: "On our 5th Wedding Anniversary" },
-  { value: "10_year", label: "On our 10th Wedding Anniversary" },
+  { value: "child_birth", label: "Upon the birth or adoption of a child." },
+  {
+    value: "career_change",
+    label: "Following a significant change in health, employment or financial circumstances.",
+  },
+  { value: "5_year", label: "On our 5th wedding anniversary." },
+  { value: "10_year", label: "On our 10th wedding anniversary." },
 ];
 
 const INHERITANCE_TREATMENTS = [
@@ -228,63 +238,64 @@ const CURRENCIES = [
   { value: "EUR", label: "EUR (€)" },
   { value: "AUD", label: "AUD ($)" },
   { value: "CAD", label: "CAD ($)" },
+  { value: "Other", label: "Other" },
 ];
 
 /** The six questions that decide how complex the case is to review. */
 const COMPLEXITY_GATES: {
   key:
-    | "pregnancyOrAdoption"
-    | "sharedBusiness"
-    | "financialReliance"
-    | "coOwnedRealEstate"
-    | "highValueAssets"
-    | "priorDependents";
+  | "pregnancyOrAdoption"
+  | "sharedBusiness"
+  | "financialReliance"
+  | "coOwnedRealEstate"
+  | "highValueAssets"
+  | "priorDependents";
   tag: string;
   question: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  {
-    key: "pregnancyOrAdoption",
-    tag: "Pregnancy",
-    question:
-      "Is either of you currently pregnant, or actively pursuing adoption?",
-    icon: Baby,
-  },
-  {
-    key: "sharedBusiness",
-    tag: "Shared Commerce",
-    question: "Do you jointly own, operate or manage a business?",
-    icon: Briefcase,
-  },
-  {
-    key: "financialReliance",
-    tag: "Financial Reliance",
-    question:
-      "Is either of you financially dependent on the other, unable to work, or on extended sick leave?",
-    icon: HelpingHand,
-  },
-  {
-    key: "coOwnedRealEstate",
-    tag: "Co-Owned Real Estate",
-    question:
-      "Is your family home or another property jointly owned with someone outside your relationship?",
-    icon: Home,
-  },
-  {
-    key: "highValueAssets",
-    tag: "High-Value Threshold",
-    question:
-      "Do your combined worldwide net assets have an estimated value of £3 million or more?",
-    icon: Gem,
-  },
-  {
-    key: "priorDependents",
-    tag: "Prior Dependants",
-    question:
-      "Does a child from either of your current or previous relationships live with you, either full-time or part-time?",
-    icon: Users,
-  },
-];
+    {
+      key: "pregnancyOrAdoption",
+      tag: "Pregnancy",
+      question:
+        "Is either of you currently pregnant, or are either of you considering adoption?",
+      icon: Baby,
+    },
+    {
+      key: "sharedBusiness",
+      tag: "Shared Commerce",
+      question: "Do you jointly own, operate or manage a business?",
+      icon: Briefcase,
+    },
+    {
+      key: "financialReliance",
+      tag: "Financial Reliance",
+      question:
+        "Is either of you financially dependent on the other, unable to work, or experiencing an extended period away from work due to illness or other circumstances?",
+      icon: HelpingHand,
+    },
+    {
+      key: "coOwnedRealEstate",
+      tag: "Co-Owned Real Estate",
+      question:
+        "Is your family home or any other property jointly owned with someone outside your relationship, such as a family member or another third party?",
+      icon: Home,
+    },
+    {
+      key: "highValueAssets",
+      tag: "High-Value Threshold",
+      question:
+        "Do your combined worldwide net assets (total assets minus total liabilities) have an estimated value of £3 million or more?",
+      icon: Gem,
+    },
+    {
+      key: "priorDependents",
+      tag: "Prior Dependants",
+      question:
+        "Does either of you have a dependent child from a current or previous relationship who lives with you, either full-time or part-time?",
+      icon: Users,
+    },
+  ];
 
 const FUTURE_ASSETS_TOOLTIP = `Please consider how you would like assets and debts acquired by either of you during your marriage to be treated if you separate or divorce.
 
@@ -345,7 +356,7 @@ const TIPS = {
   review:
     "Regular reviews can help ensure that your agreement remains appropriate following significant life events.",
   treatment:
-    "This records your current intentions. Your independent solicitors will discuss whether the proposed arrangements are appropriate and legally workable.",
+    "Tell us how you would like this to be shared or divided under this agreement. Your independent solicitor will review whether your preference is appropriate and legally workable.",
   customTreatment:
     "Describe any bespoke arrangements you would like your independent solicitors to consider when preparing the draft agreement.",
   overview:
@@ -434,7 +445,9 @@ function checkTreatment(
   }
 }
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 const inheritanceEntry = z
   .object({
@@ -445,11 +458,21 @@ const inheritanceEntry = z
     // The amount may not be known yet; in GBP it is its own estimated value.
     originalAmount: optionalAmount("Inheritance amount"),
     originalCurrency: optionalText(10),
+    otherCurrency: optionalText(30),
     gbpEquivalent: optionalAmount("Estimated value (£)"),
     basisOfEstimate: optionalText(1000),
     ...treatmentShape,
   })
-  .superRefine(checkTreatment);
+  .superRefine((row, ctx) => {
+    if (row.originalCurrency === "Other" && !row.otherCurrency?.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["otherCurrency"],
+        message: "Specify the currency",
+      });
+    }
+    checkTreatment(row, ctx);
+  });
 
 const matrimonialAgreementSchema = z
   .object({
@@ -576,6 +599,7 @@ const blankInheritance = () => ({
   composition: "",
   originalAmount: "",
   originalCurrency: "GBP",
+  otherCurrency: "",
   gbpEquivalent: "",
   basisOfEstimate: "",
   treatment: "",
@@ -584,29 +608,28 @@ const blankInheritance = () => ({
   customText: "",
 });
 
-/** Every question starts on an answer, so nothing is blank to begin with. */
 const DEFAULT_FORM: MatrimonialForm = {
-  futureAssetsTreatment: "SeparateToAcquirer",
+  futureAssetsTreatment: "",
   customFutureAssets: "",
-  futureGiftsTreatment: "SeparateToRecipient",
+  futureGiftsTreatment: "",
   customFutureGifts: "",
-  inheritanceSelection: "NoneExpected",
+  inheritanceSelection: "",
   inheritanceEntries: [],
-  spousalMaintenanceIntention: "MutualWaiver",
+  spousalMaintenanceIntention: "",
   customSpousalMaintenance: "",
-  criticalIllnessSafeguard: "TermsFixed",
+  criticalIllnessSafeguard: "",
   customHealthSafeguards: "",
-  deathWillsAlignment: "MirrorDivorce",
-  reviewTriggerType: "Standard",
-  standardMilestones: ["child_birth", "career_change", "5_year", "10_year"],
+  deathWillsAlignment: "",
+  reviewTriggerType: "",
+  standardMilestones: [],
   customReviewTriggers: "",
   specialCircumstances: {
-    pregnancyOrAdoption: "No",
-    sharedBusiness: "No",
-    financialReliance: "No",
-    coOwnedRealEstate: "No",
-    highValueAssets: "No",
-    priorDependents: "No",
+    pregnancyOrAdoption: "",
+    sharedBusiness: "",
+    financialReliance: "",
+    coOwnedRealEstate: "",
+    highValueAssets: "",
+    priorDependents: "",
   },
   specialCircumstancesOverview: "",
 };
@@ -618,9 +641,15 @@ const DEFAULT_FORM: MatrimonialForm = {
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const choice = (value: unknown, fallback: string) =>
   typeof value === "string" && value ? value : fallback;
-const yesOrNo = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const yesOrNo = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
+const mapCriticalIllness = (value: unknown) => {
+  if (value === "TermsFixed") return "NoSpecificReview";
+  if (value === "Voidable") return "ReviewAgreement";
+  return choice(value, DEFAULT_FORM.criticalIllnessSafeguard);
+};
 
 /** `jointInformation.matrimonialAgreement` -> the form values. */
 function fromApi(saved: Record<string, unknown> | undefined): MatrimonialForm {
@@ -647,6 +676,7 @@ function fromApi(saved: Record<string, unknown> | undefined): MatrimonialForm {
       composition: text(row.composition),
       originalAmount: text(row.originalAmount),
       originalCurrency: text(row.originalCurrency) || "GBP",
+      otherCurrency: text(row.otherCurrency),
       gbpEquivalent: text(row.gbpEquivalent),
       basisOfEstimate: text(row.basisOfEstimate),
       treatment: text(row.treatment),
@@ -661,10 +691,7 @@ function fromApi(saved: Record<string, unknown> | undefined): MatrimonialForm {
     ),
     customSpousalMaintenance: text(saved.customSpousalMaintenance),
 
-    criticalIllnessSafeguard: choice(
-      saved.criticalIllnessSafeguard,
-      DEFAULT_FORM.criticalIllnessSafeguard,
-    ),
+    criticalIllnessSafeguard: mapCriticalIllness(saved.criticalIllnessSafeguard),
     customHealthSafeguards: text(saved.customHealthSafeguards),
 
     deathWillsAlignment: choice(saved.deathWillsAlignment, DEFAULT_FORM.deathWillsAlignment),
@@ -696,9 +723,11 @@ function toPayload(values: MatrimonialForm) {
   return {
     ...values,
     // A GBP inheritance amount is its own estimated pound value.
-    inheritanceEntries: values.inheritanceEntries.map((row) =>
-      row.originalCurrency === "GBP" ? { ...row, gbpEquivalent: row.originalAmount } : row,
-    ),
+    inheritanceEntries: values.inheritanceEntries.map((row) => ({
+      ...row,
+      gbpEquivalent: row.originalCurrency === "GBP" ? row.originalAmount : row.gbpEquivalent,
+      otherCurrency: row.originalCurrency === "Other" ? row.otherCurrency : "",
+    })),
     customFutureAssets:
       values.futureAssetsTreatment === "Custom" ? values.customFutureAssets : "",
     customFutureGifts:
@@ -781,21 +810,9 @@ const groupClasses =
 const labelClasses =
   "mb-3 block text-[14px] sm:text-[14.5px] font-bold text-slate-900 tracking-tight leading-relaxed";
 const helpClasses = "mb-3 text-[13px] text-slate-500 leading-relaxed";
-const subLabelClasses = "mb-2 block text-[13px] font-semibold text-slate-700";
-const nestedLabelClasses =
-  "mb-2 block text-xs font-semibold text-slate-500 uppercase tracking-wider";
 const captionClasses = "mt-2 text-xs text-slate-500 leading-relaxed";
-
-/** Every control on this page, which turns rose when its answer was refused. */
-const fieldClass = (hasError: boolean, extra = "") =>
-  [
-    "w-full rounded-xl border px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400",
-    "transition-all focus:bg-white focus:outline-none focus:ring-4 min-h-[46px]",
-    hasError
-      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
-      : "border-slate-200 bg-[#FBFBFE] focus:border-indigo-500 focus:ring-indigo-500/10",
-    extra,
-  ].join(" ");
+const noSpinnerClass =
+  "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
 
 /** The card badge colours, cycling green, orange, blue. */
 const SECTION_BADGES = [
@@ -865,9 +882,8 @@ function Question({
     <div className={groupClasses}>
       <div className="flex items-center gap-3.5 mb-3.5">
         <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${
-            SECTION_BADGES[index % SECTION_BADGES.length]
-          } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${SECTION_BADGES[index % SECTION_BADGES.length]
+            } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
         >
           {icon}
         </div>
@@ -907,16 +923,14 @@ function ChoiceCards({
           <label
             key={option.value}
             htmlFor={`${name}_${option.value}`}
-            className={`flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all duration-200 ${
-              selected
-                ? "border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/20 shadow-sm"
-                : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
-            }`}
+            className={`flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 transition-all duration-200 ${selected
+              ? "border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/20 shadow-sm"
+              : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+              }`}
           >
             <span
-              className={`relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
-              }`}
+              className={`relative mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
+                }`}
             >
               {selected && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
             </span>
@@ -958,11 +972,10 @@ function YesNoCards({
           <label
             key={option}
             htmlFor={`${name}_${option}`}
-            className={`relative flex min-h-[46px] cursor-pointer items-center justify-start gap-3 rounded-xl border px-4 py-3 text-sm transition-all duration-200 select-none ${
-              selected
-                ? "border-indigo-600 bg-indigo-50/30 text-indigo-950 ring-2 ring-indigo-500/20 shadow-sm font-bold"
-                : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50/60 font-semibold"
-            }`}
+            className={`relative flex min-h-[46px] cursor-pointer items-center justify-start gap-3 rounded-xl border px-4 py-3 text-sm transition-all duration-200 select-none ${selected
+              ? "border-indigo-600 bg-indigo-50/30 text-indigo-950 ring-2 ring-indigo-500/20 shadow-sm font-bold"
+              : "border-slate-200 bg-white text-slate-900 hover:border-slate-300 hover:bg-slate-50/60 font-semibold"
+              }`}
           >
             <input
               type="radio"
@@ -972,9 +985,8 @@ function YesNoCards({
               {...registration}
             />
             <span
-              className={`relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
-              }`}
+              className={`relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${selected ? "border-indigo-600 bg-white" : "border-slate-300 bg-white"
+                }`}
             >
               {selected && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
             </span>
@@ -1219,8 +1231,8 @@ export default function MatrimonialAgreementPage() {
             info={TIPS.futureAssets}
           >
             <label className={labelClasses}>
-              1. How should future assets or debts acquired in either of your sole names after the
-              marriage ceremony be treated if you separate?
+              1. How would you like assets and debts acquired individually by either of you during
+              your marriage to be treated if you separate?
             </label>
             <ChoiceCards
               name="futureAssetsTreatment"
@@ -1228,26 +1240,35 @@ export default function MatrimonialAgreementPage() {
               options={FUTURE_ASSETS_OPTIONS}
               registration={register("futureAssetsTreatment")}
             />
+            <FieldError
+              path="futureAssetsTreatment"
+              error={errors.futureAssetsTreatment?.message}
+              className="mt-2"
+            />
             {values.futureAssetsTreatment === "Custom" && (
               <NestedBlock>
-                <label htmlFor="customFutureAssets" className={nestedLabelClasses}>
-                  Custom Future Asset Allocation Rules:
-                </label>
-                <textarea
-                  id="customFutureAssets"
-                  rows={3}
+                <BoxedField
+                  label="CUSTOM FUTURE ASSET & DEBT ARRANGEMENTS"
+                  htmlFor="customFutureAssets"
                   required
-                  placeholder="Describe alternative asset routing configurations..."
-                  className={fieldClass(!!errors.customFutureAssets)}
-                  {...register("customFutureAssets")}
-                />
+                  hasError={!!errors.customFutureAssets}
+                >
+                  <textarea
+                    id="customFutureAssets"
+                    rows={3}
+                    required
+                    placeholder="Describe how you would like future assets and debts to be treated."
+                    className={boxedTextareaClasses}
+                    {...register("customFutureAssets")}
+                  />
+                </BoxedField>
                 <FieldError
                   path="customFutureAssets"
                   error={errors.customFutureAssets?.message}
                 />
                 <div className={captionClasses}>
-                  Describe how future assets should be managed (e.g., keeping individual
-                  investments separate but sharing any assets bought for family use).
+                  For example, you may wish to keep investments separate while sharing assets
+                  purchased for family use.
                 </div>
               </NestedBlock>
             )}
@@ -1261,8 +1282,8 @@ export default function MatrimonialAgreementPage() {
             info={TIPS.futureGifts}
           >
             <label className={labelClasses}>
-              2. If one of you is specifically gifted a significant item or sum of money by a third
-              party during the marriage, how should it be treated?
+              2. If either of you receives a significant gift of money or property from someone else
+              during the marriage, how would you like it to be treated?
             </label>
             <ChoiceCards
               name="futureGiftsTreatment"
@@ -1270,19 +1291,28 @@ export default function MatrimonialAgreementPage() {
               options={FUTURE_GIFTS_OPTIONS}
               registration={register("futureGiftsTreatment")}
             />
+            <FieldError
+              path="futureGiftsTreatment"
+              error={errors.futureGiftsTreatment?.message}
+              className="mt-2"
+            />
             {values.futureGiftsTreatment === "Custom" && (
               <NestedBlock>
-                <label htmlFor="customFutureGifts" className={nestedLabelClasses}>
-                  Custom Rules for Personal Gifts:
-                </label>
-                <textarea
-                  id="customFutureGifts"
-                  rows={3}
+                <BoxedField
+                  label="CUSTOM GIFT ARRANGEMENT"
+                  htmlFor="customFutureGifts"
                   required
-                  placeholder="Define exactly how third-party gifts should be treated if you separate..."
-                  className={fieldClass(!!errors.customFutureGifts)}
-                  {...register("customFutureGifts")}
-                />
+                  hasError={!!errors.customFutureGifts}
+                >
+                  <textarea
+                    id="customFutureGifts"
+                    rows={3}
+                    required
+                    placeholder="Describe how you would like gifts received during the marriage to be treated."
+                    className={boxedTextareaClasses}
+                    {...register("customFutureGifts")}
+                  />
+                </BoxedField>
                 <FieldError
                   path="customFutureGifts"
                   error={errors.customFutureGifts?.message}
@@ -1299,14 +1329,19 @@ export default function MatrimonialAgreementPage() {
             info={TIPS.inheritances}
           >
             <label className={labelClasses}>
-              3. Do either of you expect to receive a family inheritance, or do you have a pending
-              inheritance currently in probate?
+              3. Has either of you received, is expecting, or is currently waiting for an
+              inheritance?
             </label>
             <ChoiceCards
               name="inheritanceSelection"
               value={values.inheritanceSelection}
               options={INHERITANCE_OPTIONS}
               registration={inheritanceSelection}
+            />
+            <FieldError
+              path="inheritanceSelection"
+              error={errors.inheritanceSelection?.message}
+              className="mt-2"
             />
 
             {values.inheritanceSelection === "LogDetails" && (
@@ -1330,64 +1365,81 @@ export default function MatrimonialAgreementPage() {
                   return (
                     <div
                       key={row.id}
-                      className={`relative mb-3 rounded-lg border bg-white p-4 ${
-                        issueList.length > 0
-                          ? "border-rose-300 ring-1 ring-rose-200"
-                          : "border-[#E7E7F2]"
-                      }`}
+                      className={`relative mb-3 rounded-lg border bg-white p-4 ${issueList.length > 0
+                        ? "border-rose-300 ring-1 ring-rose-200"
+                        : "border-[#E7E7F2]"
+                        }`}
                     >
-                      <button
-                        type="button"
-                        aria-label="Remove inheritance entry"
-                        onClick={() => inheritances.remove(index)}
-                        className="absolute right-3 top-3 text-sm text-slate-400 transition hover:text-red-500"
-                      >
-                        ✕
-                      </button>
-
-                      <div className="mb-3.5 grid grid-cols-1 gap-3.5 pr-6 sm:grid-cols-2">
-                        <div>
-                          <label className={subLabelClasses}>Recipient Partner</label>
-                          <select
-                            required
-                            className={fieldClass(false)}
-                            {...register(`${rowPath}.recipientPartner` as Path)}
-                          >
-                            <option value="">Select Recipient</option>
-                            {recipientOptions.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
+                      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#EEF2FF] text-[11px] font-bold text-[#4F46E5]">
+                            {index + 1}
+                          </span>
+                          <span className="truncate text-[13.5px] font-bold text-slate-900">
+                            {current?.composition?.trim() || "Inheritance Entry"}
+                          </span>
                         </div>
+                        <button
+                          type="button"
+                          aria-label="Remove inheritance entry"
+                          onClick={() => inheritances.remove(index)}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-sm text-slate-400 transition hover:bg-red-50 hover:text-red-500 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </div>
 
-                        <div>
-                          <label className={subLabelClasses}>Inheritance Status</label>
-                          <select
-                            required
-                            className={fieldClass(false)}
-                            {...register(`${rowPath}.inheritanceStatus` as Path)}
-                          >
-                            <option value="">Select Status</option>
-                            <option value="FutureExpectation">Expected</option>
-                            <option value="PendingProbate">
-                              Pending (in probate or settlement)
-                            </option>
-                            <option value="Received">Received</option>
-                          </select>
-                        </div>
+                      <SectionSubHeading first>RECIPIENT &amp; STATUS</SectionSubHeading>
+                      <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <DownwardSelect
+                          name={`${rowPath}.recipientPartner`}
+                          label="Who has received or expects to receive the inheritance?"
+                          required
+                          value={current?.recipientPartner ?? ""}
+                          onChange={(next) =>
+                            setValue(`${rowPath}.recipientPartner` as Path, next, {
+                              shouldDirty: true,
+                              shouldTouch: true,
+                              shouldValidate: form.formState.submitCount > 0,
+                            })
+                          }
+                          options={recipientOptions}
+                          placeholder="Select Recipient"
+                        />
+
+                        <DownwardSelect
+                          name={`${rowPath}.inheritanceStatus`}
+                          label="Inheritance Status"
+                          required
+                          value={current?.inheritanceStatus ?? ""}
+                          onChange={(next) =>
+                            setValue(`${rowPath}.inheritanceStatus` as Path, next, {
+                              shouldDirty: true,
+                              shouldTouch: true,
+                              shouldValidate: form.formState.submitCount > 0,
+                            })
+                          }
+                          options={[
+                            { value: "FutureExpectation", label: "Expected" },
+                            {
+                              value: "PendingProbate",
+                              label: "Pending (in probate or settlement)",
+                            },
+                            { value: "Received", label: "Received" },
+                          ]}
+                          placeholder="Select Status"
+                        />
                       </div>
 
                       <div className="mb-3.5">
-                        <label className={subLabelClasses}>Inheritance Composition</label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="e.g., Family estate, cash, property or real estate portfolio"
-                          className={fieldClass(false)}
-                          {...register(`${rowPath}.composition` as Path)}
-                        />
+                        <BoxedField label="Inheritance Description" required>
+                          <WrappedInput
+                            type="text"
+                            required
+                            placeholder="e.g. Money, property, family estate, investments or other inherited assets."
+                            {...register(`${rowPath}.composition` as Path)}
+                          />
+                        </BoxedField>
                       </div>
 
                       {current?.inheritanceStatus === "FutureExpectation" && (
@@ -1403,18 +1455,16 @@ export default function MatrimonialAgreementPage() {
                         </div>
                       )}
 
+                      <SectionSubHeading>VALUATION &amp; ESTIMATE</SectionSubHeading>
                       <div
-                        className={`mb-3.5 grid grid-cols-1 gap-3.5 ${
-                          current?.originalCurrency === "GBP" ? "sm:grid-cols-2" : "sm:grid-cols-3"
-                        }`}
+                        className={`mb-3.5 grid grid-cols-1 gap-3.5 ${current?.originalCurrency === "GBP" ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"
+                          }`}
                       >
-                        <div>
-                          <label className={`${subLabelClasses} flex items-center`}>
-                            Inheritance Amount
-                            <span className="ml-1 font-normal text-slate-400">(optional)</span>
-                            <Tooltip text={INHERITANCE_AMOUNT_TOOLTIP} />
-                          </label>
-                          <input
+                        <BoxedField
+                          label="Inheritance Amount (optional)"
+                          info={INHERITANCE_AMOUNT_TOOLTIP}
+                        >
+                          <WrappedInput
                             type="number"
                             min={0}
                             placeholder={
@@ -1422,7 +1472,7 @@ export default function MatrimonialAgreementPage() {
                                 ? "Estimated amount"
                                 : "Amount"
                             }
-                            className={fieldClass(false)}
+                            className={noSpinnerClass}
                             {...register(`${rowPath}.originalAmount` as Path, {
                               // In GBP the amount is its own estimated pound value.
                               onChange: (e) => {
@@ -1432,47 +1482,53 @@ export default function MatrimonialAgreementPage() {
                               },
                             })}
                           />
-                        </div>
-                        <div>
-                          <label className={subLabelClasses}>Currency</label>
-                          <select
-                            className={fieldClass(false)}
-                            {...register(`${rowPath}.originalCurrency` as Path, {
-                              // GBP copies the amount across; another currency
-                              // needs its own approximate pound value.
-                              onChange: (e) => {
-                                setValue(
-                                  `${rowPath}.gbpEquivalent` as Path,
-                                  e.target.value === "GBP"
-                                    ? getValues(`${rowPath}.originalAmount` as Path)
-                                    : "",
-                                );
-                              },
-                            })}
-                          >
-                            {CURRENCIES.map((currency) => (
-                              <option key={currency.value} value={currency.value}>
-                                {currency.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        </BoxedField>
+                        <DownwardSelect
+                          name={`${rowPath}.originalCurrency`}
+                          label="Currency"
+                          value={current?.originalCurrency ?? "GBP"}
+                          onChange={(next) => {
+                            setValue(`${rowPath}.originalCurrency` as Path, next, {
+                              shouldDirty: true,
+                              shouldTouch: true,
+                            });
+                            if (next !== "Other") {
+                              setValue(`${rowPath}.otherCurrency` as Path, "");
+                            }
+                            setValue(
+                              `${rowPath}.gbpEquivalent` as Path,
+                              next === "GBP"
+                                ? getValues(`${rowPath}.originalAmount` as Path)
+                                : "",
+                            );
+                          }}
+                          options={CURRENCIES}
+                          placeholder="Select currency"
+                        />
                         {current?.originalCurrency !== "GBP" && (
-                          <div>
-                            <label className={subLabelClasses}>
-                              Estimated Value (&pound;)
-                              <span className="ml-1 font-normal text-slate-400">(recommended)</span>
-                            </label>
-                            <input
+                          <BoxedField label="Estimated Value (£) (recommended)">
+                            <WrappedInput
                               type="number"
                               min={0}
                               placeholder="Approximate £ equivalent"
-                              className={fieldClass(false)}
+                              className={noSpinnerClass}
                               {...register(`${rowPath}.gbpEquivalent` as Path)}
                             />
-                          </div>
+                          </BoxedField>
                         )}
                       </div>
+                      {current?.originalCurrency === "Other" && (
+                        <div className="mb-3.5">
+                          <BoxedField label="Specify Currency" required>
+                            <WrappedInput
+                              type="text"
+                              required
+                              placeholder="Please specify the currency (e.g. INR, JPY, CHF)"
+                              {...register(`${rowPath}.otherCurrency` as Path)}
+                            />
+                          </BoxedField>
+                        </div>
+                      )}
                       {current?.originalCurrency !== "GBP" && (
                         <p className="-mt-2 mb-3.5 text-[11.5px] leading-relaxed text-slate-500">
                           Please enter an approximate GBP equivalent yourself. We do not convert
@@ -1481,82 +1537,84 @@ export default function MatrimonialAgreementPage() {
                       )}
 
                       <div className="mb-3.5">
-                        <label className={`${subLabelClasses} flex items-center`}>
-                          Basis of Estimate
-                          <span className="ml-1 font-normal text-slate-400">(optional)</span>
-                          <Tooltip text={INHERITANCE_BASIS_TOOLTIP} />
-                        </label>
-                        <textarea
-                          rows={2}
-                          placeholder="e.g., estimated valuation, valuation date, exchange rate or supporting information"
-                          className={fieldClass(false)}
-                          {...register(`${rowPath}.basisOfEstimate` as Path)}
-                        />
+                        <BoxedField
+                          label="Basis of Estimate (optional)"
+                          info={INHERITANCE_BASIS_TOOLTIP}
+                        >
+                          <textarea
+                            rows={2}
+                            placeholder="e.g., estimated valuation, valuation date, exchange rate or supporting information"
+                            className={boxedTextareaClasses}
+                            {...register(`${rowPath}.basisOfEstimate` as Path)}
+                          />
+                        </BoxedField>
                       </div>
 
                       <div>
-                        <label className={subLabelClasses}>Future Matrimonial Treatment</label>
-                        <div className="relative w-full">
-                          <select
-                            required
-                            title={TIPS.treatment}
-                            className={fieldClass(false, "appearance-none pr-16 cursor-pointer")}
-                            {...register(`${rowPath}.treatment` as Path)}
-                          >
-                            <option value="">How should this inheritance be treated?</option>
-                            {INHERITANCE_TREATMENTS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                          <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                            <Tooltip text={TIPS.treatment} />
-                          </div>
-                        </div>
+                        <SectionSubHeading>AGREEMENT PREFERENCE</SectionSubHeading>
+                        <FieldQuestionLabel required info={TIPS.treatment}>
+                          How should this inheritance be treated?
+                        </FieldQuestionLabel>
+                        <DownwardSelect
+                          name={`${rowPath}.treatment`}
+                          value={current?.treatment ?? ""}
+                          onChange={(next) =>
+                            setValue(`${rowPath}.treatment` as Path, next, {
+                              shouldDirty: true,
+                              shouldTouch: true,
+                              shouldValidate: form.formState.submitCount > 0,
+                            })
+                          }
+                          options={INHERITANCE_TREATMENTS}
+                          placeholder="Select an option..."
+                          title={TIPS.treatment}
+                          className="bg-white min-h-[42px] h-[42px] py-2 text-[13px]"
+                        />
 
                         {current?.treatment === "Contribution" && (
                           <NestedBlock>
-                            <label className={nestedLabelClasses}>Contribution Formula</label>
-                            <input
-                              type="text"
-                              required
-                              placeholder="Explain contribution arrangement"
-                              className={fieldClass(false)}
-                              {...register(`${rowPath}.contributionText` as Path)}
-                            />
+                            <BoxedField label="Contribution Formula" required>
+                              <WrappedInput
+                                type="text"
+                                required
+                                placeholder="Explain contribution arrangement"
+                                {...register(`${rowPath}.contributionText` as Path)}
+                              />
+                            </BoxedField>
                           </NestedBlock>
                         )}
 
                         {current?.treatment === "Percentage" && (
                           <NestedBlock>
-                            <label className={nestedLabelClasses}>Percentage Split</label>
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              required
-                              placeholder="Percentage (%)"
-                              className={fieldClass(false)}
-                              {...register(`${rowPath}.percentageValue` as Path)}
-                            />
+                            <BoxedField label="Percentage Split" required>
+                              <WrappedInput
+                                type="number"
+                                min={0}
+                                max={100}
+                                required
+                                placeholder="Percentage (%)"
+                                className={noSpinnerClass}
+                                {...register(`${rowPath}.percentageValue` as Path)}
+                              />
+                            </BoxedField>
                           </NestedBlock>
                         )}
 
                         {current?.treatment === "Custom" && (
                           <NestedBlock>
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
-                              <label className={nestedLabelClasses}>Custom Arrangement</label>
-                              <Tooltip text={TIPS.customTreatment} />
-                            </div>
-                            <textarea
-                              rows={2}
+                            <BoxedField
+                              label="Custom Arrangement"
                               required
-                              placeholder="Describe your custom inheritance arrangement."
-                              className={fieldClass(false)}
-                              {...register(`${rowPath}.customText` as Path)}
-                            />
+                              info={TIPS.customTreatment}
+                            >
+                              <textarea
+                                rows={2}
+                                required
+                                placeholder="Describe your custom inheritance arrangement."
+                                className={boxedTextareaClasses}
+                                {...register(`${rowPath}.customText` as Path)}
+                              />
+                            </BoxedField>
                           </NestedBlock>
                         )}
                       </div>
@@ -1585,7 +1643,7 @@ export default function MatrimonialAgreementPage() {
                   onClick={() => inheritances.append(blankInheritance())}
                   className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#6D28D9] bg-white px-4 py-2.5 text-sm font-semibold text-[#6D28D9] transition hover:border-solid hover:bg-[#EDE9FE]/40"
                 >
-                  + Add Inheritance Entry
+                  + Add Another Inheritance
                 </button>
               </div>
             )}
@@ -1608,19 +1666,28 @@ export default function MatrimonialAgreementPage() {
               options={SPOUSAL_MAINTENANCE_OPTIONS}
               registration={register("spousalMaintenanceIntention")}
             />
+            <FieldError
+              path="spousalMaintenanceIntention"
+              error={errors.spousalMaintenanceIntention?.message}
+              className="mt-2"
+            />
             {values.spousalMaintenanceIntention === "Custom" && (
               <NestedBlock>
-                <label htmlFor="customSpousalMaintenance" className={nestedLabelClasses}>
-                  Custom Spousal Support Maintenance Formula:
-                </label>
-                <textarea
-                  id="customSpousalMaintenance"
-                  rows={3}
+                <BoxedField
+                  label="Custom Spousal Support Maintenance Formula"
+                  htmlFor="customSpousalMaintenance"
                   required
-                  placeholder="Describe how potential ongoing structural maintenance should be calculated..."
-                  className={fieldClass(!!errors.customSpousalMaintenance)}
-                  {...register("customSpousalMaintenance")}
-                />
+                  hasError={!!errors.customSpousalMaintenance}
+                >
+                  <textarea
+                    id="customSpousalMaintenance"
+                    rows={3}
+                    required
+                    placeholder="Describe how potential ongoing structural maintenance should be calculated..."
+                    className={boxedTextareaClasses}
+                    {...register("customSpousalMaintenance")}
+                  />
+                </BoxedField>
                 <FieldError
                   path="customSpousalMaintenance"
                   error={errors.customSpousalMaintenance?.message}
@@ -1637,8 +1704,9 @@ export default function MatrimonialAgreementPage() {
             info={TIPS.illness}
           >
             <label className={labelClasses}>
-              5. If one partner suffers a permanent, career-ending illness or disability during the
-              marriage, should the terms of this separation agreement be modified?
+              5. If either of you develops a serious illness or disability during your marriage that
+              significantly affects your financial circumstances or ability to work, would you like
+              this agreement to be reviewed?
             </label>
             <ChoiceCards
               name="criticalIllnessSafeguard"
@@ -1646,19 +1714,28 @@ export default function MatrimonialAgreementPage() {
               options={CRITICAL_ILLNESS_OPTIONS}
               registration={register("criticalIllnessSafeguard")}
             />
+            <FieldError
+              path="criticalIllnessSafeguard"
+              error={errors.criticalIllnessSafeguard?.message}
+              className="mt-2"
+            />
             {values.criticalIllnessSafeguard === "Custom" && (
               <NestedBlock>
-                <label htmlFor="customHealthSafeguards" className={nestedLabelClasses}>
-                  Specific Safe-Guard / Adjustment Exception Parameters:
-                </label>
-                <textarea
-                  id="customHealthSafeguards"
-                  rows={3}
+                <BoxedField
+                  label="CUSTOM ILLNESS & DISABILITY SAFEGUARDS"
+                  htmlFor="customHealthSafeguards"
                   required
-                  placeholder="Outline structural exceptions or asset readjustments if severe medical conditions arise..."
-                  className={fieldClass(!!errors.customHealthSafeguards)}
-                  {...register("customHealthSafeguards")}
-                />
+                  hasError={!!errors.customHealthSafeguards}
+                >
+                  <textarea
+                    id="customHealthSafeguards"
+                    rows={3}
+                    required
+                    placeholder="Describe any specific changes or safeguards you would like your solicitor to consider if either partner develops a serious illness or disability."
+                    className={boxedTextareaClasses}
+                    {...register("customHealthSafeguards")}
+                  />
+                </BoxedField>
                 <FieldError
                   path="customHealthSafeguards"
                   error={errors.customHealthSafeguards?.message}
@@ -1675,19 +1752,24 @@ export default function MatrimonialAgreementPage() {
             info={TIPS.wills}
           >
             <label className={labelClasses}>
-              6. Do you expect what you leave each other in your Wills to match how your assets are
-              split in this agreement?
+              6. Have you considered whether the arrangements in your Wills for each other should
+              reflect how you have agreed to divide your assets under this agreement?
             </label>
             <p className={helpClasses}>
-              This agreement primarily governs what happens in the event of a separation or
-              divorce, not death. However, it is strongly advisable that you create or update your
-              Wills once married.
+              This agreement addresses financial arrangements in the event of separation or
+              divorce, not the distribution of your estate on death. Your Wills should be prepared
+              or reviewed separately to reflect your wishes.
             </p>
             <ChoiceCards
               name="deathWillsAlignment"
               value={values.deathWillsAlignment}
               options={DEATH_WILLS_OPTIONS}
               registration={register("deathWillsAlignment")}
+            />
+            <FieldError
+              path="deathWillsAlignment"
+              error={errors.deathWillsAlignment?.message}
+              className="mt-2"
             />
           </Question>
 
@@ -1699,16 +1781,22 @@ export default function MatrimonialAgreementPage() {
             info={TIPS.review}
           >
             <label className={labelClasses}>
-              7. When should this agreement be automatically reviewed or updated?
+              7. When would you like this agreement to be reviewed?
             </label>
             <p className={helpClasses}>
-              A nuptial agreement is legally stronger if reviewed during major life changes.
+              Reviewing your agreement after major life changes can help ensure it continues to
+              reflect your circumstances and intentions.
             </p>
             <ChoiceCards
               name="reviewTriggerType"
               value={values.reviewTriggerType}
               options={REVIEW_TRIGGER_OPTIONS}
               registration={register("reviewTriggerType")}
+            />
+            <FieldError
+              path="reviewTriggerType"
+              error={errors.reviewTriggerType?.message}
+              className="mt-2"
             />
 
             {values.reviewTriggerType === "Standard" && (
@@ -1744,23 +1832,32 @@ export default function MatrimonialAgreementPage() {
 
             {values.reviewTriggerType === "Custom" && (
               <NestedBlock>
-                <label htmlFor="customReviewTriggers" className={nestedLabelClasses}>
-                  Our review milestones:
-                </label>
-                <textarea
-                  id="customReviewTriggers"
-                  rows={3}
+                <BoxedField
+                  label="Our review milestones"
+                  htmlFor="customReviewTriggers"
                   required
-                  placeholder="e.g., Every 3 years, or if we relocate outside the UK permanently..."
-                  className={fieldClass(!!errors.customReviewTriggers)}
-                  {...register("customReviewTriggers")}
-                />
+                  hasError={!!errors.customReviewTriggers}
+                >
+                  <textarea
+                    id="customReviewTriggers"
+                    rows={3}
+                    required
+                    placeholder="e.g., Every 3 years, or if we relocate outside the UK permanently..."
+                    className={boxedTextareaClasses}
+                    {...register("customReviewTriggers")}
+                  />
+                </BoxedField>
                 <FieldError
                   path="customReviewTriggers"
                   error={errors.customReviewTriggers?.message}
                 />
               </NestedBlock>
             )}
+            <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-900">
+              <strong>Important:</strong> Selecting a review trigger does not automatically amend
+              the agreement. Any proposed changes should be considered by both partners and their
+              independent solicitors, with any amendment properly documented.
+            </div>
           </Question>
         </div>
       </div>
@@ -1770,9 +1867,9 @@ export default function MatrimonialAgreementPage() {
         <TrackHeader>Special Circumstances &amp; Case Complexity</TrackHeader>
 
         <div className="mb-6 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] p-4 text-sm font-medium leading-relaxed text-[#4338CA]">
-          <strong>⚠️ Enforceability Assessment Notice:</strong> To guarantee the strict compliance
-          standards of UK family courts, our legal review parameters must scan for special
-          operational complexities. Please answer the system indicators below.
+          Some circumstances may require additional legal consideration when preparing your
+          prenuptial agreement. Please answer the questions below so your legal team can understand
+          your circumstances and identify any areas requiring further review.
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -1782,9 +1879,8 @@ export default function MatrimonialAgreementPage() {
               <div key={gate.key} className={groupClasses}>
                 <div className="flex items-center gap-3.5 mb-3.5">
                   <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${
-                      SECTION_BADGES[index % SECTION_BADGES.length]
-                    } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${SECTION_BADGES[index % SECTION_BADGES.length]
+                      } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
                   >
                     <Icon />
                   </div>
@@ -1797,8 +1893,13 @@ export default function MatrimonialAgreementPage() {
                 </label>
                 <YesNoCards
                   name={gate.key}
-                  value={values.specialCircumstances?.[gate.key] ?? "No"}
+                  value={values.specialCircumstances?.[gate.key] ?? ""}
                   registration={register(`specialCircumstances.${gate.key}` as Path)}
+                />
+                <FieldError
+                  path={`specialCircumstances.${gate.key}`}
+                  error={errors.specialCircumstances?.[gate.key]?.message}
+                  className="mt-2"
                 />
               </div>
             );
@@ -1806,25 +1907,22 @@ export default function MatrimonialAgreementPage() {
         </div>
 
         <div
-          className={`mt-6 rounded-r-xl border border-l-4 p-5 md:p-6 ${
-            hasSpecialCircumstances
-              ? "border-[#FBD5D5] border-l-red-500 bg-red-50/40"
-              : "border-[#E7E7F2] border-l-indigo-500 bg-slate-50/60"
-          }`}
+          className={`mt-6 rounded-r-xl border border-l-4 p-5 md:p-6 ${hasSpecialCircumstances
+            ? "border-[#FBD5D5] border-l-red-500 bg-red-50/40"
+            : "border-[#E7E7F2] border-l-indigo-500 bg-slate-50/60"
+            }`}
         >
           <span
-            className={`mb-3 inline-block rounded-full px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider ${
-              hasSpecialCircumstances ? "bg-red-100 text-red-700" : "bg-indigo-100 text-indigo-700"
-            }`}
+            className={`mb-3 inline-block rounded-full px-3 py-1 text-[0.7rem] font-bold uppercase tracking-wider ${hasSpecialCircumstances ? "bg-red-100 text-red-700" : "bg-indigo-100 text-indigo-700"
+              }`}
           >
             Additional context
           </span>
           <div className="flex items-center gap-2">
             <label
               htmlFor="specialCircumstancesOverview"
-              className={`block text-sm font-bold ${
-                hasSpecialCircumstances ? "text-red-700" : "text-slate-900"
-              }`}
+              className={`block text-sm font-bold ${hasSpecialCircumstances ? "text-red-700" : "text-slate-900"
+                }`}
             >
               Additional Information for Your Legal Team
               {!hasSpecialCircumstances && (
@@ -1834,17 +1932,29 @@ export default function MatrimonialAgreementPage() {
             <Tooltip text={TIPS.overview} />
           </div>
           <p className="mt-1 text-[12.5px] leading-relaxed text-slate-600">
-            Please provide any additional information about the circumstances you have identified
-            above. This will help your legal team understand your situation and determine whether
-            further information or legal consideration is required.
+            Please provide any additional information about the circumstances identified above.
+            This will help your legal team understand your situation and identify whether further
+            information or legal consideration is needed.
           </p>
-          <textarea
-            id="specialCircumstancesOverview"
-            rows={4}
-            placeholder="Please provide any relevant details about your circumstances..."
-            className={fieldClass(!!errors.specialCircumstancesOverview, "mt-3")}
-            {...register("specialCircumstancesOverview")}
-          />
+          <div className="mt-3">
+            <BoxedField
+              label={
+                hasSpecialCircumstances
+                  ? "Additional Information for Your Legal Team"
+                  : "Additional Information for Your Legal Team (optional)"
+              }
+              htmlFor="specialCircumstancesOverview"
+              hasError={!!errors.specialCircumstancesOverview}
+            >
+              <textarea
+                id="specialCircumstancesOverview"
+                rows={4}
+                placeholder="Please provide any relevant details about your circumstances..."
+                className={boxedTextareaClasses}
+                {...register("specialCircumstancesOverview")}
+              />
+            </BoxedField>
+          </div>
           <FieldError
             path="specialCircumstancesOverview"
             error={errors.specialCircumstancesOverview?.message}
@@ -1867,113 +1977,113 @@ export default function MatrimonialAgreementPage() {
 
   return (
     <>
-    <FillDummyDataButton
-      onFill={() => reset(fromApi(dummyMatrimonialAgreement()))}
-      disabled={!canEdit}
-    />
-    <div className="min-h-full bg-[#F8FAFC] px-4 py-8 sm:px-8 lg:px-12">
-      <div className="mx-auto max-w-5xl">
-        {/* ------------------------------ Header ------------------------------ */}
-        <header className="mb-7 flex items-start justify-between gap-6">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 px-3 py-1 text-[11.5px] font-semibold text-indigo-700 border border-indigo-100/90 shadow-2xs">
-                {STEP_LABEL}
-              </span>
+      <FillDummyDataButton
+        onFill={() => reset(fromApi(dummyMatrimonialAgreement()))}
+        disabled={!canEdit}
+      />
+      <div className="min-h-full bg-[#F8FAFC] px-3 py-5 sm:px-8 sm:py-8 lg:px-12">
+        <div className="mx-auto max-w-5xl">
+          {/* ------------------------------ Header ------------------------------ */}
+          <header className="mb-7 flex items-start justify-between gap-6">
+            <div>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 px-3 py-1 text-[11.5px] font-semibold text-indigo-700 border border-indigo-100/90 shadow-2xs">
+                  {STEP_LABEL}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F89AA8] via-[#E28691] to-[#C0374F] text-white shadow-md shadow-slate-900/10 ring-1 ring-white/30 ring-inset">
+                  <HeartHandshake className="h-5.5 w-5.5 text-white stroke-[2.2] drop-shadow-xs" />
+                </div>
+                <h1 className="text-2xl sm:text-[27px] font-bold tracking-tight text-slate-900">
+                  Matrimonial Agreement &amp; Intentions
+                </h1>
+              </div>
+
+              <p className="mt-2 sm:pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
+                Please define your joint intentions and agreed approach regarding future assets,
+                gifts and inheritances, ongoing maintenance, and regular agreement review under
+                English law.
+              </p>
             </div>
 
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F89AA8] via-[#E28691] to-[#C0374F] text-white shadow-md shadow-slate-900/10 ring-1 ring-white/30 ring-inset">
-                <HeartHandshake className="h-5.5 w-5.5 text-white stroke-[2.2] drop-shadow-xs" />
-              </div>
-              <h1 className="text-2xl sm:text-[27px] font-bold tracking-tight text-slate-900">
-                Matrimonial Agreement &amp; Intentions
-              </h1>
-            </div>
+            <HeaderIllustration />
+          </header>
 
-            <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
-              Please define your joint intentions and agreed approach regarding future assets,
-              gifts and inheritances, ongoing maintenance, and regular agreement review under
-              English law.
-            </p>
-          </div>
+          <JointStatusBanner isReviewPage={false} />
 
-          <HeaderIllustration />
-        </header>
-
-        <JointStatusBanner isReviewPage={false} />
-
-        {canEdit ? (
-          <form onSubmit={onSubmit} className="mt-6 space-y-6">
-            {formBody}
-
-            {/* ---------------------------- Footer --------------------------- */}
-            <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-              <button
-                type="button"
-                onClick={() => router.push(DASHBOARD)}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
-              >
-                Save and exit
-              </button>
-
-              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-                {summary && (
-                  <p
-                    role="alert"
-                    className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
-                  >
-                    <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {summary}
-                  </p>
-                )}
-                {backButton}
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:opacity-60 cursor-pointer"
-                >
-                  {isSubmitting ? "Saving..." : "Save & Continue to Final Review →"}
-                </button>
-              </div>
-            </footer>
-          </form>
-        ) : (
-          <div className="mt-6 space-y-6">
-            <fieldset disabled className="m-0 border-0 p-0 space-y-6">
+          {canEdit ? (
+            <form onSubmit={onSubmit} className="mt-6 space-y-6">
               {formBody}
-            </fieldset>
 
-            <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-              <button
-                type="button"
-                onClick={() => router.push(DASHBOARD)}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
-              >
-                Save and exit
-              </button>
-
-              <div className="flex items-center gap-3">
-                {backButton}
+              {/* ---------------------------- Footer --------------------------- */}
+              <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
                 <button
                   type="button"
-                  onClick={() => router.push(NEXT_STEP)}
-                  className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
+                  onClick={() => router.push(DASHBOARD)}
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Continue to Final Review →
+                  Save &amp; Exit
                 </button>
+
+                <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                  {summary && (
+                    <p
+                      role="alert"
+                      className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
+                    >
+                      <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {summary}
+                    </p>
+                  )}
+                  {backButton}
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:opacity-60 cursor-pointer"
+                  >
+                    {isSubmitting ? "Saving..." : "Save & Continue to Final Review →"}
+                  </button>
+                </div>
+              </footer>
+            </form>
+          ) : (
+            <div className="mt-6 space-y-6">
+              <fieldset disabled className="m-0 border-0 p-0 space-y-6">
+                {formBody}
+              </fieldset>
+
+              <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
+                <button
+                  type="button"
+                  onClick={() => router.push(DASHBOARD)}
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
+                >
+                  Save &amp; Exit
+                </button>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  {backButton}
+                  <button
+                    type="button"
+                    onClick={() => router.push(NEXT_STEP)}
+                    className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
+                  >
+                    Continue to Final Review →
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {livePayload && (
-          <pre className="mt-8 overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-emerald-300">
-            {JSON.stringify(livePayload, null, 2)}
-          </pre>
-        )}
+          {livePayload && (
+            <pre className="mt-8 overflow-auto rounded-xl bg-slate-900 p-4 text-xs text-emerald-300">
+              {JSON.stringify(livePayload, null, 2)}
+            </pre>
+          )}
+        </div>
       </div>
-    </div>
     </>
   );
 }

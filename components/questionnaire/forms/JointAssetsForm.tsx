@@ -27,6 +27,8 @@
 
 import React from "react";
 import Link from "next/link";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store/store";
 import {
   useFieldArray,
   useForm,
@@ -43,12 +45,10 @@ import {
   Briefcase,
   Building2,
   ChartColumnIncreasing,
-  ChevronDown,
   FileText,
   Gem,
   Home,
   Loader2,
-  MoreHorizontal,
   Trash2,
   TriangleAlert,
   Users,
@@ -59,7 +59,16 @@ import {
   useSectionFormSync,
   type SectionFormProps,
 } from "./sectionForm";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import {
+  BoxedField,
+  DownwardSelect,
+  FieldQuestionLabel,
+  SectionSubHeading,
+  Tooltip,
+  UnsureValueCheckbox,
+  WrappedInput,
+  boxedTextareaClasses,
+} from "@/components/questionnaire/QuestionnaireUI";
 
 /* -------------------------------------------------------------------------- */
 /*  Config                                                                     */
@@ -71,13 +80,35 @@ const SHOW_PAYLOAD_PREVIEW = false;
 
 type Option = { value: string; label: string };
 
+/** Page with lines + pencil icon matching the "Other (please specify)" design. */
+function OtherLivingIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M10.5 20H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v5.5" />
+      <path d="M8.5 7.5h6" />
+      <path d="M8.5 11.5h6" />
+      <path d="M8.5 15.5h3.5" />
+      <path d="M18.7 12.5a1.3 1.3 0 0 1 1.8 1.8L15.9 18.9L13 20l1.1-2.9Z" />
+    </svg>
+  );
+}
+
 const LIVING_ARRANGEMENTS: { value: string; label: string; icon: React.ElementType }[] = [
   { value: "Separate", label: "We currently live separately", icon: Home },
   { value: "Rent", label: "We rent a home together", icon: Home },
   { value: "OneOwner", label: "We live in a home owned by one of us", icon: Home },
   { value: "Joint", label: "We live in a home we jointly own", icon: Home },
-  { value: "ThirdParty", label: "We live with family or third parties", icon: Users },
-  { value: "Other", label: "Other (please specify)", icon: MoreHorizontal },
+  { value: "ThirdParty", label: "We live with family members or other people", icon: Users },
+  { value: "Other", label: "Other (please specify)", icon: OtherLivingIcon },
 ];
 
 const PROPERTY_TYPES: Option[] = [
@@ -111,16 +142,21 @@ const ACCOUNT_HOLDERS: Option[] = [
 const ACCOUNT_TYPES: Option[] = [
   { value: "Current", label: "Current Account" },
   { value: "Savings", label: "Savings Account" },
-  { value: "ISA", label: "ISA" },
+  { value: "Cash ISA", label: "Cash ISA" },
+  { value: "Stocks & Shares ISA", label: "Stocks & Shares ISA" },
+  { value: "Lifetime ISA", label: "Lifetime ISA" },
+  { value: "Innovative Finance ISA", label: "Innovative Finance ISA" },
+  { value: "Premium Bonds", label: "Premium Bonds" },
   { value: "Investment", label: "Investment Portfolio" },
   { value: "Other", label: "Other" },
 ];
 
 const ENTITY_TYPES: Option[] = [
   { value: "Ltd", label: "Limited Company (Ltd)" },
-  { value: "LLP", label: "LLP" },
-  { value: "Sole", label: "Sole Trader" },
+  { value: "LLP", label: "Limited Liability Partnership (LLP)" },
   { value: "Partnership", label: "Partnership" },
+  { value: "Sole", label: "Sole Trader" },
+  { value: "Other", label: "Other (please specify)" },
 ];
 
 const IP_TYPES: Option[] = [
@@ -140,7 +176,7 @@ const CHATTEL_CATEGORIES: Option[] = [
   { value: "Luxury", label: "Luxury Items" },
   { value: "Art", label: "Fine Art & Collectibles" },
   { value: "Digital", label: "Digital Assets" },
-  { value: "Other", label: "Other Physical Property" },
+  { value: "Other", label: "Other High-Value Property" },
 ];
 
 /** A joint asset is always shared somehow, so "keep separate" is not offered. */
@@ -174,7 +210,7 @@ const TIPS = {
   unsureValue:
     "An estimated value is sufficient. Your solicitor may request supporting information if a formal valuation becomes necessary.",
   treatment:
-    "This records your current intentions. Your independent solicitors will review whether the proposed arrangements are appropriate and legally workable.",
+    "Tell us how you would like this to be shared or divided under this agreement. Your independent solicitor will review whether your preference is appropriate and legally workable.",
   contribution:
     "Explain how ownership or future proceeds should be divided based on financial contributions made by each party.",
   percentage:
@@ -270,18 +306,20 @@ function checkTreatment(
 /** The value is required unless the couple have said they do not know it. */
 const checkValueOrUnsure =
   (field: "value" | "valueOfStake", message: string) =>
-  (row: Record<string, unknown>, ctx: z.RefinementCtx) => {
-    if (row.valueUnknown === true) return;
-    if (!String(row[field] ?? "").trim()) {
-      ctx.addIssue({ code: "custom", path: [field], message });
-    }
-  };
+    (row: Record<string, unknown>, ctx: z.RefinementCtx) => {
+      if (row.valueUnknown === true) return;
+      if (!String(row[field] ?? "").trim()) {
+        ctx.addIssue({ code: "custom", path: [field], message });
+      }
+    };
 
 /** Rows carry the id the server stores them under. */
 const rowShape = <T extends z.ZodRawShape>(shape: T) =>
   z.object({ id: z.string().optional(), ...shape });
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 const sharedRealEstateRow = rowShape({
   addressLine1: requiredText("Address line 1", 160),
@@ -322,17 +360,35 @@ const sharedRealEstateRow = rowShape({
     }
   });
 
+const checkOtherChoice =
+  (choiceField: string, textField: string, message: string) =>
+    (row: Record<string, unknown>, ctx: z.RefinementCtx) => {
+      if (row[choiceField] === "Other" && !String(row[textField] ?? "").trim()) {
+        ctx.addIssue({ code: "custom", path: [textField], message });
+      }
+    };
+
 const sharedSavingsRow = rowShape({
   accountHolder: requiredChoice("whose account this is"),
   institution: requiredText("The bank or institution", 120),
   accountType: requiredChoice("the account type"),
+  otherAccountType: optionalText(200),
   balance: requiredAmount("Balance"),
   ...treatmentShape,
-}).superRefine(checkTreatment);
+})
+  .superRefine(checkTreatment)
+  .superRefine(
+    checkOtherChoice(
+      "accountType",
+      "otherAccountType",
+      "Please specify the account or investment type",
+    ),
+  );
 
 const sharedBusinessRow = rowShape({
   name: requiredText("The business name", 160),
-  entityType: requiredChoice("the entity type"),
+  entityType: requiredChoice("the business structure"),
+  otherEntityType: optionalText(200),
   turnover: optionalAmount("Turnover"),
   netProfit: optionalAmount("Net profit"),
   ownershipPercent: requiredAmount("The combined ownership percentage"),
@@ -343,6 +399,7 @@ const sharedBusinessRow = rowShape({
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
+  .superRefine(checkOtherChoice("entityType", "otherEntityType", "Specify the business structure"))
   .superRefine(
     checkValueOrUnsure(
       "valueOfStake",
@@ -353,20 +410,26 @@ const sharedBusinessRow = rowShape({
 const sharedIPRow = rowShape({
   name: requiredText("The asset name", 160),
   ipType: requiredChoice("the type of intellectual property"),
+  otherIpType: optionalText(200),
   value: optionalText(20),
   valueUnknown: z.boolean(),
   registrationNumber: optionalText(80),
   description: optionalText(1000),
   ...treatmentShape,
-}).superRefine(checkTreatment);
+})
+  .superRefine(checkTreatment)
+  .superRefine(checkOtherChoice("ipType", "otherIpType", "Specify the intellectual property type"));
 
 const sharedChattelRow = rowShape({
   description: requiredText("A description", 300),
   category: requiredChoice("the category"),
+  otherCategory: optionalText(200),
   value: optionalText(20),
   valueUnknown: z.boolean(),
   ...treatmentShape,
-}).superRefine(checkTreatment);
+})
+  .superRefine(checkTreatment)
+  .superRefine(checkOtherChoice("category", "otherCategory", "Specify the asset category"));
 
 const sharedOtherAssetRow = rowShape({
   description: requiredText("A description", 300),
@@ -512,6 +575,7 @@ const blankSavings = () => ({
   accountHolder: "",
   institution: "",
   accountType: "",
+  otherAccountType: "",
   balance: "",
   ...blankTreatment,
 });
@@ -520,6 +584,7 @@ const blankBusiness = () => ({
   id: makeId("sbiz"),
   name: "",
   entityType: "",
+  otherEntityType: "",
   turnover: "",
   netProfit: "",
   ownershipPercent: "",
@@ -534,6 +599,7 @@ const blankIp = () => ({
   id: makeId("sip"),
   name: "",
   ipType: "",
+  otherIpType: "",
   value: "",
   valueUnknown: false,
   registrationNumber: "",
@@ -545,6 +611,7 @@ const blankChattel = () => ({
   id: makeId("schat"),
   description: "",
   category: "",
+  otherCategory: "",
   value: "",
   valueUnknown: false,
   ...blankTreatment,
@@ -564,17 +631,17 @@ const EMPTY_FORM: JointAssetsForm = {
   monthlyRent: "",
   thirdPartyDescription: "",
   otherDescription: "",
-  hasSharedRealEstate: "No",
+  hasSharedRealEstate: "",
   sharedRealEstate: [],
-  hasSharedSavings: "No",
+  hasSharedSavings: "",
   sharedSavings: [],
-  hasSharedBusinesses: "No",
+  hasSharedBusinesses: "",
   sharedBusinesses: [],
-  hasSharedIP: "No",
+  hasSharedIP: "",
   sharedIP: [],
-  hasSharedChattels: "No",
+  hasSharedChattels: "",
   sharedChattels: [],
-  hasSharedOtherAssets: "No",
+  hasSharedOtherAssets: "",
   sharedOtherAssets: [],
 };
 
@@ -584,7 +651,8 @@ const EMPTY_FORM: JointAssetsForm = {
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const flag = (value: unknown) => value === true;
-const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
 
@@ -636,6 +704,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       accountHolder: text(row.accountHolder),
       institution: text(row.institution),
       accountType: text(row.accountType),
+      otherAccountType: text(row.otherAccountType),
       balance: text(row.balance),
       ...treatmentFrom(row),
     })),
@@ -645,6 +714,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       id: text(row.id) || makeId("sbiz"),
       name: text(row.name),
       entityType: text(row.entityType),
+      otherEntityType: text(row.otherEntityType),
       turnover: text(row.turnover),
       netProfit: text(row.netProfit),
       ownershipPercent: text(row.ownershipPercent),
@@ -660,6 +730,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       id: text(row.id) || makeId("sip"),
       name: text(row.name),
       ipType: text(row.ipType),
+      otherIpType: text(row.otherIpType),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
       registrationNumber: text(row.registrationNumber),
@@ -672,6 +743,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       id: text(row.id) || makeId("schat"),
       description: text(row.description),
       category: text(row.category),
+      otherCategory: text(row.otherCategory),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
       ...treatmentFrom(row),
@@ -701,16 +773,28 @@ export function toPayload(values: JointAssetsForm) {
     sharedRealEstate: values.sharedRealEstate,
 
     hasSharedSavings: values.hasSharedSavings,
-    sharedSavings: values.sharedSavings,
+    sharedSavings: values.sharedSavings.map((row) => ({
+      ...row,
+      otherAccountType: row.accountType === "Other" ? row.otherAccountType : "",
+    })),
 
     hasSharedBusinesses: values.hasSharedBusinesses,
-    sharedBusinesses: values.sharedBusinesses,
+    sharedBusinesses: values.sharedBusinesses.map((row) => ({
+      ...row,
+      otherEntityType: row.entityType === "Other" ? row.otherEntityType : "",
+    })),
 
     hasSharedIP: values.hasSharedIP,
-    sharedIP: values.sharedIP,
+    sharedIP: values.sharedIP.map((row) => ({
+      ...row,
+      otherIpType: row.ipType === "Other" ? row.otherIpType : "",
+    })),
 
     hasSharedChattels: values.hasSharedChattels,
-    sharedChattels: values.sharedChattels,
+    sharedChattels: values.sharedChattels.map((row) => ({
+      ...row,
+      otherCategory: row.category === "Other" ? row.otherCategory : "",
+    })),
 
     hasSharedOtherAssets: values.hasSharedOtherAssets,
     sharedOtherAssets: values.sharedOtherAssets,
@@ -781,36 +865,8 @@ function rowIssues(errors: unknown, key: ListKey, index: number): Record<string,
 
 /** Every control looks the same. Inside a row, nothing is tinted: the row's
  *  own list of what is missing sits at its foot instead. */
-const inputClass = (extra = "") =>
-  [
-    "w-full rounded-xl border border-slate-200 bg-[#FBFBFE] px-4 py-3 text-[13.5px] font-medium text-slate-900",
-    "transition-all duration-200 placeholder:text-slate-400 hover:border-slate-300",
-    "focus:bg-white focus:border-[#6366F1] focus:ring-4 focus:ring-[#6366F1]/10 outline-none",
-    "disabled:cursor-not-allowed disabled:opacity-70 min-h-[46px] h-[46px]",
-    extra,
-  ].join(" ");
-
-/** The scalar answers above the registers do show their own message. */
-const scalarInputClass = (hasError: boolean) =>
-  [
-    "w-full rounded-xl border px-4 py-3 text-[13.5px] font-medium text-slate-900 transition-all duration-200",
-    "placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:ring-4 outline-none",
-    "disabled:cursor-not-allowed disabled:opacity-70 min-h-[46px] h-[46px]",
-    hasError
-      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
-      : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
-  ].join(" ");
-
-const textareaClass = (hasError: boolean, extra = "") =>
-  [
-    "w-full rounded-xl border px-4 py-3 text-[13.5px] font-medium text-slate-900 transition-all duration-200",
-    "placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:ring-4 outline-none",
-    "disabled:cursor-not-allowed disabled:opacity-70 min-h-[90px] resize-y",
-    hasError
-      ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
-      : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
-    extra,
-  ].join(" ");
+const noSpinnerClass =
+  "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
 
 /** The card badge colours, cycling green, orange, blue. */
 const SECTION_BADGES = [
@@ -859,9 +915,8 @@ function Section({
     <section className="rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(99,102,241,0.06)] hover:border-slate-300/90 transition-all duration-300">
       <div className="mb-5 flex items-center gap-3.5">
         <div
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${
-            SECTION_BADGES[colorIndex % SECTION_BADGES.length]
-          } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${SECTION_BADGES[colorIndex % SECTION_BADGES.length]
+            } text-white shadow-md ring-1 ring-white/20 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs`}
         >
           {icon}
         </div>
@@ -919,35 +974,31 @@ function RadioCard({
   return (
     <label
       htmlFor={id}
-      className={`group relative flex cursor-pointer items-center gap-3.5 rounded-xl border p-4 transition-all duration-200 ${
-        checked
-          ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
-          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
-      }`}
+      className={`group relative flex cursor-pointer items-center gap-3.5 rounded-xl border p-4 transition-all duration-200 ${checked
+        ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
+        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+        }`}
     >
       <input type="radio" id={id} value={value} className="sr-only" {...registration} />
       <span
-        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${
-          checked
-            ? "border-[#6366F1] bg-[#6366F1]"
-            : "border-slate-300 bg-white group-hover:border-slate-400"
-        }`}
+        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${checked
+          ? "border-[#6366F1] bg-[#6366F1]"
+          : "border-slate-300 bg-white group-hover:border-slate-400"
+          }`}
       >
         {checked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
       </span>
       {Icon && (
         <Icon
-          className={`h-4.5 w-4.5 shrink-0 transition-colors ${
-            checked ? "text-[#6366F1]" : "text-slate-400 group-hover:text-slate-600"
-          }`}
+          className={`h-4.5 w-4.5 shrink-0 transition-colors ${checked ? "text-[#6366F1]" : "text-slate-400 group-hover:text-slate-600"
+            }`}
         />
       )}
       <span
-        className={`text-[13.5px] transition-colors ${
-          checked
-            ? "font-bold text-[#4338CA]"
-            : "font-semibold text-slate-900 group-hover:text-black"
-        }`}
+        className={`text-[13.5px] transition-colors ${checked
+          ? "font-bold text-[#4338CA]"
+          : "font-semibold text-slate-900 group-hover:text-black"
+          }`}
       >
         {label}
       </span>
@@ -966,7 +1017,7 @@ function YesNoCards({
   registration: UseFormRegisterReturn;
 }) {
   return (
-    <div className="mb-4 grid grid-cols-2 gap-4">
+    <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
       {(["Yes", "No"] as const).map((option) => (
         <RadioCard
           key={option}
@@ -999,9 +1050,8 @@ function MatrixBox({
 }) {
   return (
     <div
-      className={`mt-5 mb-5 rounded-2xl border p-5 sm:p-6 ${
-        error ? "border-rose-300 bg-rose-50/40" : "border-slate-200/80 bg-slate-50/70"
-      }`}
+      className={`mt-5 mb-5 rounded-2xl border p-4 sm:p-6 ${error ? "border-rose-300 bg-rose-50/40" : "border-slate-200/80 bg-slate-50/70"
+        }`}
     >
       <div className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-500">
         {title}
@@ -1020,15 +1070,19 @@ function MatrixBox({
 }
 
 /**
- * One row of a register, with the button that removes it and, at its foot, the
- * list of everything the row is still missing.
+ * One row of a register, with an optional numbered heading, the button that removes it and,
+ * at its foot, the list of everything the row is still missing.
  */
 function RowItem({
+  index,
+  title,
   issues,
   path,
   onDelete,
   children,
 }: {
+  index?: number;
+  title?: string;
   issues: Record<string, string>;
   path: string;
   onDelete: () => void;
@@ -1038,11 +1092,22 @@ function RowItem({
 
   return (
     <div
-      className={`relative rounded-xl border bg-white p-5 shadow-xs transition-all ${
-        issueList.length > 0 ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200/90"
-      }`}
+      className={`relative rounded-xl border bg-white p-5 shadow-xs transition-all ${issueList.length > 0 ? "border-rose-300 ring-1 ring-rose-200" : "border-slate-200/90"
+        }`}
     >
-      <div className="mb-3.5 flex items-center justify-end">
+      <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+        {title ? (
+          <div className="flex items-center gap-2.5 min-w-0">
+            {typeof index === "number" && (
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#EEF2FF] text-[11px] font-bold text-[#4F46E5]">
+                {index + 1}
+              </span>
+            )}
+            <span className="truncate text-[13.5px] font-bold text-slate-900">{title}</span>
+          </div>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           onClick={onDelete}
@@ -1075,7 +1140,7 @@ function RowItem({
 
 /** A row of boxes inside one register row. */
 function RowGrid({ columns, children }: { columns: string; children: React.ReactNode }) {
-  return <div className={`mb-3.5 grid grid-cols-1 gap-3.5 ${columns}`}>{children}</div>;
+  return <div className={`mb-3.5 grid grid-cols-1 gap-3.5 items-start ${columns}`}>{children}</div>;
 }
 
 /**
@@ -1086,6 +1151,8 @@ function RowValue({
   form,
   rowPath,
   field,
+  label,
+  required = true,
   placeholder,
   value,
   unknown,
@@ -1093,36 +1160,38 @@ function RowValue({
   form: Form;
   rowPath: string;
   field: "value" | "valueOfStake";
+  label?: string;
+  required?: boolean;
   placeholder: string;
   value: string;
   unknown: boolean;
+  wrapPlaceholder?: boolean;
 }) {
+  const inputId = `val_${rowPath.replace(/\./g, "_")}`;
   return (
     <div>
-      <input
-        type="number"
-        id={`val_${rowPath.replace(/\./g, "_")}`}
-        required={!unknown}
+      <BoxedField
+        label={label ?? "Estimated value (GBP)"}
+        htmlFor={inputId}
+        required={required && !unknown}
         disabled={unknown}
-        placeholder={unknown ? "Value unknown" : placeholder}
-        className={inputClass()}
-        {...form.register(`${rowPath}.${field}` as Path)}
-        value={unknown ? "" : value}
+      >
+        <WrappedInput
+          type="number"
+          id={inputId}
+          required={!unknown}
+          disabled={unknown}
+          placeholder={unknown ? "Value unknown" : placeholder}
+          className={noSpinnerClass}
+          {...form.register(`${rowPath}.${field}` as Path)}
+          value={unknown ? "" : value}
+        />
+      </BoxedField>
+      <UnsureValueCheckbox
+        label={UNSURE_LABEL}
+        tooltip={TIPS.unsureValue}
+        checkboxProps={form.register(`${rowPath}.valueUnknown` as Path)}
       />
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-slate-600">
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded-md border-slate-300 text-indigo-600 focus:ring-indigo-500 accent-indigo-600 cursor-pointer"
-            {...form.register(`${rowPath}.valueUnknown` as Path)}
-          />
-          {UNSURE_LABEL}
-        </label>
-        <Tooltip text={TIPS.unsureValue} />
-      </div>
-      <small className="mt-1 block pl-6 text-[12px] leading-tight text-slate-400">
-        Please provide an estimated value where possible. You can update this later.
-      </small>
     </div>
   );
 }
@@ -1136,80 +1205,78 @@ function TreatmentSelect({
   rowPath,
   treatment,
   label = "How should this be shared?",
+  heading = "AGREEMENT PREFERENCE",
 }: {
   form: Form;
   rowPath: string;
   treatment: string;
   label?: string;
+  heading?: string;
 }) {
+  const selectId = `treatment_${rowPath.replace(/\./g, "_")}`;
   return (
-    <div className="mt-3.5">
-      <div className="relative">
-        <select
-          id={`treatment_${rowPath.replace(/\./g, "_")}`}
-          required
-          title={TIPS.treatment}
-          className={inputClass("appearance-none cursor-pointer pr-16 bg-white shadow-2xs")}
-          {...form.register(`${rowPath}.treatment` as Path)}
-        >
-          <option value="">{label}</option>
-          {SHARED_TREATMENTS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <div className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 text-slate-400">
-          <ChevronDown className="h-4.5 w-4.5" />
-        </div>
-        <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-          <Tooltip text={TIPS.treatment} />
-        </div>
-      </div>
+    <div className="mt-1">
+      {heading && <SectionSubHeading>{heading}</SectionSubHeading>}
+      <FieldQuestionLabel htmlFor={selectId} required info={TIPS.treatment}>
+        {label}
+      </FieldQuestionLabel>
+      <DownwardSelect
+        id={selectId}
+        name={`${rowPath}.treatment`}
+        value={treatment}
+        onChange={(next) =>
+          form.setValue(`${rowPath}.treatment` as Path, next as never, {
+            shouldDirty: true,
+            shouldTouch: true,
+            shouldValidate: form.formState.submitCount > 0,
+          })
+        }
+        options={SHARED_TREATMENTS}
+        placeholder="Select an option..."
+        title={TIPS.treatment}
+        className="bg-white min-h-[42px] h-[42px] py-2 text-[13px]"
+      />
 
       {treatment === "Contribution" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Define contribution (e.g., salary, initial deposit):</span>
-            <Tooltip text={TIPS.contribution} />
-          </label>
-          <input
-            type="text"
-            placeholder="Explain your contribution logic"
-            className={inputClass()}
-            {...form.register(`${rowPath}.contributionText` as Path)}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Define contribution (e.g., salary, initial deposit)"
+            required
+            info={TIPS.contribution}
+          >
+            <WrappedInput
+              type="text"
+              placeholder="Explain your contribution logic"
+              {...form.register(`${rowPath}.contributionText` as Path)}
+            />
+          </BoxedField>
         </div>
       )}
 
       {treatment === "Percentage" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Specify percentage (e.g., 60/40):</span>
-            <Tooltip text={TIPS.percentage} />
-          </label>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            placeholder="Percentage (%)"
-            className={inputClass()}
-            {...form.register(`${rowPath}.percentageValue` as Path)}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField label="Specify percentage (e.g., 60/40)" required info={TIPS.percentage}>
+            <WrappedInput
+              type="number"
+              min={0}
+              max={100}
+              placeholder="Percentage (%)"
+              className={noSpinnerClass}
+              {...form.register(`${rowPath}.percentageValue` as Path)}
+            />
+          </BoxedField>
         </div>
       )}
 
       {treatment === "Custom" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Custom arrangement details:</span>
-            <Tooltip text={TIPS.custom} />
-          </label>
-          <textarea
-            placeholder="Create your own arrangement..."
-            className={textareaClass(false)}
-            {...form.register(`${rowPath}.customText` as Path)}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField label="Custom arrangement details" required info={TIPS.custom}>
+            <textarea
+              placeholder="Create your own arrangement..."
+              className={boxedTextareaClasses}
+              {...form.register(`${rowPath}.customText` as Path)}
+            />
+          </BoxedField>
         </div>
       )}
     </div>
@@ -1337,6 +1404,27 @@ export default function JointAssetsForm({
   // The joint forms are shared, so only one partner may edit at a time.
   const canEdit = !readOnly;
 
+  const owner = useSelector((state: RootState) => state.cases?.owner);
+  const invitedUser = useSelector((state: RootState) => state.cases?.invitedUser);
+  const partnerInviteDetails = useSelector((state: RootState) => state.cases?.partnerInviteDetails);
+  const partnerName = (u: unknown, fallback: string) => {
+    if (!u || typeof u !== "object") return fallback;
+    const o = u as { firstName?: string; middleName?: string; lastName?: string; name?: string };
+    return (
+      [o.firstName, o.middleName, o.lastName].filter(Boolean).join(" ").trim() ||
+      o.name?.trim() ||
+      fallback
+    );
+  };
+  const accountHolders: Option[] = [
+    { value: "Partner1", label: partnerName(owner, "Partner 1") },
+    {
+      value: "Partner2",
+      label: partnerName(invitedUser, partnerName(partnerInviteDetails, "Partner 2")),
+    },
+    ACCOUNT_HOLDERS[2],
+  ];
+
   const form = useForm<JointAssetsForm>({
     resolver: zodResolver(jointAssetsSchema),
     defaultValues: fromApi(initialValues),
@@ -1438,38 +1526,39 @@ export default function JointAssetsForm({
           {values.livingArrangement === "Rent" && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label
+                <BoxedField
+                  label="How long have you lived here together?"
                   htmlFor="rentDuration"
-                  className="mb-1 block text-[13px] font-bold text-slate-900"
-                >
-                  How long have you lived here together?
-                </label>
-                <input
-                  type="text"
-                  id="rentDuration"
                   required
-                  placeholder="e.g. 2 years"
-                  className={scalarInputClass(!!errors.rentDuration)}
-                  {...register("rentDuration")}
-                />
+                  hasError={!!errors.rentDuration}
+                >
+                  <WrappedInput
+                    type="text"
+                    id="rentDuration"
+                    required
+                    placeholder="e.g. 2 years"
+                    {...register("rentDuration")}
+                  />
+                </BoxedField>
                 <FieldError path="rentDuration" error={errors.rentDuration?.message} />
               </div>
               <div>
-                <label
+                <BoxedField
+                  label="Monthly Rent (£)"
                   htmlFor="monthlyRent"
-                  className="mb-1 block text-[13px] font-bold text-slate-900"
-                >
-                  Monthly Rent (£)
-                </label>
-                <input
-                  type="number"
-                  id="monthlyRent"
-                  min={0}
                   required
-                  placeholder="e.g. 1,200"
-                  className={scalarInputClass(!!errors.monthlyRent)}
-                  {...register("monthlyRent")}
-                />
+                  hasError={!!errors.monthlyRent}
+                >
+                  <WrappedInput
+                    type="number"
+                    id="monthlyRent"
+                    min={0}
+                    required
+                    placeholder="e.g. 1,200"
+                    className={noSpinnerClass}
+                    {...register("monthlyRent")}
+                  />
+                </BoxedField>
                 <FieldError path="monthlyRent" error={errors.monthlyRent?.message} />
               </div>
             </div>
@@ -1490,32 +1579,46 @@ export default function JointAssetsForm({
           )}
 
           {values.livingArrangement === "ThirdParty" && (
-            <>
-              <textarea
-                id="thirdPartyDescription"
+            <div className="mt-3">
+              <BoxedField
+                label="Living arrangement details"
+                htmlFor="thirdPartyDescription"
                 required
-                placeholder="Please briefly describe your current third-party living arrangements (e.g., living with parents, employer-provided accommodation)..."
-                className={textareaClass(!!errors.thirdPartyDescription, "mt-3")}
-                {...register("thirdPartyDescription")}
-              />
+                hasError={!!errors.thirdPartyDescription}
+              >
+                <textarea
+                  id="thirdPartyDescription"
+                  required
+                  placeholder="Please briefly describe your current third-party living arrangements (e.g., living with parents, employer-provided accommodation)..."
+                  className={boxedTextareaClasses}
+                  {...register("thirdPartyDescription")}
+                />
+              </BoxedField>
               <FieldError
                 path="thirdPartyDescription"
                 error={errors.thirdPartyDescription?.message}
               />
-            </>
+            </div>
           )}
 
           {values.livingArrangement === "Other" && (
-            <>
-              <textarea
-                id="otherDescription"
+            <div className="mt-3">
+              <BoxedField
+                label="Please describe your current living arrangements"
+                htmlFor="otherDescription"
                 required
-                placeholder="Please describe your current living arrangements..."
-                className={textareaClass(!!errors.otherDescription, "mt-3")}
-                {...register("otherDescription")}
-              />
+                hasError={!!errors.otherDescription}
+              >
+                <textarea
+                  id="otherDescription"
+                  required
+                  placeholder="Please describe your current living arrangements..."
+                  className={boxedTextareaClasses}
+                  {...register("otherDescription")}
+                />
+              </BoxedField>
               <FieldError path="otherDescription" error={errors.otherDescription?.message} />
-            </>
+            </div>
           )}
         </div>
       </Section>
@@ -1549,7 +1652,7 @@ export default function JointAssetsForm({
             title="Shared Property Register"
             path="sharedRealEstate"
             error={listError(errors, "sharedRealEstate")}
-            addLabel="Add Shared Property"
+            addLabel="Add Another Shared Property"
             onAdd={() => realEstate.append(blankRealEstate())}
           >
             {realEstate.fields.map((row, index) => {
@@ -1558,201 +1661,237 @@ export default function JointAssetsForm({
               return (
                 <RowItem
                   key={row.id}
+                  index={index}
+                  title={current?.addressLine1?.trim() || "Shared Property"}
                   issues={rowIssues(errors, "sharedRealEstate", index)}
                   path={rowPath}
                   onDelete={() => realEstate.remove(index)}
                 >
+                  <SectionSubHeading first>PROPERTY ADDRESS</SectionSubHeading>
                   <RowGrid columns="sm:grid-cols-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Address Line 1"
-                      className={inputClass()}
-                      {...register(`${rowPath}.addressLine1` as Path)}
-                    />
-                    <input
-                      type="text"
-                      placeholder="Address Line 2 (Optional)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.addressLine2` as Path)}
-                    />
+                    <BoxedField label="Address Line 1" htmlFor={`${rowPath}.addressLine1`} required>
+                      <WrappedInput
+                        id={`${rowPath}.addressLine1`}
+                        type="text"
+                        required
+                        placeholder="Street address line 1"
+                        {...register(`${rowPath}.addressLine1` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField label="Address Line 2 (Optional)" htmlFor={`${rowPath}.addressLine2`}>
+                      <WrappedInput
+                        id={`${rowPath}.addressLine2`}
+                        type="text"
+                        placeholder="Apartment, suite, unit, etc."
+                        {...register(`${rowPath}.addressLine2` as Path)}
+                      />
+                    </BoxedField>
                   </RowGrid>
 
                   <RowGrid columns="sm:grid-cols-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Town / City"
-                      className={inputClass()}
-                      {...register(`${rowPath}.city` as Path)}
-                    />
-                    <input
-                      type="text"
-                      placeholder="State / Region (Optional)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.region` as Path)}
-                    />
+                    <BoxedField label="Town / City" htmlFor={`${rowPath}.city`} required>
+                      <WrappedInput
+                        id={`${rowPath}.city`}
+                        type="text"
+                        required
+                        placeholder="Enter town or city"
+                        {...register(`${rowPath}.city` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField label="State / Region (Optional)" htmlFor={`${rowPath}.region`}>
+                      <WrappedInput
+                        id={`${rowPath}.region`}
+                        type="text"
+                        placeholder="Enter state or region"
+                        {...register(`${rowPath}.region` as Path)}
+                      />
+                    </BoxedField>
                   </RowGrid>
 
                   <RowGrid columns="sm:grid-cols-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Postcode / ZIP Code"
-                      className={inputClass()}
-                      {...register(`${rowPath}.postcode` as Path)}
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Country"
-                      className={inputClass()}
-                      {...register(`${rowPath}.country` as Path)}
-                    />
+                    <BoxedField label="Postcode / ZIP Code" htmlFor={`${rowPath}.postcode`} required>
+                      <WrappedInput
+                        id={`${rowPath}.postcode`}
+                        type="text"
+                        required
+                        placeholder="Enter postcode or ZIP code"
+                        {...register(`${rowPath}.postcode` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField label="Country" htmlFor={`${rowPath}.country`} required>
+                      <WrappedInput
+                        id={`${rowPath}.country`}
+                        type="text"
+                        required
+                        placeholder="Enter country"
+                        {...register(`${rowPath}.country` as Path)}
+                      />
+                    </BoxedField>
                   </RowGrid>
 
                   <RowGrid columns="sm:grid-cols-2 items-start">
                     <div className="w-full space-y-3.5">
-                      <select
+                      <DownwardSelect
+                        id={`${rowPath}.propertyType`}
+                        name={`${rowPath}.propertyType`}
+                        label="Property Type"
                         required
-                        className={inputClass()}
-                        {...register(`${rowPath}.propertyType` as Path)}
-                      >
-                        <option value="">Property Type</option>
-                        {PROPERTY_TYPES.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                        value={current?.propertyType ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.propertyType` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={PROPERTY_TYPES}
+                        placeholder="Select property type"
+                      />
                       {current?.propertyType === "Other" && (
-                        <input
-                          type="text"
+                        <BoxedField
+                          label="Please specify the property type"
+                          htmlFor={`${rowPath}.propertyTypeOther`}
                           required
-                          placeholder="Please specify the property type"
-                          className={inputClass()}
-                          {...register(`${rowPath}.propertyTypeOther` as Path)}
-                        />
+                        >
+                          <WrappedInput
+                            id={`${rowPath}.propertyTypeOther`}
+                            type="text"
+                            required
+                            placeholder="Enter property type"
+                            {...register(`${rowPath}.propertyTypeOther` as Path)}
+                          />
+                        </BoxedField>
                       )}
                     </div>
                     <RowValue
                       form={form}
                       rowPath={rowPath}
                       field="value"
-                      placeholder="Value (GBP)"
+                      label="Value (GBP)"
+                      placeholder="£ Enter amount"
                       value={current?.value ?? ""}
                       unknown={current?.valueUnknown ?? false}
                     />
                   </RowGrid>
 
-                  <RowGrid columns="sm:grid-cols-3 items-start">
-                    <input
-                      type="number"
-                      required
-                      placeholder="Mortgage Balance"
-                      className={inputClass()}
-                      {...register(`${rowPath}.mortgageBalance` as Path)}
-                    />
-                    <input
-                      type="number"
-                      required
-                      placeholder="Early Penalty Charges (£)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.earlyPenalty` as Path)}
-                    />
-                    <div className="relative">
-                      <input
+                  <SectionSubHeading>FINANCIAL DETAILS</SectionSubHeading>
+                  <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3 items-start">
+                    <BoxedField label="Mortgage Balance (£)" htmlFor={`${rowPath}.mortgageBalance`}>
+                      <WrappedInput
+                        id={`${rowPath}.mortgageBalance`}
+                        type="number"
+                        placeholder="£ Enter amount"
+                        className={noSpinnerClass}
+                        {...register(`${rowPath}.mortgageBalance` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField label="Early Penalty Charges (£)" htmlFor={`${rowPath}.earlyPenalty`}>
+                      <WrappedInput
+                        id={`${rowPath}.earlyPenalty`}
+                        type="number"
+                        placeholder="£ Enter amount"
+                        className={noSpinnerClass}
+                        {...register(`${rowPath}.earlyPenalty` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField
+                      label="Ownership Percentage (%)"
+                      htmlFor={`${rowPath}.ownershipPercentage`}
+                      info={TIPS.ownershipSplit}
+                    >
+                      <WrappedInput
+                        id={`${rowPath}.ownershipPercentage`}
                         type="number"
                         min={0}
                         max={100}
-                        required
-                        placeholder="Ownership Percentage (%)"
+                        placeholder="e.g. 50"
                         title={TIPS.ownershipSplit}
-                        className={inputClass(
-                          "pr-9 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                        )}
+                        className={noSpinnerClass}
                         {...register(`${rowPath}.ownershipPercentage` as Path)}
                       />
-                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                        <Tooltip text={TIPS.ownershipSplit} />
-                      </div>
-                    </div>
+                    </BoxedField>
                   </RowGrid>
 
                   <RowGrid columns="sm:grid-cols-2 items-start">
                     <div className="w-full space-y-3.5">
-                      <div className="relative w-full">
-                        <select
-                          required
-                          className={inputClass(
-                            `appearance-none pr-10 cursor-pointer ${
-                              current?.ownershipMode
-                                ? "text-slate-900 font-medium"
-                                : "text-slate-400"
-                            }`,
-                          )}
-                          {...register(`${rowPath}.ownershipMode` as Path)}
-                        >
-                          <option value="">Who owns this property?</option>
-                          {OWNERSHIP_MODES.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                      </div>
+                      <DownwardSelect
+                        id={`${rowPath}.ownershipMode`}
+                        name={`${rowPath}.ownershipMode`}
+                        label="Who owns this property?"
+                        required
+                        value={current?.ownershipMode ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.ownershipMode` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={OWNERSHIP_MODES}
+                        placeholder="Select ownership"
+                      />
                       {current?.ownershipMode === "Other" && (
-                        <input
-                          type="text"
+                        <BoxedField
+                          label="Please specify ownership"
+                          htmlFor={`${rowPath}.ownershipModeOther`}
                           required
-                          placeholder="Please specify, e.g. held in trust, company-owned"
-                          className={inputClass()}
-                          {...register(`${rowPath}.ownershipModeOther` as Path)}
-                        />
+                        >
+                          <WrappedInput
+                            id={`${rowPath}.ownershipModeOther`}
+                            type="text"
+                            required
+                            placeholder="e.g. held in trust, company-owned"
+                            {...register(`${rowPath}.ownershipModeOther` as Path)}
+                          />
+                        </BoxedField>
                       )}
                     </div>
-                    <div className="relative w-full">
-                      <select
-                        required
-                        title={TIPS.thirdParty}
-                        className={inputClass(
-                          `appearance-none pr-16 cursor-pointer ${
-                            current?.thirdPartyInterest
-                              ? "text-slate-900 font-medium"
-                              : "text-slate-400"
-                          }`,
-                        )}
-                        {...register(`${rowPath}.thirdPartyInterest` as Path)}
-                      >
-                        <option value="">Third-Party Interest?</option>
-                        {THIRD_PARTY_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-9 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                        <Tooltip text={TIPS.thirdParty} />
-                      </div>
-                    </div>
+                    <DownwardSelect
+                      id={`${rowPath}.thirdPartyInterest`}
+                      name={`${rowPath}.thirdPartyInterest`}
+                      label="Third-Party Interest?"
+                      info={TIPS.thirdParty}
+                      value={current?.thirdPartyInterest ?? ""}
+                      onChange={(next) =>
+                        setValue(`${rowPath}.thirdPartyInterest` as Path, next as never, {
+                          shouldDirty: true,
+                          shouldTouch: true,
+                          shouldValidate: form.formState.submitCount > 0,
+                        })
+                      }
+                      options={THIRD_PARTY_OPTIONS}
+                      placeholder="Select option"
+                      title={TIPS.thirdParty}
+                    />
                   </RowGrid>
 
                   {current?.ownershipMode === "Jointly" && (
-                    <textarea
-                      placeholder="Specify co-owner names, shares, and relationship."
-                      className={textareaClass(false, "mb-3.5")}
-                      {...register(`${rowPath}.coOwnerDetails` as Path)}
-                    />
+                    <div className="mb-3.5">
+                      <BoxedField label="Co-owner details" htmlFor={`${rowPath}.coOwnerDetails`}>
+                        <textarea
+                          id={`${rowPath}.coOwnerDetails`}
+                          placeholder="Specify co-owner names, shares, and relationship."
+                          className={boxedTextareaClasses}
+                          {...register(`${rowPath}.coOwnerDetails` as Path)}
+                        />
+                      </BoxedField>
+                    </div>
                   )}
 
                   {current?.thirdPartyInterest === "Yes" && (
-                    <textarea
-                      placeholder="Specify who holds the interest (e.g. parent loan) and if a written agreement exists."
-                      className={textareaClass(false, "mb-3.5")}
-                      {...register(`${rowPath}.thirdPartyDetail` as Path)}
-                    />
+                    <div className="mb-3.5">
+                      <BoxedField
+                        label="Third-party interest details"
+                        htmlFor={`${rowPath}.thirdPartyDetail`}
+                      >
+                        <textarea
+                          id={`${rowPath}.thirdPartyDetail`}
+                          placeholder="Specify who holds the interest (e.g. parent loan) and if a written agreement exists."
+                          className={boxedTextareaClasses}
+                          {...register(`${rowPath}.thirdPartyDetail` as Path)}
+                        />
+                      </BoxedField>
+                    </div>
                   )}
 
                   <TreatmentSelect
@@ -1797,7 +1936,7 @@ export default function JointAssetsForm({
             title="Shared Savings & Investments"
             path="sharedSavings"
             error={listError(errors, "sharedSavings")}
-            addLabel="Add Savings / Investments"
+            addLabel="Add Another Savings / Investment Account"
             onAdd={() => savings.append(blankSavings())}
           >
             {savings.fields.map((row, index) => {
@@ -1806,58 +1945,97 @@ export default function JointAssetsForm({
               return (
                 <RowItem
                   key={row.id}
+                  index={index}
+                  title={current?.institution?.trim() || "Savings & Investment Account"}
                   issues={rowIssues(errors, "sharedSavings", index)}
                   path={rowPath}
                   onDelete={() => savings.remove(index)}
                 >
+                  <SectionSubHeading first>ACCOUNT DETAILS</SectionSubHeading>
                   <RowGrid columns="sm:grid-cols-[1fr_1.5fr]">
-                    <select
+                    <DownwardSelect
+                      id={`${rowPath}.accountHolder`}
+                      name={`${rowPath}.accountHolder`}
+                      label="Account Holder"
                       required
-                      className={inputClass()}
-                      {...register(`${rowPath}.accountHolder` as Path)}
-                    >
-                      <option value="">Account Holder</option>
-                      {ACCOUNT_HOLDERS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Institution / Bank Name"
-                      className={inputClass()}
-                      {...register(`${rowPath}.institution` as Path)}
+                      value={current?.accountHolder ?? ""}
+                      onChange={(next) =>
+                        setValue(`${rowPath}.accountHolder` as Path, next as never, {
+                          shouldDirty: true,
+                          shouldTouch: true,
+                          shouldValidate: form.formState.submitCount > 0,
+                        })
+                      }
+                      options={accountHolders}
+                      placeholder="Select account holder"
                     />
+                    <BoxedField
+                      label="Financial Institution / Account Provider"
+                      htmlFor={`${rowPath}.institution`}
+                      required
+                    >
+                      <WrappedInput
+                        id={`${rowPath}.institution`}
+                        type="text"
+                        required
+                        placeholder="e.g. HSBC, Barclays, Vanguard"
+                        {...register(`${rowPath}.institution` as Path)}
+                      />
+                    </BoxedField>
                   </RowGrid>
 
-                  <RowGrid columns="sm:grid-cols-[1.5fr_1fr]">
-                    <select
-                      required
-                      className={inputClass()}
-                      {...register(`${rowPath}.accountType` as Path)}
-                    >
-                      <option value="">Account Type</option>
-                      {ACCOUNT_TYPES.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      required
-                      placeholder="Valuation Balance (GBP)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.balance` as Path)}
-                    />
+                  <RowGrid columns="sm:grid-cols-[1.5fr_1fr] items-start">
+                    <div className="flex flex-col gap-3">
+                      <DownwardSelect
+                        id={`${rowPath}.accountType`}
+                        name={`${rowPath}.accountType`}
+                        label="Account Type"
+                        required
+                        value={current?.accountType ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.accountType` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={ACCOUNT_TYPES}
+                        placeholder="Select account type"
+                      />
+                      {current?.accountType === "Other" && (
+                        <BoxedField
+                          label="Specify account or investment type"
+                          htmlFor={`${rowPath}.otherAccountType`}
+                          required
+                        >
+                          <WrappedInput
+                            id={`${rowPath}.otherAccountType`}
+                            type="text"
+                            required
+                            placeholder="Please specify the account or investment type."
+                            {...register(`${rowPath}.otherAccountType` as Path)}
+                          />
+                        </BoxedField>
+                      )}
+                    </div>
+                    <BoxedField label="Current Balance (GBP)" htmlFor={`${rowPath}.balance`} required>
+                      <WrappedInput
+                        id={`${rowPath}.balance`}
+                        type="number"
+                        required
+                        placeholder="£ Enter amount"
+                        className={noSpinnerClass}
+                        {...register(`${rowPath}.balance` as Path)}
+                      />
+                    </BoxedField>
                   </RowGrid>
 
                   <TreatmentSelect
                     form={form}
                     rowPath={rowPath}
                     treatment={current?.treatment ?? ""}
+                    heading="AGREEMENT PREFERENCE"
+                    label="How should this account or investment be treated?"
                   />
                 </RowItem>
               );
@@ -1892,7 +2070,7 @@ export default function JointAssetsForm({
             title="Shared Business Interests"
             path="sharedBusinesses"
             error={listError(errors, "sharedBusinesses")}
-            addLabel="Add Business"
+            addLabel="Add Another Business"
             onAdd={() => businesses.append(blankBusiness())}
           >
             {businesses.fields.map((row, index) => {
@@ -1902,64 +2080,98 @@ export default function JointAssetsForm({
               return (
                 <RowItem
                   key={row.id}
+                  index={index}
+                  title={current?.name?.trim() || "Shared Business"}
                   issues={rowIssues(errors, "sharedBusinesses", index)}
                   path={rowPath}
                   onDelete={() => businesses.remove(index)}
                 >
+                  <SectionSubHeading first>BUSINESS DETAILS</SectionSubHeading>
                   <RowGrid columns="sm:grid-cols-[2fr_1fr] items-start">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Registered Business Name"
-                      className={inputClass()}
-                      {...register(`${rowPath}.name` as Path)}
-                    />
-                    <select
-                      required
-                      className={inputClass()}
-                      {...register(`${rowPath}.entityType` as Path)}
-                    >
-                      <option value="">Entity Structure</option>
-                      {ENTITY_TYPES.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <BoxedField label="Registered Business Name" htmlFor={`${rowPath}.name`} required>
+                      <WrappedInput
+                        id={`${rowPath}.name`}
+                        type="text"
+                        required
+                        placeholder="Enter business name"
+                        {...register(`${rowPath}.name` as Path)}
+                      />
+                    </BoxedField>
+                    <div className="flex flex-col gap-3">
+                      <DownwardSelect
+                        id={`${rowPath}.entityType`}
+                        name={`${rowPath}.entityType`}
+                        label="Business Structure"
+                        required
+                        value={current?.entityType ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.entityType` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={ENTITY_TYPES}
+                        placeholder="Select business structure"
+                      />
+                      {current?.entityType === "Other" && (
+                        <BoxedField
+                          label="Specify business structure"
+                          htmlFor={`${rowPath}.otherEntityType`}
+                          required
+                        >
+                          <WrappedInput
+                            id={`${rowPath}.otherEntityType`}
+                            type="text"
+                            required
+                            placeholder="Enter business structure"
+                            {...register(`${rowPath}.otherEntityType` as Path)}
+                          />
+                        </BoxedField>
+                      )}
+                    </div>
                   </RowGrid>
 
-                  <RowGrid columns="sm:grid-cols-3 items-start">
-                    <input
-                      type="number"
+                  <SectionSubHeading>FINANCIALS &amp; VALUATION</SectionSubHeading>
+                  <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3 items-start">
+                    <BoxedField label="Annual Turnover (GBP) (Optional)" htmlFor={`${rowPath}.turnover`}>
+                      <WrappedInput
+                        id={`${rowPath}.turnover`}
+                        type="number"
+                        min={0}
+                        placeholder="£ Enter amount"
+                        className={noSpinnerClass}
+                        {...register(`${rowPath}.turnover` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField label="Annual Net Profit (GBP) (Optional)" htmlFor={`${rowPath}.netProfit`}>
+                      <WrappedInput
+                        id={`${rowPath}.netProfit`}
+                        type="number"
+                        min={0}
+                        placeholder="£ Enter amount"
+                        className={noSpinnerClass}
+                        {...register(`${rowPath}.netProfit` as Path)}
+                      />
+                    </BoxedField>
+                    <BoxedField
+                      label="Ownership Share (%)"
+                      htmlFor={`${rowPath}.ownershipPercent`}
                       required
-                      placeholder="Last Year Turnover (£)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.turnover` as Path)}
-                    />
-                    <input
-                      type="number"
-                      required
-                      placeholder="Last Year Net Profit (£)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.netProfit` as Path)}
-                    />
-                    <div className="relative">
-                      <input
+                      info={TIPS.ownershipSplit}
+                    >
+                      <WrappedInput
+                        id={`${rowPath}.ownershipPercent`}
                         type="number"
                         min={0}
                         max={100}
                         required
-                        placeholder="Your Ownership %"
+                        placeholder="e.g. 50"
                         title={TIPS.ownershipSplit}
-                        className={inputClass(
-                          "pr-9 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
-                        )}
+                        className={noSpinnerClass}
                         {...register(`${rowPath}.ownershipPercent` as Path)}
                       />
-                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-                        <Tooltip text={TIPS.ownershipSplit} />
-                      </div>
-                    </div>
+                    </BoxedField>
                   </RowGrid>
 
                   <RowGrid columns="sm:grid-cols-2 items-start">
@@ -1967,44 +2179,52 @@ export default function JointAssetsForm({
                       form={form}
                       rowPath={rowPath}
                       field="valueOfStake"
-                      placeholder="Value of Joint Stake (£)"
+                      label="Estimated Value of Your Business Interest (GBP)"
+                      placeholder="£ Enter amount"
                       value={current?.valueOfStake ?? ""}
                       unknown={unknown}
                     />
-                    <div className="relative w-full">
-                      <input
+                    <BoxedField
+                      label="Valuation Basis"
+                      htmlFor={`${rowPath}.justification`}
+                      info={TIPS.justification}
+                      disabled={unknown}
+                    >
+                      <WrappedInput
+                        id={`${rowPath}.justification`}
                         type="text"
-                        required={!unknown}
                         disabled={unknown}
                         placeholder={
-                          unknown ? "Not required (Value unknown)" : "Valuation Justification"
+                          unknown ? "Not required (Value unknown)" : "e.g. Accountant valuation, market estimate"
                         }
                         title={TIPS.justification}
-                        className={inputClass(unknown ? "" : "pr-9")}
                         {...register(`${rowPath}.justification` as Path)}
                         value={unknown ? "" : (current?.justification ?? "")}
                       />
-                      {!unknown && (
-                        <div className="absolute right-2.5 top-[23px] -translate-y-1/2">
-                          <Tooltip text={TIPS.justification} />
-                        </div>
-                      )}
-                    </div>
+                    </BoxedField>
                   </RowGrid>
 
                   <div className="mb-3.5">
-                    <input
-                      type="number"
-                      placeholder="Director Loan A/C Balance (£)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.directorLoanBalance` as Path)}
-                    />
+                    <BoxedField
+                      label="Director Loan A/C Balance (£) (Optional)"
+                      htmlFor={`${rowPath}.directorLoanBalance`}
+                    >
+                      <WrappedInput
+                        id={`${rowPath}.directorLoanBalance`}
+                        type="number"
+                        placeholder="£ Enter amount"
+                        className={noSpinnerClass}
+                        {...register(`${rowPath}.directorLoanBalance` as Path)}
+                      />
+                    </BoxedField>
                   </div>
 
                   <TreatmentSelect
                     form={form}
                     rowPath={rowPath}
                     treatment={current?.treatment ?? ""}
+                    heading="AGREEMENT PREFERENCE"
+                    label="How should this business interest be treated?"
                   />
                 </RowItem>
               );
@@ -2041,7 +2261,7 @@ export default function JointAssetsForm({
             title="Shared Intellectual Property Register"
             path="sharedIP"
             error={listError(errors, "sharedIP")}
-            addLabel="Add Intellectual Property Asset"
+            addLabel="Add Another Intellectual Property"
             onAdd={() => ip.append(blankIp())}
           >
             {ip.fields.map((row, index) => {
@@ -2050,59 +2270,95 @@ export default function JointAssetsForm({
               return (
                 <RowItem
                   key={row.id}
+                  index={index}
+                  title={current?.name?.trim() || "Shared Intellectual Property"}
                   issues={rowIssues(errors, "sharedIP", index)}
                   path={rowPath}
                   onDelete={() => ip.remove(index)}
                 >
+                  <SectionSubHeading first>INTELLECTUAL PROPERTY DETAILS</SectionSubHeading>
                   <RowGrid columns="sm:grid-cols-[1.5fr_1fr]">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Intellectual Property Name"
-                      className={inputClass()}
-                      {...register(`${rowPath}.name` as Path)}
-                    />
-                    <select
-                      required
-                      className={inputClass()}
-                      {...register(`${rowPath}.ipType` as Path)}
-                    >
-                      <option value="">IP Type</option>
-                      {IP_TYPES.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <BoxedField label="Intellectual Property Name" htmlFor={`${rowPath}.name`} required>
+                      <WrappedInput
+                        id={`${rowPath}.name`}
+                        type="text"
+                        required
+                        placeholder="Enter intellectual property name"
+                        {...register(`${rowPath}.name` as Path)}
+                      />
+                    </BoxedField>
+                    <div className="flex flex-col gap-3">
+                      <DownwardSelect
+                        id={`${rowPath}.ipType`}
+                        name={`${rowPath}.ipType`}
+                        label="IP Type"
+                        required
+                        value={current?.ipType ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.ipType` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={IP_TYPES}
+                        placeholder="Select IP type"
+                      />
+                      {current?.ipType === "Other" && (
+                        <BoxedField label="Specify IP Type" htmlFor={`${rowPath}.otherIpType`} required>
+                          <WrappedInput
+                            id={`${rowPath}.otherIpType`}
+                            type="text"
+                            required
+                            placeholder="Please specify the type of intellectual property"
+                            {...register(`${rowPath}.otherIpType` as Path)}
+                          />
+                        </BoxedField>
+                      )}
+                    </div>
                   </RowGrid>
 
+                  <SectionSubHeading>VALUATION &amp; DESCRIPTION</SectionSubHeading>
                   <RowGrid columns="sm:grid-cols-2 items-start">
                     <RowValue
                       form={form}
                       rowPath={rowPath}
                       field="value"
-                      placeholder="Estimated Valuation (£)"
+                      label="Estimated Value(GBP)"
+                      required={false}
+                      placeholder="Please provide an estimated value "
                       value={current?.value ?? ""}
                       unknown={current?.valueUnknown ?? false}
                     />
-                    <input
-                      type="text"
-                      placeholder="Registration Number (Optional)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.registrationNumber` as Path)}
-                    />
+                    <BoxedField
+                      label="Registration Number (Optional)"
+                      htmlFor={`${rowPath}.registrationNumber`}
+                    >
+                      <WrappedInput
+                        id={`${rowPath}.registrationNumber`}
+                        type="text"
+                        placeholder="Enter registration / reference number"
+                        {...register(`${rowPath}.registrationNumber` as Path)}
+                      />
+                    </BoxedField>
                   </RowGrid>
 
-                  <textarea
-                    placeholder="Brief description (optional)"
-                    className={textareaClass(false, "mb-3.5")}
-                    {...register(`${rowPath}.description` as Path)}
-                  />
+                  <div className="mb-3.5">
+                    <BoxedField label="Brief description (optional)" htmlFor={`${rowPath}.description`}>
+                      <textarea
+                        id={`${rowPath}.description`}
+                        placeholder="Provide a brief description"
+                        className={boxedTextareaClasses}
+                        {...register(`${rowPath}.description` as Path)}
+                      />
+                    </BoxedField>
+                  </div>
 
                   <TreatmentSelect
                     form={form}
                     rowPath={rowPath}
                     treatment={current?.treatment ?? ""}
+                    label="How should this intellectual property be treated?"
                   />
                 </RowItem>
               );
@@ -2115,7 +2371,7 @@ export default function JointAssetsForm({
       <Section
         icon={<Gem className="h-5 w-5" />}
         colorIndex={5}
-        title="Shared High-Value Personal Belongings"
+        title="Shared High-Value Items"
         info={TIPS.chattels}
       >
         <div className="mb-4">
@@ -2137,10 +2393,10 @@ export default function JointAssetsForm({
 
         {values.hasSharedChattels === "Yes" && (
           <MatrixBox
-            title="Shared High-Value Belongings / Chattels"
+            title="Shared High-Value Item"
             path="sharedChattels"
             error={listError(errors, "sharedChattels")}
-            addLabel="Add Asset Entry"
+            addLabel="Add Another High-Value Item"
             onAdd={() => chattels.append(blankChattel())}
           >
             {chattels.fields.map((row, index) => {
@@ -2149,35 +2405,67 @@ export default function JointAssetsForm({
               return (
                 <RowItem
                   key={row.id}
+                  index={index}
+                  title={current?.description?.trim() || "Shared High-Value Item"}
                   issues={rowIssues(errors, "sharedChattels", index)}
                   path={rowPath}
                   onDelete={() => chattels.remove(index)}
                 >
-                  <RowGrid columns="sm:grid-cols-[2fr_1.5fr_1fr] items-start">
-                    <input
-                      type="text"
+                  <SectionSubHeading first>ITEM DETAILS</SectionSubHeading>
+                  <RowGrid columns="sm:grid-cols-2 lg:grid-cols-[2fr_1.5fr_1fr] items-start">
+                    <BoxedField
+                      label="Asset Description / Name"
+                      htmlFor={`${rowPath}.description`}
                       required
-                      placeholder="Asset Description / Name"
-                      className={inputClass()}
-                      {...register(`${rowPath}.description` as Path)}
-                    />
-                    <select
-                      required
-                      className={inputClass()}
-                      {...register(`${rowPath}.category` as Path)}
                     >
-                      <option value="">Asset Category</option>
-                      {CHATTEL_CATEGORIES.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                      <WrappedInput
+                        id={`${rowPath}.description`}
+                        type="text"
+                        required
+                        placeholder="Enter asset description or name"
+                        {...register(`${rowPath}.description` as Path)}
+                      />
+                    </BoxedField>
+                    <div className="flex flex-col gap-3">
+                      <DownwardSelect
+                        id={`${rowPath}.category`}
+                        name={`${rowPath}.category`}
+                        label="Asset Category"
+                        required
+                        value={current?.category ?? ""}
+                        onChange={(next) =>
+                          setValue(`${rowPath}.category` as Path, next as never, {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: form.formState.submitCount > 0,
+                          })
+                        }
+                        options={CHATTEL_CATEGORIES}
+                        placeholder="Select asset category"
+                      />
+                      {current?.category === "Other" && (
+                        <BoxedField
+                          label="Specify asset category"
+                          htmlFor={`${rowPath}.otherCategory`}
+                          required
+                        >
+                          <WrappedInput
+                            id={`${rowPath}.otherCategory`}
+                            type="text"
+                            required
+                            placeholder="Please specify the high-value property type."
+                            {...register(`${rowPath}.otherCategory` as Path)}
+                          />
+                        </BoxedField>
+                      )}
+                    </div>
                     <RowValue
                       form={form}
                       rowPath={rowPath}
                       field="value"
-                      placeholder="Value (GBP)"
+                      label="Estimated Value (GBP)"
+                      required={false}
+                      placeholder="Please provide an estimated value"
                       value={current?.value ?? ""}
                       unknown={current?.valueUnknown ?? false}
                     />
@@ -2187,6 +2475,7 @@ export default function JointAssetsForm({
                     form={form}
                     rowPath={rowPath}
                     treatment={current?.treatment ?? ""}
+                    label="How should this item be treated?"
                   />
                 </RowItem>
               );
@@ -2199,7 +2488,7 @@ export default function JointAssetsForm({
       <Section
         icon={<Boxes className="h-5 w-5" />}
         colorIndex={6}
-        title="Other Shared Assets"
+        title="Other Joint Assets"
         info={TIPS.otherAssets}
       >
         <div className="mb-4">
@@ -2229,7 +2518,7 @@ export default function JointAssetsForm({
             title="Other Shared Assets Registry"
             path="sharedOtherAssets"
             error={listError(errors, "sharedOtherAssets")}
-            addLabel="Add Other Shared Asset"
+            addLabel="Add Another Joint Asset"
             onAdd={() => otherAssets.append(blankOtherAsset())}
           >
             {otherAssets.fields.map((row, index) => {
@@ -2238,23 +2527,34 @@ export default function JointAssetsForm({
               return (
                 <RowItem
                   key={row.id}
+                  index={index}
+                  title={current?.description?.trim() || "Other Shared Asset"}
                   issues={rowIssues(errors, "sharedOtherAssets", index)}
                   path={rowPath}
                   onDelete={() => otherAssets.remove(index)}
                 >
+                  <SectionSubHeading first>ASSET DETAILS</SectionSubHeading>
                   <RowGrid columns="sm:grid-cols-[2fr_1fr] items-start">
-                    <input
-                      type="text"
+                    <BoxedField
+                      label=" Asset Name / Description"
+                      htmlFor={`${rowPath}.description`}
                       required
-                      placeholder="Shared Asset Description (e.g. Joint Art Collection, Joint Foreign Asset)"
-                      className={inputClass()}
-                      {...register(`${rowPath}.description` as Path)}
-                    />
+                    >
+                      <WrappedInput
+                        id={`${rowPath}.description`}
+                        type="text"
+                        required
+                        placeholder="e.g. Joint Art Collection, Overseas Property or Other Financial Interest."
+                        {...register(`${rowPath}.description` as Path)}
+                      />
+                    </BoxedField>
                     <RowValue
                       form={form}
                       rowPath={rowPath}
                       field="value"
-                      placeholder="Estimated Value (GBP)"
+                      label="Estimated Value (GBP)"
+                      required={false}
+                      placeholder="£ Enter amount"
                       value={current?.value ?? ""}
                       unknown={current?.valueUnknown ?? false}
                     />
@@ -2298,7 +2598,7 @@ export default function JointAssetsForm({
               </h1>
             </div>
 
-            <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
+            <p className="mt-2 sm:pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
               {description ?? (
                 <>
                   Please tell us about any assets, property, or financial interests that you and your
@@ -2327,9 +2627,9 @@ export default function JointAssetsForm({
                   onClick={() => {
                     if (typeof window !== "undefined") window.location.href = exitHref;
                   }}
-                  className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  Save and exit
+                  Save &amp; Exit
                 </button>
               ) : (
                 <span />
@@ -2355,7 +2655,7 @@ export default function JointAssetsForm({
                   </p>
                 )}
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   {prevHref && (
                     <Link
                       href={prevHref}
@@ -2372,7 +2672,7 @@ export default function JointAssetsForm({
                     className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {isSaving ? "Saving..." : (submitLabel ?? "Save & continue →")}
+                    {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
                   </button>
                 </div>
               </div>
@@ -2381,12 +2681,12 @@ export default function JointAssetsForm({
             <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
               <Link
                 href={exitHref ?? "/dashboard"}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
+                className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
               >
-                Save and exit
+                Save &amp; Exit
               </Link>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href={prevHref ?? "/dashboard"}
                   className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"

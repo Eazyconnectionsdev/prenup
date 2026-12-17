@@ -40,7 +40,6 @@ import {
   ArrowLeft,
   Banknote,
   Briefcase,
-  ChevronDown,
   Home,
   Loader2,
   Plus,
@@ -48,7 +47,15 @@ import {
   TrendingUp,
   TriangleAlert,
 } from "lucide-react";
-import { Tooltip } from "@/components/questionnaire/QuestionnaireUI";
+import {
+  BoxedField,
+  DownwardSelect,
+  FieldQuestionLabel,
+  SectionSubHeading,
+  Tooltip,
+  WrappedInput,
+  boxedTextareaClasses,
+} from "@/components/questionnaire/QuestionnaireUI";
 import {
   pageInnerClass,
   pageShellClass,
@@ -86,7 +93,7 @@ const TIPS = {
   employment:
     "Include your annual salary or wages before tax. Do not include bonuses, commissions, dividends, rental income, or other income sources.",
   grossIncome:
-    "Please provide your current annual income before tax and deductions. An estimate is acceptable if your income varies throughout the year.",
+    "Please provide your current annual income before tax and deductions. If your income varies, you can provide an estimated annual amount.",
   bonuses:
     "Include regular bonuses, commissions, overtime payments, RSUs, share options, carried interest, and profit-sharing arrangements.",
   alternative:
@@ -96,7 +103,7 @@ const TIPS = {
   annualAmount:
     "Please provide your best estimate of the annual amount received from this income source.",
   treatment:
-    "This records your current intentions. Your independent solicitor will discuss whether these arrangements are appropriate and legally workable.",
+    "Tell us how you would like this to be shared or divided under this agreement. Your independent solicitor will review whether your preference is appropriate and legally workable.",
   contribution:
     "Explain how entitlement should be determined, for example, based on financial contributions or other agreed arrangements.",
   percentage:
@@ -180,7 +187,9 @@ function checkTreatment(
   }
 }
 
-const yesNo = z.enum(["Yes", "No"], { message: "Choose Yes or No" });
+const yesNo = z
+  .enum(["Yes", "No", ""])
+  .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
 /** One bonus or other income entry. */
 const incomeRow = z
@@ -245,9 +254,9 @@ const blankIncomeRow = () => ({
 const EMPTY_FORM: IncomeForm = {
   grossAnnualIncome: "",
   salaryTreatment: { ...blankTreatment },
-  hasPrimaryBonus: "No",
+  hasPrimaryBonus: "",
   primaryIncomeRows: [],
-  hasAlternativeIncome: "No",
+  hasAlternativeIncome: "",
   altIncomeRows: [],
 };
 
@@ -256,7 +265,8 @@ const EMPTY_FORM: IncomeForm = {
 /* -------------------------------------------------------------------------- */
 
 const text = (value: unknown) => (value === null || value === undefined ? "" : String(value));
-const choice = (value: unknown): "Yes" | "No" => (value === "Yes" ? "Yes" : "No");
+const choice = (value: unknown): "Yes" | "No" | "" =>
+  value === "Yes" || value === "No" ? value : "";
 const rows = (value: unknown) =>
   (Array.isArray(value) ? value : []) as Record<string, unknown>[];
 
@@ -353,8 +363,8 @@ const incomeInputClass = (hasError: boolean) =>
 /** The smaller boxes inside a row. */
 const rowInputClass = (hasError: boolean) =>
   [
-    "w-full rounded-xl border px-3.5 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-400",
-    "focus:bg-white focus:ring-4 outline-none transition-all",
+    "w-full rounded-xl border px-4 py-3 text-[13.5px] font-medium text-slate-900 placeholder:text-slate-400",
+    "hover:border-slate-300 focus:bg-white focus:ring-4 outline-none transition-all min-h-[46px] h-[46px]",
     hasError
       ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
       : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
@@ -447,28 +457,25 @@ function PillChoice({
   return (
     <label
       htmlFor={id}
-      className={`group relative flex items-center gap-3.5 rounded-xl px-5 py-3.5 text-left transition-all duration-200 outline-none cursor-pointer ${
-        checked
-          ? "border-2 border-[#6366F1] bg-[#F5F3FF] shadow-xs ring-2 ring-[#6366F1]/10"
-          : "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
-      }`}
+      className={`group relative flex items-center gap-3.5 rounded-xl px-5 py-3.5 text-left transition-all duration-200 outline-none cursor-pointer ${checked
+        ? "border-2 border-[#6366F1] bg-[#F5F3FF] shadow-xs ring-2 ring-[#6366F1]/10"
+        : "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
+        }`}
     >
       <input type="radio" id={id} value={label} className="sr-only" {...registration} />
       <span
-        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
-          checked
-            ? "border-2 border-[#6366F1] bg-[#6366F1] scale-105"
-            : "border-2 border-slate-300 bg-white group-hover:border-slate-400"
-        }`}
+        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${checked
+          ? "border-2 border-[#6366F1] bg-[#6366F1] scale-105"
+          : "border-2 border-slate-300 bg-white group-hover:border-slate-400"
+          }`}
       >
         {checked && <span className="h-1.5 w-1.5 rounded-full bg-white shadow-xs" />}
       </span>
       <span
-        className={`text-[13.5px] transition-colors ${
-          checked
-            ? "font-bold text-[#4338CA]"
-            : "font-semibold text-slate-900 group-hover:text-black"
-        }`}
+        className={`text-[13.5px] transition-colors ${checked
+          ? "font-bold text-[#4338CA]"
+          : "font-semibold text-slate-900 group-hover:text-black"
+          }`}
       >
         {label}
       </span>
@@ -484,98 +491,104 @@ function TreatmentSelect({
   form,
   basePath,
   treatment,
+  label,
   options = ALL_TREATMENTS,
-  placeholder = "How should this be shared?",
+  placeholder = "Select an option...",
 }: {
   form: Form;
   basePath: string;
   treatment: string;
+  label?: string;
   options?: Option[];
   placeholder?: string;
 }) {
   const errors = form.formState.errors;
   const path = (field: string) => `${basePath}.${field}` as Path;
   const error = (field: string) => errorAt(errors, path(field));
+  const selectId = `treatment_${basePath.replace(/\./g, "_")}`;
 
   return (
     <div className="w-full">
-      <div className="relative group flex items-center">
-        <select
-          id={`treatment_${basePath.replace(/\./g, "_")}`}
-          title={TIPS.treatment}
-          className={[
-            "w-full appearance-none rounded-xl border px-4 py-3 pr-16 text-[13.5px] font-medium leading-relaxed",
-            "transition-all duration-200 outline-none hover:border-slate-300 hover:bg-white focus:bg-white focus:ring-4",
-            "disabled:cursor-not-allowed disabled:opacity-70",
-            error("treatment")
-              ? "border-rose-300 bg-rose-50/40 focus:border-rose-400 focus:ring-rose-500/10"
-              : "border-slate-200 bg-[#FBFBFE] focus:border-[#6366F1] focus:ring-[#6366F1]/10",
-            treatment ? "text-slate-900 font-semibold" : "text-slate-600",
-          ].join(" ")}
-          {...form.register(path("treatment"))}
-        >
-          <option value="" disabled className="text-slate-600 font-medium">
-            {placeholder}
-          </option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value} className="text-slate-900 font-medium">
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="pointer-events-none absolute right-9 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 group-hover:text-slate-600 transition-colors" />
-        <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
-          <Tooltip text={TIPS.treatment} />
-        </div>
-      </div>
+      {label && (
+        <FieldQuestionLabel htmlFor={selectId} required info={TIPS.treatment}>
+          {label}
+        </FieldQuestionLabel>
+      )}
+      <DownwardSelect
+        id={selectId}
+        name={path("treatment")}
+        value={treatment}
+        onChange={(next) =>
+          form.setValue(path("treatment"), next as never, {
+            shouldDirty: true,
+            shouldTouch: true,
+            shouldValidate: form.formState.submitCount > 0,
+          })
+        }
+        options={options}
+        placeholder={placeholder}
+        hasError={!!error("treatment")}
+        title={TIPS.treatment}
+        className="bg-white min-h-[42px] h-[42px] py-2 text-[13px]"
+      />
       <FieldError path={path("treatment")} error={error("treatment")} />
 
       {treatment === "Contribution" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Define contribution (e.g., salary, initial deposit):</span>
-            <Tooltip text={TIPS.contribution} />
-          </label>
-          <input
-            type="text"
-            placeholder="Explain your contribution logic"
-            className={followUpClass(!!error("contributionText"))}
-            {...form.register(path("contributionText"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Define contribution (e.g., salary, initial deposit)"
+            required
+            info={TIPS.contribution}
+            hasError={!!error("contributionText")}
+            className="bg-white"
+          >
+            <WrappedInput
+              type="text"
+              placeholder="Explain your contribution logic"
+              {...form.register(path("contributionText"))}
+            />
+          </BoxedField>
           <FieldError path={path("contributionText")} error={error("contributionText")} />
         </div>
       )}
 
       {treatment === "Percentage" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Specify percentage (e.g., 60/40):</span>
-            <Tooltip text={TIPS.percentage} />
-          </label>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            placeholder="Percentage (%)"
-            className={followUpClass(!!error("percentageValue"))}
-            {...form.register(path("percentageValue"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Specify percentage (e.g., 60/40)"
+            required
+            info={TIPS.percentage}
+            hasError={!!error("percentageValue")}
+            className="bg-white"
+          >
+            <WrappedInput
+              type="number"
+              min={0}
+              max={100}
+              placeholder="Percentage (%)"
+              {...form.register(path("percentageValue"))}
+            />
+          </BoxedField>
           <FieldError path={path("percentageValue")} error={error("percentageValue")} />
         </div>
       )}
 
       {treatment === "Custom" && (
-        <div className="mt-3.5 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-4 shadow-xs">
-          <label className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-slate-800">
-            <span>Custom arrangement details:</span>
-            <Tooltip text={TIPS.custom} />
-          </label>
-          <textarea
-            rows={3}
-            placeholder="Create your own arrangement..."
-            className={followUpClass(!!error("customText"), "resize-y")}
-            {...form.register(path("customText"))}
-          />
+        <div className="mt-3 rounded-xl border-l-4 border-[#6366F1] bg-[#F8FAFC] p-3.5 shadow-xs">
+          <BoxedField
+            label="Custom arrangement details"
+            required
+            info={TIPS.custom}
+            hasError={!!error("customText")}
+            className="bg-white"
+          >
+            <textarea
+              rows={2}
+              placeholder="Create your own arrangement..."
+              className={boxedTextareaClasses}
+              {...form.register(path("customText"))}
+            />
+          </BoxedField>
           <FieldError path={path("customText")} error={error("customText")} />
         </div>
       )}
@@ -805,9 +818,8 @@ export default function IncomeRevenueForm({
 
     return (
       <div
-        className={`mt-5 rounded-2xl border p-5 sm:p-6 ${
-          message ? "border-rose-300 bg-rose-50/40" : "border-slate-200 bg-slate-50/70"
-        }`}
+        className={`mt-5 rounded-2xl border p-5 sm:p-6 ${message ? "border-rose-300 bg-rose-50/40" : "border-slate-200 bg-slate-50/70"
+          }`}
       >
         <div className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-500">
           {boxTitle}
@@ -820,12 +832,21 @@ export default function IncomeRevenueForm({
             return (
               <div
                 key={row.id}
-                className={`relative rounded-xl border bg-white p-5 shadow-xs ${
-                  rowHasError(errors, key, index) ? "border-rose-300" : "border-slate-200/90"
-                }`}
+                className={`relative rounded-xl border bg-white p-5 shadow-xs ${rowHasError(errors, key, index) ? "border-rose-300" : "border-slate-200/90"
+                  }`}
               >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="text-xs font-semibold text-slate-500">Entry #{index + 1}</div>
+                <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[12px] font-bold text-[#6366F1]">
+                      {index + 1}
+                    </span>
+                    <span className="text-[13.5px] font-bold text-slate-900">
+                      {current?.description?.trim() ||
+                        (key === "altIncomeRows"
+                          ? "Alternative Income Source"
+                          : "Bonus & Incentive")}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => fieldArray.onRemove(index)}
@@ -837,20 +858,21 @@ export default function IncomeRevenueForm({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 mb-3.5">
+                <SectionSubHeading first>INCOME DETAILS</SectionSubHeading>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 mb-3.5 items-start">
                   <div>
-                    <label className="mb-1.5 flex items-center justify-between text-xs font-medium text-slate-600">
-                      <span>{key === "altIncomeRows" ? "Source Name" : "Description"}</span>
-                      {key === "altIncomeRows" && <Tooltip text={TIPS.sourceName} />}
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={descriptionPlaceholder}
-                      className={rowInputClass(
-                        !!errorAt(errors, `${rowPath}.description`),
-                      )}
-                      {...register(`${rowPath}.description` as Path)}
-                    />
+                    <BoxedField
+                      label={key === "altIncomeRows" ? "Source Name" : "Description"}
+                      required
+                      info={key === "altIncomeRows" ? TIPS.sourceName : undefined}
+                      hasError={!!errorAt(errors, `${rowPath}.description`)}
+                    >
+                      <WrappedInput
+                        type="text"
+                        placeholder={descriptionPlaceholder}
+                        {...register(`${rowPath}.description` as Path)}
+                      />
+                    </BoxedField>
                     <FieldError
                       path={`${rowPath}.description`}
                       error={errorAt(errors, `${rowPath}.description`)}
@@ -858,16 +880,18 @@ export default function IncomeRevenueForm({
                   </div>
 
                   <div>
-                    <label className="mb-1.5 flex items-center justify-between text-xs font-medium text-slate-600">
-                      <span>Estimated Annual Amount</span>
-                      <Tooltip text={TIPS.annualAmount} />
-                    </label>
-                    <input
-                      type="number"
-                      placeholder={amountPlaceholder}
-                      className={rowInputClass(!!errorAt(errors, `${rowPath}.amount`))}
-                      {...register(`${rowPath}.amount` as Path)}
-                    />
+                    <BoxedField
+                      label="Estimated Annual Amount"
+                      required
+                      info={TIPS.annualAmount}
+                      hasError={!!errorAt(errors, `${rowPath}.amount`)}
+                    >
+                      <WrappedInput
+                        type="number"
+                        placeholder={amountPlaceholder}
+                        {...register(`${rowPath}.amount` as Path)}
+                      />
+                    </BoxedField>
                     <FieldError
                       path={`${rowPath}.amount`}
                       error={errorAt(errors, `${rowPath}.amount`)}
@@ -875,16 +899,14 @@ export default function IncomeRevenueForm({
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Treatment under agreement
-                  </label>
-                  <TreatmentSelect
-                    form={form}
-                    basePath={rowPath}
-                    treatment={current?.treatment ?? ""}
-                  />
-                </div>
+                <SectionSubHeading>AGREEMENT PREFERENCE</SectionSubHeading>
+                <TreatmentSelect
+                  form={form}
+                  basePath={rowPath}
+                  treatment={current?.treatment ?? ""}
+                  label="How should this income be treated under the agreement?"
+                  placeholder="Select an option..."
+                />
               </div>
             );
           })}
@@ -926,11 +948,10 @@ export default function IncomeRevenueForm({
               </h1>
             </div>
 
-            <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
+            <p className="mt-2 sm:pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
               {description ?? (
                 <>
-                  Please tell us about all income you personally receive, including employment
-                  income, bonuses, investments, rental income and any other regular income sources.
+                  Please tell us about all income you personally receive, including employment income, bonuses, investment income, rental income and any other sources of income
                 </>
               )}
             </p>
@@ -941,187 +962,185 @@ export default function IncomeRevenueForm({
 
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          {/* Read-only while the partner reviews or edits (submitDisabled). */}
-          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
-          {/* ------------------------ Employment income ------------------------ */}
-          <Section
-            icon={<Briefcase className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
-            iconClass="from-emerald-400 via-emerald-500 to-teal-600 shadow-md shadow-emerald-500/25"
-            title="Employment Income"
-            info={TIPS.employment}
-          >
-            <div className="mb-5">
-              <label
-                htmlFor="grossAnnualIncome"
-                className="mb-2 flex items-center justify-between gap-2 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900"
-              >
-                <span>
-                  What is your current annual gross employment income (before tax)?
-                </span>
-                <Tooltip text={TIPS.grossIncome} />
-              </label>
-              <input
-                id="grossAnnualIncome"
-                type="number"
-                min={0}
-                placeholder="£ Amount in GBP"
-                className={incomeInputClass(!!errors.grossAnnualIncome)}
-                {...register("grossAnnualIncome")}
-              />
-              <FieldError path="grossAnnualIncome" error={errors.grossAnnualIncome?.message} />
-            </div>
+          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+            {/* ------------------------ Employment income ------------------------ */}
+            <Section
+              icon={<Briefcase className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+              iconClass="from-emerald-400 via-emerald-500 to-teal-600 shadow-md shadow-emerald-500/25"
+              title="Employment Income"
+              info={TIPS.employment}
+            >
+              <SectionSubHeading first>EMPLOYMENT DETAILS</SectionSubHeading>
+              <div className="mb-4">
+                <BoxedField
+                  label="What is your current annual gross employment income (before tax)?"
+                  htmlFor="grossAnnualIncome"
+                  required
+                  info={TIPS.grossIncome}
+                  hasError={!!errors.grossAnnualIncome}
+                >
+                  <WrappedInput
+                    id="grossAnnualIncome"
+                    type="number"
+                    min={0}
+                    placeholder="£ Amount in GBP"
+                    {...register("grossAnnualIncome")}
+                  />
+                </BoxedField>
+                <FieldError path="grossAnnualIncome" error={errors.grossAnnualIncome?.message} />
+              </div>
 
-            <div>
-              <label className="mb-2 block text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
-                {ask("How would you like your employment income to be treated under this agreement?", "How their employment income should be treated under this agreement")}
-              </label>
-              <TreatmentSelect
-                form={form}
-                basePath="salaryTreatment"
-                treatment={values.salaryTreatment?.treatment ?? ""}
-                options={SALARY_TREATMENTS}
-              />
-            </div>
-          </Section>
-
-          {/* ------------------ Bonuses & employment incentives ---------------- */}
-          <Section
-            icon={<TrendingUp className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
-            iconClass="from-amber-400 via-orange-500 to-amber-600 shadow-md shadow-orange-500/25"
-            title={<>Bonuses &amp; Employment Incentives</>}
-            info={TIPS.bonuses}
-            headerGap="mb-4"
-          >
-            <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
-              {ask("Apart from your base salary, do you regularly receive bonuses, commissions, share options, share awards (RSUs), profit-sharing payments, or other employment incentives?", "Apart from base salary, do they regularly receive bonuses, commissions, share options, share awards (RSUs), profit-sharing payments, or other employment incentives?")}
-            </p>
-
-            <div className="grid grid-cols-2 gap-4">
-              {(["Yes", "No"] as const).map((option) => (
-                <PillChoice
-                  key={option}
-                  id={`hasPrimaryBonus_${option}`}
-                  label={option}
-                  checked={values.hasPrimaryBonus === option}
-                  registration={toggleList("hasPrimaryBonus", "primaryIncomeRows")}
+              <SectionSubHeading>AGREEMENT PREFERENCE</SectionSubHeading>
+              <div>
+                <TreatmentSelect
+                  form={form}
+                  basePath="salaryTreatment"
+                  treatment={values.salaryTreatment?.treatment ?? ""}
+                  label={ask("How would you like your employment income to be treated under this agreement?", "How their employment income should be treated under this agreement")}
+                  options={SALARY_TREATMENTS}
+                  placeholder="Select an option..."
                 />
-              ))}
-            </div>
-            <FieldError
-              path="hasPrimaryBonus"
-              error={errors.hasPrimaryBonus?.message}
-              className="mt-2"
-            />
+              </div>
+            </Section>
 
-            {values.hasPrimaryBonus === "Yes" &&
-              renderRows(
-                "primaryIncomeRows",
-                { fields: primaryRows.fields, onAdd: () => primaryRows.append(blankIncomeRow()), onRemove: primaryRows.remove },
-                "Bonus & incentive income",
-                "Add variable income",
-                "Description (e.g. Annual Bonus)",
-                "Estimated annual amount (£)",
-              )}
-          </Section>
+            {/* ------------------ Bonuses & employment incentives ---------------- */}
+            <Section
+              icon={<TrendingUp className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+              iconClass="from-amber-400 via-orange-500 to-amber-600 shadow-md shadow-orange-500/25"
+              title={<>Bonuses &amp; Employment Incentives</>}
+              info={TIPS.bonuses}
+              headerGap="mb-4"
+            >
+              <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
+                {ask("Apart from your base salary, do you regularly receive bonuses, commissions, share options, share awards (RSUs), profit-sharing payments, or other employment incentives?", "Apart from base salary, do they regularly receive bonuses, commissions, share options, share awards (RSUs), profit-sharing payments, or other employment incentives?")}
+              </p>
 
-          {/* -------------------- Alternative income streams ------------------- */}
-          <Section
-            icon={<Home className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
-            iconClass="from-blue-400 via-blue-500 to-indigo-600 shadow-md shadow-blue-500/25"
-            title="Alternative Income Streams"
-            info={TIPS.alternative}
-            headerGap="mb-4"
-          >
-            <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
-              {ask("Do you personally receive income from sources other than your employment, such as rental property income, dividends, trust distributions, business income, royalties, maintenance payments, pension income, or other investment income?", "Do they personally receive income from sources other than employment, such as rental property income, dividends, trust distributions, business income, royalties, maintenance payments, pension income, or other investment income?")}
-            </p>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                {(["Yes", "No"] as const).map((option) => (
+                  <PillChoice
+                    key={option}
+                    id={`hasPrimaryBonus_${option}`}
+                    label={option}
+                    checked={values.hasPrimaryBonus === option}
+                    registration={toggleList("hasPrimaryBonus", "primaryIncomeRows")}
+                  />
+                ))}
+              </div>
+              <FieldError
+                path="hasPrimaryBonus"
+                error={errors.hasPrimaryBonus?.message}
+                className="mt-2"
+              />
 
-            <div className="grid grid-cols-2 gap-4">
-              {(["Yes", "No"] as const).map((option) => (
-                <PillChoice
-                  key={option}
-                  id={`hasAlternativeIncome_${option}`}
-                  label={option}
-                  checked={values.hasAlternativeIncome === option}
-                  registration={toggleList("hasAlternativeIncome", "altIncomeRows")}
-                />
-              ))}
-            </div>
-            <FieldError
-              path="hasAlternativeIncome"
-              error={errors.hasAlternativeIncome?.message}
-              className="mt-2"
-            />
+              {values.hasPrimaryBonus === "Yes" &&
+                renderRows(
+                  "primaryIncomeRows",
+                  { fields: primaryRows.fields, onAdd: () => primaryRows.append(blankIncomeRow()), onRemove: primaryRows.remove },
+                  "Bonus & incentive income",
+                  "Add Another Bonus or Incentive",
+                  "Description (e.g. Annual Bonus)",
+                  "Please provide your best estimate of the annual amount received from this income source.",
+                )}
+            </Section>
 
-            {values.hasAlternativeIncome === "Yes" &&
-              renderRows(
-                "altIncomeRows",
-                { fields: altRows.fields, onAdd: () => altRows.append(blankIncomeRow()), onRemove: altRows.remove },
-                "Alternative income sources",
-                "Add income source",
-                "Source name (e.g. Dividend, Rental Yield)",
-                "Annual income (£)",
-              )}
-          </Section>
+            {/* -------------------- Alternative income streams ------------------- */}
+            <Section
+              icon={<Home className="h-5.5 w-5.5 text-white stroke-[2.2]" />}
+              iconClass="from-blue-400 via-blue-500 to-indigo-600 shadow-md shadow-blue-500/25"
+              title="Alternative Income Streams"
+              info={TIPS.alternative}
+              headerGap="mb-4"
+            >
+              <p className="mb-4 text-[14px] sm:text-[14.5px] font-bold leading-relaxed text-slate-900">
+                {ask("Do you personally receive income from sources other than your employment, such as rental property income, dividends, trust distributions, business income, royalties, maintenance payments, pension income, or other investment income?", "Do they personally receive income from sources other than employment, such as rental property income, dividends, trust distributions, business income, royalties, maintenance payments, pension income, or other investment income?")}
+              </p>
+
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                {(["Yes", "No"] as const).map((option) => (
+                  <PillChoice
+                    key={option}
+                    id={`hasAlternativeIncome_${option}`}
+                    label={option}
+                    checked={values.hasAlternativeIncome === option}
+                    registration={toggleList("hasAlternativeIncome", "altIncomeRows")}
+                  />
+                ))}
+              </div>
+              <FieldError
+                path="hasAlternativeIncome"
+                error={errors.hasAlternativeIncome?.message}
+                className="mt-2"
+              />
+
+              {values.hasAlternativeIncome === "Yes" &&
+                renderRows(
+                  "altIncomeRows",
+                  { fields: altRows.fields, onAdd: () => altRows.append(blankIncomeRow()), onRemove: altRows.remove },
+                  "Alternative income sources",
+                  "Add Another Alternative Income Source",
+                  "Source name (e.g. Dividend, Rental Yield)",
+                  "Annual income (£)",
+                )}
+            </Section>
 
           </fieldset>
 
           {/* ------------------------------ Footer ----------------------------- */}
           {/* Only when the form saves itself; an embedded form uses its parent's save. */}
           {onSubmit && (
-          <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
-            {exitHref ? (
-              <button
-                type="button"
-                onClick={onSaveAndExit}
-                className="text-[13.5px] font-semibold text-[#5B4DF5] transition hover:text-[#4338CA] text-left cursor-pointer"
-              >
-                Save and exit
-              </button>
-            ) : (
-              <span />
-            )}
-
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              {summary && (
-                <p
-                  role="alert"
-                  className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
+            <footer className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
+              {exitHref ? (
+                <button
+                  type="button"
+                  onClick={onSaveAndExit}
+                  className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
                 >
-                  <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {summary}
-                </p>
+                  Save &amp; Exit
+                </button>
+              ) : (
+                <span />
               )}
 
-              {!summary && status && (
-                <p
-                  role={status.tone === "error" ? "alert" : "status"}
-                  className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
-                >
-                  {status.text}
-                </p>
-              )}
+              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                {summary && (
+                  <p
+                    role="alert"
+                    className="flex items-center gap-2 text-[12.5px] font-semibold text-rose-600 sm:mr-1"
+                  >
+                    <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {summary}
+                  </p>
+                )}
 
-              {stepInfo?.prevPath && (
-                <Link
-                  href={stepInfo.prevPath}
-                  className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </Link>
-              )}
+                {!summary && status && (
+                  <p
+                    role={status.tone === "error" ? "alert" : "status"}
+                    className={`text-[12.5px] font-semibold sm:mr-1 ${status.tone === "error" ? "text-rose-600" : "text-emerald-700"}`}
+                  >
+                    {status.text}
+                  </p>
+                )}
 
-              <button
-                type="submit"
-                disabled={isSaving || iAmWaitingForReview}
-                className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-                {isSaving ? "Saving..." : (submitLabel ?? "Continue →")}
-              </button>
-            </div>
-          </footer>
+                {stepInfo?.prevPath && (
+                  <Link
+                    href={stepInfo.prevPath}
+                    className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    Back
+                  </Link>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isSaving || iAmWaitingForReview}
+                  className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                >
+                  {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {isSaving ? "Saving..." : (submitLabel ?? "Save & Continue →")}
+                </button>
+              </div>
+            </footer>
           )}
         </form>
 

@@ -35,7 +35,9 @@ import { workflowStatusLabel } from "@/lib/workflowStatus";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
 import { PreLawyerQuestionnaireView } from "@/components/caseShared/QuestionnaireReadOnly";
-import MatrimonialAgreementFields from "@/components/caseShared/MatrimonialAgreementFields";
+import MatrimonialAgreementFields, {
+  matrimonialAgreementPayload,
+} from "@/components/caseShared/MatrimonialAgreementFields";
 import type { ActiveJointSection, ActiveParty, ActiveSection, Props } from "@/types/case-detail/tabs/forms-tab";
 
 /**
@@ -140,6 +142,15 @@ const STEP_MAP = {
 } as const;
 
 type StepKey = keyof typeof STEP_MAP;
+
+/**
+ * The body posted for one form. The matrimonial agreement is checked and
+ * cleaned first (see matrimonialAgreementPayload): the backend validates that
+ * form strictly, and an incomplete inheritance row would otherwise fail the
+ * save with a bare server error.
+ */
+const bodyFor = (step: StepKey, data: any) =>
+  step === "matrimonial-agreement" ? matrimonialAgreementPayload(data) : data;
 
 export default function FormsViewTab({
   caseData,
@@ -440,7 +451,7 @@ export default function FormsViewTab({
       /**
        * Save only this individual form.
        */
-      await Axios.post(endpoint, formData);
+      await Axios.post(endpoint, bodyFor(currentStep, formData));
 
       setSaved(true);
 
@@ -502,12 +513,14 @@ export default function FormsViewTab({
 
     try {
       setSubmitting(true);
-      for (const step of changed) {
+      // Every body is built (and checked) before anything is sent, so a form
+      // that can't be saved doesn't leave the others half saved.
+      const bodies = changed.map((step) => {
         const { section, field } = STEP_MAP[step];
-        await Axios.post(
-          `/cases/${caseData._id}/questionnaire/${step}`,
-          answersOf(section)?.[field] ?? {},
-        );
+        return [step, bodyFor(step, answersOf(section)?.[field] ?? {})] as const;
+      });
+      for (const [step, body] of bodies) {
+        await Axios.post(`/cases/${caseData._id}/questionnaire/${step}`, body);
       }
 
       await Axios.post(`/agreement/${caseData._id}/document/cm/generate`);
