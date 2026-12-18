@@ -49,6 +49,13 @@ export function asLawyer(
   return selected;
 }
 
+/** The id of the lawyer's firm, or "" when it is not known. */
+export function lawyerFirmId(lawyer?: LawyerOption | null): string {
+  const company = lawyer?.company;
+  if (!company) return "";
+  return typeof company === "string" ? company : String(company._id ?? "");
+}
+
 export function lawyerFirmName(lawyer?: LawyerOption | null): string {
   const company = lawyer?.company;
   if (!company || typeof company === "string") return "";

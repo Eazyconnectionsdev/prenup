@@ -17,6 +17,14 @@ const BACKEND_URL =
 const nextConfig: NextConfig = {
   devIndicators: false,
 
+  // Live builds drop console.log and console.info: some printed whole
+  // questionnaires and API responses in the browser. console.error and
+  // console.warn stay, for real problems. `next dev` keeps them all.
+  compiler: {
+    removeConsole:
+      process.env.NODE_ENV === "production" ? { exclude: ["error", "warn"] } : false,
+  },
+
   // Build-time flags the browser needs. Named without the NEXT_PUBLIC_ prefix
   // so Vercel doesn't flag them; listing them here is what puts them in the
   // browser bundle. Only harmless, non-secret values belong here.
