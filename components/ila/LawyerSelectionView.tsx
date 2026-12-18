@@ -17,13 +17,14 @@ import { getErrorMessage } from "@/lib/api/http-error";
 import IlaGateNotice from "@/components/ila/IlaGateNotice";
 import LawyerMessageBox from "@/components/ila/LawyerMessageBox";
 import { useIlaStage } from "@/lib/useIlaStage";
-import { asLawyer, lawyerFirmName, lawyerInitials } from "@/lib/ila";
+import { asLawyer, lawyerFirmId, lawyerFirmName, lawyerInitials } from "@/lib/ila";
 import type { LawyerOption } from "@/types/dashboard/lawyer-selection";
 
 function LawyerCard({
   lawyer,
   selected,
   takenByPartner,
+  partnersFirm = false,
   onChoose,
   saving,
   readOnly = false,
@@ -31,6 +32,9 @@ function LawyerCard({
   lawyer: LawyerOption;
   selected: boolean;
   takenByPartner: boolean;
+  // At the same firm as the partner's solicitor: advice must come from a
+  // different firm, so this one cannot be chosen.
+  partnersFirm?: boolean;
   onChoose: () => void;
   saving: boolean;
   // The partner's view: same cards, nothing to choose
@@ -38,7 +42,8 @@ function LawyerCard({
 }) {
   const firm = lawyerFirmName(lawyer);
   const unavailable = Boolean(lawyer.status && lawyer.status !== "available");
-  const disabled = takenByPartner || unavailable || saving;
+  const blocked = takenByPartner || partnersFirm;
+  const disabled = blocked || unavailable || saving;
 
   return (
     <div
@@ -46,7 +51,7 @@ function LawyerCard({
         selected
           ? "border-indigo-500 ring-4 ring-indigo-600/10"
           : "border-[#E7E7F2]"
-      } ${takenByPartner ? "opacity-60" : ""}`}
+      } ${blocked ? "opacity-60" : ""}`}
     >
       <div className="flex items-start gap-3.5">
         <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-[#E02693] to-[#8B23E3] text-lg font-bold text-white shadow-sm">
@@ -124,7 +129,9 @@ function LawyerCard({
             title={
               takenByPartner
                 ? "Your partner has chosen this solicitor"
-                : unavailable
+                : partnersFirm
+                  ? "Your partner's solicitor is at this firm. You need a solicitor from a different firm."
+                  : unavailable
                   ? "Not currently accepting new clients"
                   : undefined
             }
@@ -132,7 +139,9 @@ function LawyerCard({
           >
             {takenByPartner
               ? "Chosen by your partner"
-              : unavailable
+              : partnersFirm
+                ? "Same firm as your partner's solicitor"
+                : unavailable
                 ? "Unavailable"
                 : "Choose this solicitor"}
           </button>
@@ -190,6 +199,13 @@ export default function LawyerSelectionView({
       cancelled = true;
     };
   }, [caseId, gate.unlocked]);
+
+  // The firm of the partner's solicitor, from the populated choice or the list.
+  const partnerFirmId = useMemo(() => {
+    const fromChoice = lawyerFirmId(asLawyer(partner.selectedLawyer));
+    if (fromChoice || !partnerLawyerId) return fromChoice;
+    return lawyerFirmId((lawyers ?? []).find((l) => l._id === partnerLawyerId));
+  }, [partner.selectedLawyer, partnerLawyerId, lawyers]);
 
   const visibleLawyers = useMemo(
     () => (lawyers ?? []).filter((l) => l.status !== "archived"),
@@ -282,7 +298,7 @@ export default function LawyerSelectionView({
           <p className="mt-1 text-sm text-slate-500">
             {isPartnerView
               ? "The independent solicitor your partner has instructed. This is read-only; only they can change it."
-              : "Choose the SRA-regulated solicitor who will give you independent legal advice. You and your partner must each instruct a different solicitor."}
+              : "Choose the SRA-regulated solicitor who will give you independent legal advice. You and your partner must each instruct a solicitor from a different firm."}
           </p>
         </div>
 
@@ -354,6 +370,12 @@ export default function LawyerSelectionView({
                 selected={shownLawyer?._id === lawyer._id}
                 readOnly={isPartnerView}
                 takenByPartner={!isPartnerView && partnerLawyerId === lawyer._id}
+                partnersFirm={
+                  !isPartnerView &&
+                  partnerLawyerId !== lawyer._id &&
+                  Boolean(partnerFirmId) &&
+                  lawyerFirmId(lawyer) === partnerFirmId
+                }
                 onChoose={() => choose(lawyer)}
                 saving={savingId === lawyer._id}
               />

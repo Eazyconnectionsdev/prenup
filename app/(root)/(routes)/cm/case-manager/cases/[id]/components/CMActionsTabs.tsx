@@ -37,6 +37,7 @@ import {
   X,
   FileCheck2,
   AlertCircle,
+  Mail,
 } from "lucide-react";
 import type { Props } from "@/types/case-detail/tabs/cm-actions-tabs";
 
@@ -212,6 +213,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const [assigningCm, setAssigningCm] = useState(false);
   const alreadyAssigned = Boolean(caseData?.assignedCaseManager);
   const canAssign = !alreadyAssigned || isAdmin;
+
+  // 3. Ask both partners, by email, to confirm their information. Their
+  // replies reach the case manager, who uploads them below as confirmation
+  // documents.
+  const [confirmMessage, setConfirmMessage] = useState("");
+  const [requestingConfirmation, setRequestingConfirmation] = useState(false);
+  const lastConfirmationRequest = caseData?.coupleApprovalRequestedAt;
 
   // 3. Return To Draft -- a separate note for each partner
   const [draftNoteP1, setDraftNoteP1] = useState("");
@@ -429,6 +437,28 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
       setLoading(false);
       decisionInFlight.current = false;
       refreshCase();
+    }
+  };
+
+  // ── 3. Ask both partners to confirm ──────────────────────────────────────────
+  const handleRequestConfirmation = async () => {
+    if (requestingConfirmation) return;
+    setRequestingConfirmation(true);
+    try {
+      const { data } = await Axios.post(`/case-manager/${caseId}/request-couple-approval`, {
+        emailMessage: confirmMessage.trim() || undefined,
+      });
+      if (data?.failed) {
+        toast.warn(`Sent, but ${data.failed} of the emails could not be delivered. Please try again.`);
+      } else {
+        toast.success("Both partners have been emailed to confirm their information.");
+        setConfirmMessage("");
+      }
+      refreshCase();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "The email could not be sent. Please try again."));
+    } finally {
+      setRequestingConfirmation(false);
     }
   };
 
@@ -684,6 +714,51 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                       )}
                     </div>
 
+                    {/* Ask both partners to confirm (their replies are the documents below) */}
+                    {isWithCaseManager && (
+                      <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                          <div>
+                            <Label className="text-xs font-bold text-slate-900 block">
+                              Ask both partners to confirm
+                            </Label>
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              Emails {p1Name} and {p2Name} asking them to confirm that their information is
+                              complete and correct. Their replies come to you: upload each one below as that
+                              partner&apos;s confirmation document.
+                            </p>
+                          </div>
+                          {lastConfirmationRequest && (
+                            <span className="shrink-0 text-[11px] font-medium text-slate-600">
+                              Last sent {new Date(lastConfirmationRequest).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                        <Textarea
+                          value={confirmMessage}
+                          onChange={(e) => setConfirmMessage(e.target.value)}
+                          maxLength={2000}
+                          placeholder="Message to both partners (optional)"
+                          className="text-xs min-h-[70px] bg-white resize-y"
+                        />
+                        <div className="flex justify-end">
+                          <Button
+                            variant="outline"
+                            onClick={handleRequestConfirmation}
+                            disabled={requestingConfirmation || loading}
+                            className="text-xs font-bold"
+                          >
+                            <Mail className="w-3.5 h-3.5 mr-1.5" />
+                            {requestingConfirmation
+                              ? "Sending..."
+                              : lastConfirmationRequest
+                                ? "Email both partners again"
+                                : "Email both partners"}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Row 1: Primary Applicant Confirmation */}
                     <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
                       <Label className="text-xs font-bold text-slate-900 block">
@@ -913,6 +988,10 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                     <span className="text-slate-900">{lawyerName(currentLawyers.p2) || "No lawyer yet"}</span>
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  Each partner needs a lawyer from a different firm, so lawyers at the other partner&apos;s
+                  lawyer&apos;s firm are not listed.
+                </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <Label className="text-xs mb-1 block">Partner</Label>
@@ -939,7 +1018,16 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                           const mine = changeSide === "P1" ? currentLawyers.p1 : currentLawyers.p2;
                           const theirs = changeSide === "P1" ? currentLawyers.p2 : currentLawyers.p1;
                           const idOf = (x: any) => (x && typeof x === "object" ? String(x._id) : x ? String(x) : "");
-                          return id !== idOf(mine) && id !== idOf(theirs);
+                          // Each partner needs a lawyer from a different firm,
+                          // so the other partner's firm is left out too.
+                          const firmOf = (x: any) => idOf(x?.company);
+                          const theirFirm =
+                            firmOf(theirs) || firmOf(lawyerOptions.find((o) => String(o._id) === idOf(theirs)));
+                          return (
+                            id !== idOf(mine) &&
+                            id !== idOf(theirs) &&
+                            !(theirFirm && firmOf(l) === theirFirm)
+                          );
                         })
                         .map((l) => (
                           <option key={l._id} value={l._id}>
