@@ -158,7 +158,8 @@ export default function AdminCaseDetailPage() {
         </div>
       </div>
 
-      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={() => loadCase(true)} onlyWhenActionNeeded />
+      {/* An admin can remove or delete Partner 2 at any stage. */}
+      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={() => loadCase(true)} />
 
       {/* Tabs Container */}
       <div className="bg-white border rounded-xl overflow-hidden">

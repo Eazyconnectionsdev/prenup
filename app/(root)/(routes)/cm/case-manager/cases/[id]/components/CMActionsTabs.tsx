@@ -193,6 +193,9 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   // Full actions (Case Review & Decision, Case Manager Notes) are only unlocked
   // once the case is assigned to the current case manager (or admin), and
   // partner is invited & final review is accepted.
+  // Once a case is assigned, only that case manager (or an admin) can change it.
+  const assignedToSomeoneElse = isCaseAssigned && !isAssignedToMe && !isAdmin;
+
   const canPerformFullActions =
     isPartnerInvited &&
     isFinalReviewAccepted &&
@@ -554,7 +557,7 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <div className="w-full sm:w-64">
               <Label className="text-xs mb-1 block">Case Priority</Label>
-              <Select value={priority} onValueChange={setPriority}>
+              <Select value={priority} onValueChange={setPriority} disabled={assignedToSomeoneElse}>
                 <SelectTrigger className="w-full bg-white">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
@@ -570,7 +573,7 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
             <div className="sm:mt-5">
               <Button
                 onClick={handleSavePriority}
-                disabled={savingPriority}
+                disabled={savingPriority || assignedToSomeoneElse}
                 size="sm"
                 className="bg-slate-900 hover:bg-slate-800 text-white font-bold"
               >
@@ -578,6 +581,11 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
               </Button>
             </div>
           </div>
+          {assignedToSomeoneElse && (
+            <p className="text-xs text-slate-500">
+              This case is assigned to another case manager. Only they or an admin can change it.
+            </p>
+          )}
         </CardContent>
       </Card>
 

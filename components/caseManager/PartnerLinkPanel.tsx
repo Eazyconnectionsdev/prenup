@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store/store";
 import { toast } from "react-toastify";
 import { AlertTriangle, UserMinus, UserX } from "lucide-react";
 
@@ -52,6 +54,13 @@ type Props = {
 // Stages before the joint work starts: removing a partner here changes nothing else.
 const EARLY_STAGES = ["NOT_PAID", "DRAFT"];
 
+// Before the case manager approves the case: a case manager may still remove
+// or delete the partner. After approval only an admin can (same rule as the API).
+const BEFORE_CM_APPROVAL = ["NOT_PAID", "DRAFT", "COUPLE_SUBMITTED"];
+
+const idOf = (v: any): string =>
+  v && typeof v === "object" ? String(v._id ?? v.id ?? "") : v ? String(v) : "";
+
 const prettyStage = (s?: string) => (s ? s.replace(/_/g, " ").toLowerCase() : "");
 
 // Case Manager / Admin controls for the partner link on a case:
@@ -69,6 +78,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
   const [typedEmail, setTypedEmail] = useState("");
   const [resend, setResend] = useState(true);
   const [busy, setBusy] = useState(false);
+  const currentUser = useSelector((state: RootState) => state.auth?.user) as any;
 
   const partner = caseData?.invitedUser;
   const partnerName =
@@ -78,6 +88,28 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
 
   const stage: string | undefined = caseData?.workflowStatus;
   const lateStage = !!stage && !EARLY_STAGES.includes(stage);
+
+  // A case manager acts only on a case that is theirs (or not yet assigned),
+  // and removes the partner only until they approve the case.
+  const isCaseManager = currentUser?.role === "case_manager";
+  const assignedId = idOf(caseData?.assignedCaseManager);
+  const otherManagersCase =
+    isCaseManager && !!assignedId && assignedId !== idOf(currentUser?._id ?? currentUser?.id);
+  const approvedByManager =
+    Boolean(caseData?.cmApproved || caseData?.approval?.caseManagerApproved) ||
+    (!!stage && !BEFORE_CM_APPROVAL.includes(stage));
+  const removalBlocked = !isCaseManager
+    ? null
+    : otherManagersCase
+      ? "This case is assigned to another case manager. Only they or an admin can change the partner."
+      : approvedByManager
+        ? "This case has been approved, so only an admin can remove or delete the partner now."
+        : null;
+  const blockedNote = removalBlocked && (
+    <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+      {removalBlocked}
+    </p>
+  );
 
   const loadInvite = useCallback(async () => {
     try {
@@ -336,6 +368,10 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
                     </button>
                   </div>
                 </div>
+              ) : otherManagersCase ? (
+                <p className="pt-1 text-xs text-amber-900">
+                  This case is assigned to another case manager. Only they or an admin can decide the link.
+                </p>
               ) : (
                 <div className="flex gap-2 pt-1">
                   <button
@@ -371,7 +407,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
               </p>
             </div>
 
-            {account.deletable && confirming !== "delete-account" && (
+            {!removalBlocked && account.deletable && confirming !== "delete-account" && (
               <button
                 type="button"
                 onClick={() => setConfirming("delete-account")}
@@ -382,8 +418,8 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
               </button>
             )}
           </div>
-          {blockerList}
-          {confirming === "delete-account" && deleteAccountForm}
+          {removalBlocked ? blockedNote : blockerList}
+          {!removalBlocked && confirming === "delete-account" && deleteAccountForm}
         </div>
       )}
 
@@ -400,7 +436,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
               </p>
             </div>
 
-            {confirming !== "remove" && confirming !== "delete-account" && (
+            {!removalBlocked && confirming !== "remove" && confirming !== "delete-account" && (
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -424,7 +460,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
             )}
           </div>
 
-          {confirming !== "delete-account" && blockerList}
+          {removalBlocked ? blockedNote : confirming !== "delete-account" && blockerList}
 
           {confirming === "remove" && (
             <div className="mt-4 space-y-2 rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-900">
