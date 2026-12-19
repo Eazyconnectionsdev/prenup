@@ -70,11 +70,15 @@ export const completeOnboarding = createAsyncThunk(
       agreementType,
       residesInUK,
       understandsService,
+      ceremonyDate,
+      ceremonyTimingAcknowledged,
     }: {
       caseId: string;
       agreementType: string;
       residesInUK: boolean;
       understandsService: boolean;
+      ceremonyDate?: string;
+      ceremonyTimingAcknowledged?: boolean;
     },
     { rejectWithValue }
   ) => {
@@ -83,6 +87,7 @@ export const completeOnboarding = createAsyncThunk(
         agreementType,
         residesInUK,
         understandsService,
+        ...(ceremonyDate ? { ceremonyDate, ceremonyTimingAcknowledged: Boolean(ceremonyTimingAcknowledged) } : {}),
       });
       return data;
     } catch (error: any) {
