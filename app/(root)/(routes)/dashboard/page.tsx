@@ -854,10 +854,14 @@ export default function PrenupDashboard() {
   }
 
   // Only the case owner fills the joint questionnaire in; the partner reads it.
+  // Each popup's "What's next?" only holds until that next step is done: once
+  // the agreement has gone for review (or further), a first visit from another
+  // browser must not tell the user to go back and do it.
+  const myQuestNextStepDone = isUser1 ? isJointComplete : isP1SentForReview;
   const celebration: PopupId | null =
-    isJointComplete && isUser1
+    isJointComplete && isUser1 && !isP1SentForReview
       ? "joint-quest-complete"
-      : isMyQuestComplete
+      : isMyQuestComplete && !myQuestNextStepDone
         ? "my-quest-complete"
         : null;
 

@@ -3,19 +3,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "react-toastify";
-import {
-  BadgeCheck,
-  Building2,
-  Check,
-  Globe,
-  Mail,
-  MapPin,
-  Phone,
-} from "lucide-react";
+import { BadgeCheck, Building2, Check } from "lucide-react";
 import Axios from "@/lib/ApiConfig";
 import { getErrorMessage } from "@/lib/api/http-error";
 import IlaGateNotice from "@/components/ila/IlaGateNotice";
-import LawyerMessageBox from "@/components/ila/LawyerMessageBox";
+import ChooseLawyerModal from "@/components/ila/ChooseLawyerModal";
+import ChosenLawyerPanel from "@/components/ila/ChosenLawyerPanel";
+import LawyerContactList from "@/components/ila/LawyerContactList";
 import { useIlaStage } from "@/lib/useIlaStage";
 import { asLawyer, lawyerFirmId, lawyerFirmName, lawyerInitials } from "@/lib/ila";
 import type { LawyerOption } from "@/types/dashboard/lawyer-selection";
@@ -81,38 +75,8 @@ function LawyerCard({
         </div>
       </div>
 
-      <div className="mt-4 space-y-1.5 border-t border-[#E7E7F2] pt-4 text-[0.825rem] text-[#5B5B75]">
-        {lawyer.publicEmail && (
-          <p className="flex items-center gap-2 truncate">
-            <Mail className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-            {lawyer.publicEmail}
-          </p>
-        )}
-        {lawyer.publicPhone && (
-          <p className="flex items-center gap-2 truncate">
-            <Phone className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-            {lawyer.publicPhone}
-          </p>
-        )}
-        {lawyer.address && (
-          <p className="flex items-start gap-2">
-            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-            <span>{lawyer.address}</span>
-          </p>
-        )}
-        {lawyer.website && (
-          <p className="flex items-center gap-2 truncate">
-            <Globe className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-            <a
-              href={lawyer.website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="truncate text-indigo-600 hover:underline"
-            >
-              {lawyer.website}
-            </a>
-          </p>
-        )}
+      <div className="mt-4 border-t border-[#E7E7F2] pt-4">
+        <LawyerContactList lawyer={lawyer} />
       </div>
 
       <div className="mt-5">
@@ -158,16 +122,26 @@ export default function LawyerSelectionView({
 }: {
   viewer?: "mine" | "partner";
 }) {
-  const { caseId, gate, mine, partner, reload } = useIlaStage();
+  const { caseId, gate, mine, partner, reload, user } = useIlaStage();
   const isPartnerView = viewer === "partner";
 
   // null until the list has come back, so "loading" needs no separate state
   const [lawyers, setLawyers] = useState<LawyerOption[] | null>(null);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  // The solicitor whose "choose and introduce yourself" dialog is open
+  const [choosing, setChoosing] = useState<LawyerOption | null>(null);
 
   const loading = Boolean(caseId) && gate.unlocked && lawyers === null;
 
-  const myLawyer = asLawyer(mine.selectedLawyer);
+  // Populated by the case; an unpopulated id is looked up in the list.
+  const myLawyerId =
+    typeof mine.selectedLawyer === "string"
+      ? mine.selectedLawyer
+      : (mine.selectedLawyer?._id ?? null);
+  const myLawyer =
+    asLawyer(mine.selectedLawyer) ??
+    (lawyers ?? []).find((l) => l._id === myLawyerId) ??
+    null;
   // Whose choice this page highlights
   const shownLawyer = isPartnerView ? asLawyer(partner.selectedLawyer) : myLawyer;
   const partnerLawyerId =
@@ -212,19 +186,34 @@ export default function LawyerSelectionView({
     [lawyers],
   );
 
-  const choose = async (lawyer: LawyerOption) => {
+  // One step: the choice and the introduction go together, and the API puts
+  // the introduction in the email that tells the lawyer they were chosen.
+  const choose = async (lawyer: LawyerOption, message: string) => {
     if (!caseId) return;
     try {
-      setSavingId(lawyer._id);
-      await Axios.post(`/cases/${caseId}/select-lawyer`, {
+      setSaving(true);
+      const { data } = await Axios.post(`/cases/${caseId}/select-lawyer`, {
         lawyerId: lawyer._id,
+        message,
       });
-      toast.success(`${lawyer.name} is now your independent solicitor.`);
+      if (data?.messageSent === false) {
+        toast.warning(
+          `${lawyer.name} is now your solicitor, but your message couldn't be emailed. You can send it again below.`,
+        );
+      } else {
+        toast.success(
+          `${lawyer.name} is now your independent solicitor. Your message is on its way to them.`,
+        );
+      }
+      setChoosing(null);
       reload();
     } catch (error) {
       toast.error(getErrorMessage(error, "Failed to save your choice."));
+      // Refused because a choice was already made (another tab): show it.
+      setChoosing(null);
+      reload();
     } finally {
-      setSavingId(null);
+      setSaving(false);
     }
   };
 
@@ -298,47 +287,24 @@ export default function LawyerSelectionView({
           <p className="mt-1 text-sm text-slate-500">
             {isPartnerView
               ? "The independent solicitor your partner has instructed. This is read-only; only they can change it."
-              : "Choose the SRA-regulated solicitor who will give you independent legal advice. You and your partner must each instruct a solicitor from a different firm."}
+              : myLawyerId
+                ? "Your independent solicitor. Write to them below whenever you need to."
+                : "Choose the SRA-regulated solicitor who will give you independent legal advice and introduce yourself in the same step. You and your partner must each instruct a solicitor from a different firm, and your choice is final."}
           </p>
         </div>
 
-        {!isPartnerView && myLawyer && (
-          <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <Check
-                className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600"
-                strokeWidth={3}
-              />
-              <div>
-                <p className="text-sm font-semibold text-emerald-900">
-                  You have chosen {myLawyer.name}
-                </p>
-                <p className="mt-0.5 text-sm text-emerald-800">
-                  {lawyerFirmName(myLawyer) || "Independent solicitor"}
-                  {mine.selectedAt
-                    ? ` · selected ${new Date(mine.selectedAt).toLocaleDateString()}`
-                    : ""}
-                </p>
-              </div>
-            </div>
-            <p className="text-sm text-emerald-800">
-              Pick another below to change it.
-            </p>
-          </div>
-        )}
-
-        {!isPartnerView && myLawyer && caseId && (
-          <div className="mb-6 rounded-2xl border border-[#E7E7F2] bg-white p-5 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.06)]">
-            {/* Keyed by lawyer: a draft must not carry over to a new one */}
-            <LawyerMessageBox
-              key={myLawyer._id}
+        {/* Chosen: one solicitor, for good. Only the case manager can change it. */}
+        {!isPartnerView && myLawyerId ? (
+          myLawyer && caseId ? (
+            <ChosenLawyerPanel
+              lawyer={myLawyer}
               caseId={caseId}
-              lawyerName={myLawyer.name}
+              selectedAt={mine.selectedAt}
             />
-          </div>
-        )}
-
-        {loading ? (
+          ) : (
+            <div className="h-56 animate-pulse rounded-2xl border border-[#E7E7F2] bg-white" />
+          )
+        ) : loading ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <div
@@ -376,13 +342,23 @@ export default function LawyerSelectionView({
                   Boolean(partnerFirmId) &&
                   lawyerFirmId(lawyer) === partnerFirmId
                 }
-                onChoose={() => choose(lawyer)}
-                saving={savingId === lawyer._id}
+                onChoose={() => setChoosing(lawyer)}
+                saving={saving}
               />
             ))}
           </div>
         )}
       </div>
+
+      {!isPartnerView && (
+        <ChooseLawyerModal
+          lawyer={choosing}
+          senderFirstName={user?.firstName}
+          saving={saving}
+          onClose={() => setChoosing(null)}
+          onConfirm={choose}
+        />
+      )}
     </div>
   );
 }
