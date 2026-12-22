@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Axios from "@/lib/ApiConfig";
+import { COMPANY_VAT_STATUSES } from "@/lib/lawyerFees";
 import { AlertCircle, Building2, Check, Plus, RefreshCw } from "lucide-react";
 import {
   CreatedBy,
@@ -79,6 +80,7 @@ export interface CompanyRecord {
   companyType?: string;
   regulatoryBody?: string;
   regulatoryNumber?: string;
+  vatStatus?: string;
   vatNumber?: string;
   website?: string;
   description?: string;
@@ -109,6 +111,7 @@ interface CompanyFormValues {
   companyType: string;
   regulatoryBody: string;
   regulatoryNumber: string;
+  vatStatus: string;
   vatNumber: string;
   website: string;
   description: string;
@@ -132,6 +135,7 @@ const EMPTY_VALUES: CompanyFormValues = {
   companyType: "",
   regulatoryBody: "",
   regulatoryNumber: "",
+  vatStatus: "",
   vatNumber: "",
   website: "",
   description: "",
@@ -359,9 +363,30 @@ export function CompanyForm({
               <Field label="SRA / regulatory registration number">
                 <input value={values.regulatoryNumber} onChange={set("regulatoryNumber")} placeholder="e.g. 654321" className={inputCls} />
               </Field>
-              <Field label="VAT registration number">
-                <input value={values.vatNumber} onChange={set("vatNumber")} placeholder="e.g. GB123456789" className={inputCls} />
+              <Field
+                label="VAT registration status"
+                required
+                hint="Sets whether VAT is added to this firm's lawyers' fees. Not VAT registered means no VAT is charged; it is not the same as VAT exempt."
+                hintId="company-vat-status-hint"
+              >
+                <select
+                  required
+                  value={values.vatStatus}
+                  onChange={set("vatStatus")}
+                  aria-describedby="company-vat-status-hint"
+                  className={inputCls}
+                >
+                  <option value="">Select a VAT status…</option>
+                  {COMPANY_VAT_STATUSES.map((v) => (
+                    <option key={v.value} value={v.value}>{v.label}</option>
+                  ))}
+                </select>
               </Field>
+              {values.vatStatus === "registered" && (
+                <Field label="VAT registration number" required>
+                  <input required value={values.vatNumber} onChange={set("vatNumber")} placeholder="e.g. GB123456789" className={inputCls} />
+                </Field>
+              )}
               <Field label="Company website">
                 <input value={values.website} onChange={set("website")} placeholder="https://www.example.com" className={inputCls} />
               </Field>

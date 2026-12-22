@@ -33,6 +33,7 @@ import {
   invitationInfo,
 } from "./LawyerForm";
 import { createdByLabel, formatDate } from "./AdminFormKit";
+import { COMPANY_VAT_STATUSES, describeFee } from "@/lib/lawyerFees";
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -403,7 +404,10 @@ function CompanyCard({
             <Detail label="Company Type">{record.companyType}</Detail>
             <Detail label="Status">{inactive ? "Inactive" : "Active"}</Detail>
             <Detail label="Registration Number">{record.companyNumber}</Detail>
-            <Detail label="VAT Number">{record.vatNumber}</Detail>
+            <Detail label="VAT Registration Status">
+              {COMPANY_VAT_STATUSES.find((v) => v.value === record.vatStatus)?.label ?? "Not set"}
+            </Detail>
+            {record.vatStatus === "registered" && <Detail label="VAT Number">{record.vatNumber}</Detail>}
             <Detail label="Regulatory Body">{record.regulatoryBody}</Detail>
             <Detail label="Regulatory Registration Number">{record.regulatoryNumber}</Detail>
             <Detail label="Website">
@@ -589,7 +593,20 @@ function LawyerCard({
             <Detail label="Work Email">{workEmail}</Detail>
             <Detail label="Work Phone">{workPhone}</Detail>
             <Detail label="Mobile">{record.mobilePhone}</Detail>
-            <Detail label="Fee Shown to Clients">{record.priceText || "Standard Rate"}</Detail>
+            <Detail label="Legal Advice Fee">
+              {describeFee(record)?.sentence ??
+                record.priceText ??
+                "Not set"}
+            </Detail>
+            <Detail label="Client Contact">
+              {[
+                [record.clientContactFirstName, record.clientContactLastName].filter(Boolean).join(" "),
+                record.clientContactEmail,
+                record.clientContactPhone,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Detail>
             <Detail label="Login Email">{record.account?.email ?? "No login account yet"}</Detail>
             <Detail label="Account Status">
               {record.account ? (record.account.active ? "Active" : "Inactive (cannot sign in)") : "—"}
@@ -1178,6 +1195,7 @@ function Section2LawyerManagement() {
     name: c.name,
     reference: c.record.companyNumber,
     inactive: c.record.status === "inactive",
+    vatStatus: c.record.vatStatus,
   }));
 
   const TABS: { id: Section2View; label: string; icon: React.ReactNode; count?: number }[] = [
