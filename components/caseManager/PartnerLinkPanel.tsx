@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import type { RootState } from "@/store/store";
 import { toast } from "react-toastify";
-import { AlertTriangle, UserMinus, UserX } from "lucide-react";
+import { AlertTriangle, UserX } from "lucide-react";
 
 import Axios from "@/lib/ApiConfig";
 import { getErrorMessage } from "@/lib/getErrorMessage";
@@ -37,7 +37,7 @@ type InviteeAccount = {
   blockers: { code: string; message: string; reasons?: string[]; cases?: string[] }[];
 };
 
-type Action = "remove" | "approve" | "reject" | "delete-account";
+type Action = "approve" | "reject" | "delete-account";
 
 type Props = {
   caseId: string;
@@ -143,16 +143,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
   const run = async (action: Action) => {
     setBusy(true);
     try {
-      if (action === "remove") {
-        const { data } = await Axios.delete(`/cases/${caseId}/partner`, {
-          data: { reason: note.trim() || undefined },
-        });
-        toast.success(
-          data?.returnedToDraft
-            ? "Partner removed and the case returned to Draft. The case owner can invite a partner again."
-            : "Partner removed. The case owner can invite a partner again.",
-        );
-      } else if (action === "delete-account") {
+      if (action === "delete-account") {
         const { data } = await Axios.delete(`/cases/${caseId}/invitee-account`, {
           data: {
             confirmEmail: typedEmail.trim(),
@@ -420,20 +411,10 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
               </p>
             </div>
 
-            {!removalBlocked && confirming !== "remove" && confirming !== "delete-account" && (
+            {!removalBlocked && confirming !== "delete-account" && (
               <div className="flex flex-wrap gap-2">
-                {/* Case managers only delete the account (which unlinks the
-                    partner too); removing the link alone is for admins. */}
-                {!isCaseManager && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirming("remove")}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
-                  >
-                    <UserMinus className="h-3.5 w-3.5" />
-                    Remove partner
-                  </button>
-                )}
+                {/* Admins and case managers alike delete the account, which
+                    unlinks the partner too; there is no separate "remove". */}
                 {account?.deletable && (
                   <button
                     type="button"
@@ -449,51 +430,6 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
           </div>
 
           {removalBlocked ? blockedNote : confirming !== "delete-account" && blockerList}
-
-          {confirming === "remove" && (
-            <div className="mt-4 space-y-2 rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-900">
-              <p>
-                This unlinks <strong>{partnerName}</strong> from the case and clears
-                the answers they entered (a backup snapshot is kept). Their
-                account is <strong>not</strong> deleted, and the case owner can
-                invite a partner again.
-              </p>
-              {lateStage && (
-                <p className="rounded border border-red-300 bg-white/70 p-2">
-                  <strong>This case is at the &ldquo;{prettyStage(stage)}&rdquo; stage.</strong> Removing
-                  the partner returns it to <strong>Draft</strong>: the joint answers, approvals, locks
-                  and lawyer assignments are cleared. The owner&apos;s own answers, the payment and the
-                  Case ID are kept.
-                </p>
-              )}
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                maxLength={500}
-                placeholder="Reason (optional, recorded in the audit log)"
-                className="w-full rounded border border-red-300 bg-white px-3 py-2 text-xs text-slate-800"
-                rows={2}
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => run("remove")}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                >
-                  {busy ? "Removing..." : "Yes, remove partner"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={close}
-                  className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
 
           {confirming === "delete-account" && deleteAccountForm}
         </div>
