@@ -64,11 +64,6 @@ export default function LawyerCard({
     >
       {/* Portrait on a tinted banner */}
       <div className={`relative flex justify-center bg-gradient-to-b ${bannerFor(lawyer._id)} px-5 pb-5 pt-7`}>
-        {fee && (
-          <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-slate-800 shadow-sm ring-1 ring-slate-200/70 backdrop-blur">
-            {fee.amount}
-          </span>
-        )}
         {selected && (
           <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
             <Check className="h-3 w-3" strokeWidth={3} />
