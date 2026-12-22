@@ -3,7 +3,6 @@
 import Link from "next/link";
 import {
   ArrowLeft,
-  BadgeCheck,
   Briefcase,
   Building2,
   Check,
@@ -160,7 +159,6 @@ export default function LawyerProfileView({ lawyerId }: { lawyerId: string }) {
             <div className="min-w-0 flex-1 sm:pb-1">
               <h1 className="flex items-center gap-2 text-[1.75rem] font-extrabold tracking-tight text-[#1E1B3C]">
                 <span className="truncate">{lawyer.name}</span>
-                {lawyer.verified && <BadgeCheck className="h-6 w-6 shrink-0 text-[#6D28D9]" aria-label="Verified solicitor" />}
               </h1>
               {lawyer.jobTitle && <p className="text-[0.95rem] text-slate-500">{lawyer.jobTitle}</p>}
               {firm && (
@@ -168,12 +166,6 @@ export default function LawyerProfileView({ lawyerId }: { lawyerId: string }) {
                   <Building2 className="h-4 w-4 shrink-0" />
                   {firm}
                 </p>
-              )}
-              {lawyer.verified && (
-                <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                  <BadgeCheck className="h-3 w-3" />
-                  Verified solicitor
-                </span>
               )}
             </div>
             <div className="sm:pb-1">{action}</div>

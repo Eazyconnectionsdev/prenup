@@ -13,7 +13,9 @@ function loadPhoto(caseId: string, lawyerId: string, photoKey: string): Promise<
   const key = `${lawyerId}:${photoKey}`;
   let pending = loaded.get(key);
   if (!pending) {
-    pending = Axios.get(`/cases/${caseId}/lawyers/${lawyerId}/photo`, { responseType: "blob" })
+    pending = // The photo key changes with each upload, so a new photo is never served
+    // from the browser's cache of the old one.
+    Axios.get(`/cases/${caseId}/lawyers/${lawyerId}/photo?v=${encodeURIComponent(photoKey)}`, { responseType: "blob" })
       .then((res) => URL.createObjectURL(res.data as Blob))
       .catch(() => {
         loaded.delete(key); // try again next time

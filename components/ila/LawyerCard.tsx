@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, Building2, Check, Lock } from "lucide-react";
+import { Building2, Check, Lock } from "lucide-react";
 import LawyerPhoto from "@/components/ila/LawyerPhoto";
 import { BLOCK_LABELS, type BlockReason } from "@/components/ila/useLawyerChoice";
 import { describeFee } from "@/lib/lawyerFees";
@@ -84,9 +84,6 @@ export default function LawyerCard({
       <div className="flex flex-1 flex-col px-5 pb-5 pt-4">
         <h3 className="flex items-center gap-1.5 text-[1.05rem] font-extrabold tracking-tight text-[#1E1B3C]">
           <span className="truncate">{lawyer.name}</span>
-          {lawyer.verified && (
-            <BadgeCheck className="h-4 w-4 shrink-0 text-[#6D28D9]" aria-label="Verified solicitor" />
-          )}
         </h3>
         {lawyer.jobTitle && <p className="mt-0.5 truncate text-[0.8rem] text-slate-500">{lawyer.jobTitle}</p>}
         {firm && (

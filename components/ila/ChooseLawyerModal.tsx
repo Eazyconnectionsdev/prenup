@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ArrowRight, BadgeCheck, Loader2, Lock } from "lucide-react";
+import { ArrowRight, Loader2, Lock } from "lucide-react";
 import { Modal } from "@/components/modals/Modal";
 import LawyerPhoto from "@/components/ila/LawyerPhoto";
 import { describeFee } from "@/lib/lawyerFees";
@@ -79,12 +79,6 @@ export default function ChooseLawyerModal({
             <div className="min-w-0 flex-1">
               <p className="truncate text-[1.05rem] font-bold text-[#1E1B3C]">{lawyer.name}</p>
               {role && <p className="truncate text-[0.82rem] text-[#5B5B75]">{role}</p>}
-              {lawyer.verified && (
-                <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                  <BadgeCheck className="h-3 w-3" />
-                  Verified solicitor
-                </span>
-              )}
             </div>
           </div>
 

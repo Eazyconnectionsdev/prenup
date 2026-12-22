@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, Building2, Check, Lock } from "lucide-react";
+import { Building2, Check, Lock } from "lucide-react";
 import LawyerClientContact from "@/components/ila/LawyerClientContact";
 import LawyerMessageBox from "@/components/ila/LawyerMessageBox";
 import LawyerPhoto from "@/components/ila/LawyerPhoto";
@@ -47,7 +47,6 @@ export default function ChosenLawyerPanel({
             </div>
             <p className="mt-2 flex items-center gap-1.5 text-[1.3rem] font-extrabold tracking-tight text-[#1E1B3C]">
               <span className="truncate">{lawyer.name}</span>
-              {lawyer.verified && <BadgeCheck className="h-5 w-5 shrink-0 text-[#6D28D9]" />}
             </p>
             {lawyer.jobTitle && <p className="text-sm text-slate-500">{lawyer.jobTitle}</p>}
             {firm && (
