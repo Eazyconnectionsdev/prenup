@@ -498,8 +498,9 @@ export function SubmitBar({
   errorSummary?: string | null;
 }) {
   const pathname = usePathname();
-  // Nothing can be saved while the partner is reviewing or editing.
-  const { lockedOut: iAmWaitingForReview } = useJointSectionStatus();
+  // Nothing can be saved while the agreement is out for review (either side)
+  // or while the partner is editing it.
+  const { formsReadOnly: iAmWaitingForReview } = useJointSectionStatus();
 
   // On the partner's pages (editing their answers) the form is the same one,
   // so step back through the partner's pages too.

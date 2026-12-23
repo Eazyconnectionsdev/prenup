@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Axios from "@/lib/ApiConfig";
-import { AlertCircle, Building2, Check, Plus, RefreshCw, ShieldCheck, User, X } from "lucide-react";
+import { AlertCircle, Building2, Check, Copy, Plus, RefreshCw, ShieldCheck, User, X } from "lucide-react";
+import { COMPANY_VAT_STATUSES, describeFee, vatAppliesFor } from "@/lib/lawyerFees";
 import {
   CreatedBy,
   DocumentList,
@@ -60,6 +61,32 @@ export const JURISDICTIONS = [
   "Australia",
 ];
 
+// Suggestions only: an admin can add the firm's own.
+export const SPECIALISATIONS = [
+  "Prenuptial agreements",
+  "Postnuptial agreements",
+  "Family law",
+  "Divorce and financial settlements",
+  "Matrimonial assets",
+  "Pensions",
+  "International family law",
+];
+
+export const CONSULTATION_METHODS = ["Video", "Telephone", "In-person"] as const;
+
+export const FEE_BASES = [
+  { value: "per_hour", label: "Per hour" },
+  { value: "fixed", label: "Fixed fee" },
+] as const;
+
+export const INITIAL_CONSULTATIONS = [
+  { value: "paid", label: "Paid" },
+  { value: "free", label: "Free" },
+  { value: "not_offered", label: "Not offered" },
+] as const;
+
+export const PREFERRED_CONTACT_METHODS = ["Email", "Telephone"] as const;
+
 const PHOTO_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
@@ -81,7 +108,7 @@ export interface LawyerRecord {
   lastName?: string;
   photoKey?: string;
   avatarUrl?: string;
-  company?: { _id: string; name: string } | string | null;
+  company?: { _id: string; name: string; vatStatus?: string } | string | null;
   officeBranch?: string;
   jobTitle?: string;
   /** available / unavailable / archived (the form's Active / Inactive maps onto available / unavailable). */
@@ -93,6 +120,31 @@ export interface LawyerRecord {
   jurisdiction?: string;
   qualifications?: string;
   priceText?: string;
+  biography?: string;
+  profileLink?: string;
+  totalExperienceYears?: number;
+  familyLawExperienceYears?: number;
+  prenupExperienceYears?: number;
+  specialisations?: string[];
+  languages?: string;
+  consultationMethods?: string[];
+  hourlyFee?: number;
+  feeBasis?: string;
+  feeIncludesVat?: boolean;
+  vatTreatment?: string;
+  vatOverride?: string;
+  initialConsultation?: string;
+  initialConsultationFee?: number;
+  consultationDurationMinutes?: number;
+  additionalFeeInfo?: string;
+  clientContactFirstName?: string;
+  clientContactLastName?: string;
+  clientContactJobTitle?: string;
+  clientContactEmail?: string;
+  clientContactPhone?: string;
+  clientContactPreferredMethod?: string;
+  clientContactAvailability?: string;
+  clientContactInstructions?: string;
   workEmail?: string;
   directEmail?: string;
   publicEmail?: string;
@@ -118,6 +170,8 @@ export interface CompanyOption {
   /** Company registration number, shown next to the name. */
   reference?: string;
   inactive?: boolean;
+  /** registered / not_registered / pending: decides whether VAT is added to the fee. */
+  vatStatus?: string;
 }
 
 interface LawyerFormValues {
@@ -134,6 +188,32 @@ interface LawyerFormValues {
   jurisdiction: string;
   qualifications: string;
   priceText: string;
+  biography: string;
+  profileLink: string;
+  // Numbers are kept as typed and converted when the form is sent.
+  totalExperienceYears: string;
+  familyLawExperienceYears: string;
+  prenupExperienceYears: string;
+  specialisations: string[];
+  languages: string;
+  consultationMethods: string[];
+  hourlyFee: string;
+  feeBasis: string;
+  feeIncludesVat: boolean;
+  vatTreatment: string;
+  vatOverride: string;
+  initialConsultation: string;
+  initialConsultationFee: string;
+  consultationDurationMinutes: string;
+  additionalFeeInfo: string;
+  clientContactFirstName: string;
+  clientContactLastName: string;
+  clientContactJobTitle: string;
+  clientContactEmail: string;
+  clientContactPhone: string;
+  clientContactPreferredMethod: string;
+  clientContactAvailability: string;
+  clientContactInstructions: string;
   workEmail: string;
   workPhone: string;
   mobilePhone: string;
@@ -157,6 +237,31 @@ const EMPTY_VALUES: LawyerFormValues = {
   jurisdiction: "",
   qualifications: "",
   priceText: "",
+  biography: "",
+  profileLink: "",
+  totalExperienceYears: "",
+  familyLawExperienceYears: "",
+  prenupExperienceYears: "",
+  specialisations: [],
+  languages: "",
+  consultationMethods: [],
+  hourlyFee: "",
+  feeBasis: "per_hour",
+  feeIncludesVat: false,
+  vatTreatment: "inherit",
+  vatOverride: "",
+  initialConsultation: "",
+  initialConsultationFee: "",
+  consultationDurationMinutes: "",
+  additionalFeeInfo: "",
+  clientContactFirstName: "",
+  clientContactLastName: "",
+  clientContactJobTitle: "",
+  clientContactEmail: "",
+  clientContactPhone: "",
+  clientContactPreferredMethod: "Email",
+  clientContactAvailability: "",
+  clientContactInstructions: "",
   workEmail: "",
   workPhone: "",
   mobilePhone: "",
@@ -165,6 +270,61 @@ const EMPTY_VALUES: LawyerFormValues = {
   password: "",
   internalNotes: "",
 };
+
+const numText = (n?: number | null) => (typeof n === "number" ? String(n) : "");
+const toNumber = (text: string) => (text.trim() === "" ? null : Number(text));
+
+/** What the API takes: the form values with the numbers converted. */
+function payloadOf(v: LawyerFormValues) {
+  return {
+    ...v,
+    totalExperienceYears: toNumber(v.totalExperienceYears),
+    familyLawExperienceYears: toNumber(v.familyLawExperienceYears),
+    prenupExperienceYears: toNumber(v.prenupExperienceYears),
+    hourlyFee: toNumber(v.hourlyFee),
+    initialConsultationFee: v.initialConsultation === "paid" ? toNumber(v.initialConsultationFee) : null,
+    consultationDurationMinutes:
+      v.initialConsultation === "not_offered" ? null : toNumber(v.consultationDurationMinutes),
+    vatOverride: v.vatTreatment === "override" ? v.vatOverride : "",
+  };
+}
+
+/** A row of toggle chips for a multi-select. */
+function ChipSelect({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: readonly string[];
+  value: string[];
+  onChange: (next: string[]) => void;
+  label: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {options.map((o) => {
+        const on = value.includes(o);
+        return (
+          <button
+            key={o}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(on ? value.filter((x) => x !== o) : [...value, o])}
+            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+              on
+                ? "border-violet-500 bg-violet-600 text-white"
+                : "border-slate-200 bg-white text-slate-600 hover:border-violet-300 hover:text-violet-700"
+            }`}
+          >
+            {on && <Check className="w-3 h-3" />}
+            {o}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function companyIdOf(l: LawyerRecord): string {
   return typeof l.company === "object" && l.company ? l.company._id : (l.company as string) || "";
@@ -192,6 +352,31 @@ function valuesFromRecord(l: LawyerRecord): LawyerFormValues {
     jurisdiction: l.jurisdiction ?? "",
     qualifications: l.qualifications ?? "",
     priceText: l.priceText ?? "",
+    biography: l.biography ?? "",
+    profileLink: l.profileLink ?? "",
+    totalExperienceYears: numText(l.totalExperienceYears),
+    familyLawExperienceYears: numText(l.familyLawExperienceYears),
+    prenupExperienceYears: numText(l.prenupExperienceYears),
+    specialisations: l.specialisations ?? [],
+    languages: l.languages ?? "",
+    consultationMethods: l.consultationMethods ?? [],
+    hourlyFee: numText(l.hourlyFee),
+    feeBasis: l.feeBasis ?? "per_hour",
+    feeIncludesVat: Boolean(l.feeIncludesVat),
+    vatTreatment: l.vatTreatment ?? "inherit",
+    vatOverride: l.vatOverride ?? "",
+    initialConsultation: l.initialConsultation ?? "",
+    initialConsultationFee: numText(l.initialConsultationFee),
+    consultationDurationMinutes: numText(l.consultationDurationMinutes),
+    additionalFeeInfo: l.additionalFeeInfo ?? "",
+    clientContactFirstName: l.clientContactFirstName ?? "",
+    clientContactLastName: l.clientContactLastName ?? "",
+    clientContactJobTitle: l.clientContactJobTitle ?? "",
+    clientContactEmail: l.clientContactEmail ?? "",
+    clientContactPhone: l.clientContactPhone ?? "",
+    clientContactPreferredMethod: l.clientContactPreferredMethod ?? "Email",
+    clientContactAvailability: l.clientContactAvailability ?? "",
+    clientContactInstructions: l.clientContactInstructions ?? "",
     workEmail: l.workEmail ?? l.directEmail ?? l.publicEmail ?? l.account?.email ?? "",
     workPhone: l.workPhone ?? l.directPhone ?? "",
     mobilePhone: l.mobilePhone ?? "",
@@ -322,12 +507,16 @@ export function LawyerForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<SaveNotice | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const successRef = React.useRef<HTMLDivElement>(null);
   const [created, setCreated] = useState<{ name: string; companyName: string; notice: SaveNotice | null } | null>(null);
+  useEffect(() => {
+    if (created) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [created]);
 
-  // Profile photo: a newly chosen file, or a request to remove the saved one.
+  // Profile photo: required, so a saved one can only be replaced, not removed.
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [removePhoto, setRemovePhoto] = useState(false);
   const previewUrl = useMemo(() => (photoFile ? URL.createObjectURL(photoFile) : null), [photoFile]);
   useEffect(
     () => () => {
@@ -341,11 +530,48 @@ export function LawyerForm({
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       setValues((v) => ({ ...v, [key]: e.target.value }));
 
-  // A password is needed whenever the lawyer has no login yet.
-  const needsPassword = isEdit ? !record?.account : !savedId;
+  // A password is only needed to create a new lawyer. When editing, an admin
+  // never has to enter one: a lawyer without a login gets one only if a
+  // password is typed here or the welcome email is sent.
+  const needsPassword = !isEdit && !savedId;
   const loginEmail = values.workEmail.trim().toLowerCase();
   const invitation = record ? invitationInfo(record) : null;
-  const companyName = companies.find((c) => c.id === values.company)?.name ?? "the selected company";
+  const selectedCompany = companies.find((c) => c.id === values.company);
+  const companyName = selectedCompany?.name ?? "the selected company";
+  const companyVatLabel =
+    COMPANY_VAT_STATUSES.find((v) => v.value === selectedCompany?.vatStatus)?.label ?? "VAT status not set";
+  const feeFields = {
+    hourlyFee: toNumber(values.hourlyFee),
+    feeBasis: values.feeBasis,
+    feeIncludesVat: values.feeIncludesVat,
+    vatTreatment: values.vatTreatment,
+    vatOverride: values.vatOverride,
+  };
+  const vatApplies = vatAppliesFor(feeFields, selectedCompany?.vatStatus);
+  const feePreview = describeFee(feeFields, selectedCompany?.vatStatus);
+  const hasPhoto = Boolean(photoFile || (record?.photoKey && savedId));
+  const [customSpecialisation, setCustomSpecialisation] = useState("");
+  const specialisationOptions = [
+    ...SPECIALISATIONS,
+    ...values.specialisations.filter((x) => !SPECIALISATIONS.includes(x)),
+  ];
+  const addCustomSpecialisation = () => {
+    const v = customSpecialisation.trim();
+    if (v && !values.specialisations.includes(v)) {
+      setValues((cur) => ({ ...cur, specialisations: [...cur.specialisations, v] }));
+    }
+    setCustomSpecialisation("");
+  };
+  // The lawyer is often their own client contact.
+  const copyLawyerAsContact = () =>
+    setValues((v) => ({
+      ...v,
+      clientContactFirstName: v.firstName,
+      clientContactLastName: v.lastName,
+      clientContactJobTitle: v.jobTitle,
+      clientContactEmail: v.workEmail,
+      clientContactPhone: v.workPhone || v.mobilePhone,
+    }));
 
   const reloadSaved = async (id: string) => {
     const res = await Axios.get(`/admin/lawyers/${id}`);
@@ -359,6 +585,13 @@ export function LawyerForm({
     setError(null);
     setNotice(null);
 
+    // Clients see the photo when they choose a solicitor, so every lawyer needs one.
+    if (!hasPhoto) {
+      setPhotoError("A profile photo is required.");
+      setError("Add a profile photo (section A) before saving.");
+      return;
+    }
+
     const { started, invalid } = validatePendingDocuments(pending.rows);
     if (invalid) {
       pending.setRows((current) => current.map((r) => started.find((c) => c.key === r.key) ?? r));
@@ -368,9 +601,10 @@ export function LawyerForm({
 
     setSaving(true);
     try {
+      const body = payloadOf(values);
       const res = savedId
-        ? await Axios.patch(`/admin/lawyers/${savedId}`, values)
-        : await Axios.post("/admin/lawyers", values);
+        ? await Axios.patch(`/admin/lawyers/${savedId}`, body)
+        : await Axios.post("/admin/lawyers", body);
       const id: string = res.data.lawyer._id;
       const welcome: { requested: boolean; sent: boolean; error?: string } = res.data.welcomeEmail;
       setSavedId(id);
@@ -386,15 +620,6 @@ export function LawyerForm({
           setPhotoFile(null);
         } catch (err) {
           problems.push(`the profile photo (${apiError(err, "upload failed")})`);
-        }
-      } else if (removePhoto) {
-        try {
-          await Axios.delete(`/admin/lawyers/${id}/photo`);
-          setRemovePhoto(false);
-          // Drop the key now, or the avatar would ask the API for the photo that was just deleted.
-          setRecord((r) => (r ? { ...r, photoKey: undefined } : r));
-        } catch (err) {
-          problems.push(`removing the profile photo (${apiError(err, "failed")})`);
         }
       }
 
@@ -431,12 +656,12 @@ export function LawyerForm({
       }
 
       setCreated({ name: res.data.lawyer.name, companyName, notice: welcomeNotice });
+      setFormKey((k) => k + 1); // fresh form: no red marks, file pickers cleared
       setValues({ ...EMPTY_VALUES, company: values.company });
       setSavedId(null);
       setRecord(undefined);
       setExistingDocs([]);
       setPhotoFile(null);
-      setRemovePhoto(false);
     } catch (err) {
       setError(apiError(err, `Failed to ${savedId ? "update" : "create"} lawyer.`));
     } finally {
@@ -471,7 +696,7 @@ export function LawyerForm({
   return (
     <div className="space-y-4">
       {created && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div ref={successRef} className="p-4 scroll-mt-24 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-emerald-900">
             <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
               <Check className="w-4 h-4 text-emerald-600" />
@@ -509,7 +734,7 @@ export function LawyerForm({
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form key={formKey} onSubmit={handleSubmit} className="space-y-6">
           {/* A. Personal details */}
           <section className="space-y-4">
             <SectionHeading letter="A" title="Personal details" />
@@ -528,7 +753,7 @@ export function LawyerForm({
               {previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={previewUrl} alt="New profile photo" className="w-14 h-14 rounded-full object-cover border border-slate-200 shrink-0" />
-              ) : savedId && record && !removePhoto ? (
+              ) : savedId && record ? (
                 <LawyerAvatar lawyerId={savedId} photoKey={record.photoKey} avatarUrl={record.avatarUrl} name={record.name} className="w-14 h-14" />
               ) : (
                 <div className="w-14 h-14 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
@@ -536,7 +761,16 @@ export function LawyerForm({
                 </div>
               )}
               <div className="flex-1 min-w-0">
-                <Field label="Profile photo" hint="PNG, JPG or WebP, up to 5 MB" hintId="lawyer-photo-hint">
+                <Field
+                  label="Profile photo"
+                  required
+                  hint={
+                    record?.photoKey
+                      ? "Shown to clients choosing a solicitor. Choose a file to replace it. PNG, JPG or WebP, up to 5 MB."
+                      : "Shown to clients choosing a solicitor. A clear head-and-shoulders photo. PNG, JPG or WebP, up to 5 MB."
+                  }
+                  hintId="lawyer-photo-hint"
+                >
                   <input
                     type="file"
                     accept={PHOTO_EXTENSIONS.join(",")}
@@ -547,7 +781,6 @@ export function LawyerForm({
                       if (problem) e.target.value = "";
                       setPhotoError(problem);
                       setPhotoFile(problem ? null : file);
-                      if (file && !problem) setRemovePhoto(false);
                     }}
                     className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-violet-700 hover:file:bg-violet-100"
                   />
@@ -557,16 +790,13 @@ export function LawyerForm({
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {photoError}
                   </p>
                 )}
-                {(photoFile || (record?.photoKey && !removePhoto)) && (
+                {photoFile && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (photoFile) setPhotoFile(null);
-                      else setRemovePhoto(true);
-                    }}
+                    onClick={() => setPhotoFile(null)}
                     className="mt-1 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-red-600 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" /> {photoFile ? "Discard new photo" : "Remove photo"}
+                    <X className="w-3.5 h-3.5" /> Discard new photo
                   </button>
                 )}
               </div>
@@ -651,9 +881,248 @@ export function LawyerForm({
             </div>
           </section>
 
-          {/* D. Contact details */}
+          {/* D. Public profile & professional experience */}
           <section className="space-y-4">
-            <SectionHeading letter="D" title="Contact details" />
+            <SectionHeading letter="D" title="Public profile & professional experience" />
+            <p className="text-[11px] text-slate-500 -mt-2">Shown to clients on the lawyer&apos;s profile page.</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Field label="Professional biography" className="md:col-span-3">
+                <textarea
+                  rows={4}
+                  maxLength={5000}
+                  value={values.biography}
+                  onChange={set("biography")}
+                  placeholder="A short introduction: experience, approach and the clients they help…"
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Total legal experience (years)">
+                <input type="number" min={0} max={80} step={1} inputMode="numeric" value={values.totalExperienceYears} onChange={set("totalExperienceYears")} placeholder="e.g. 15" className={inputCls} />
+              </Field>
+              <Field label="Family law experience (years)">
+                <input type="number" min={0} max={80} step={1} inputMode="numeric" value={values.familyLawExperienceYears} onChange={set("familyLawExperienceYears")} placeholder="e.g. 10" className={inputCls} />
+              </Field>
+              <Field label="Prenuptial / postnuptial agreement experience (years)">
+                <input type="number" min={0} max={80} step={1} inputMode="numeric" value={values.prenupExperienceYears} onChange={set("prenupExperienceYears")} placeholder="e.g. 8" className={inputCls} />
+              </Field>
+              <div className="md:col-span-3">
+                <span className="text-[11px] font-bold text-slate-700 block mb-1.5">Areas of specialisation</span>
+                <ChipSelect
+                  label="Areas of specialisation"
+                  options={specialisationOptions}
+                  value={values.specialisations}
+                  onChange={(next) => setValues((v) => ({ ...v, specialisations: next }))}
+                />
+                <div className="mt-2 flex gap-2 max-w-md">
+                  <input
+                    value={customSpecialisation}
+                    onChange={(e) => setCustomSpecialisation(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCustomSpecialisation();
+                      }
+                    }}
+                    maxLength={100}
+                    placeholder="Add another specialisation"
+                    aria-label="Add another specialisation"
+                    className={inputCls}
+                  />
+                  <button
+                    type="button"
+                    onClick={addCustomSpecialisation}
+                    disabled={!customSpecialisation.trim()}
+                    className="shrink-0 inline-flex items-center gap-1 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                </div>
+              </div>
+              <Field label="Languages spoken" className="md:col-span-2">
+                <textarea rows={2} maxLength={500} value={values.languages} onChange={set("languages")} placeholder="e.g. English, Urdu, French" className={inputCls} />
+              </Field>
+              <Field label="Profile / website link">
+                <input value={values.profileLink} onChange={set("profileLink")} placeholder="https://www.example.com/our-team/name" className={inputCls} />
+              </Field>
+              <div className="md:col-span-3">
+                <span className="text-[11px] font-bold text-slate-700 block mb-1.5">Consultation methods</span>
+                <ChipSelect
+                  label="Consultation methods"
+                  options={CONSULTATION_METHODS}
+                  value={values.consultationMethods}
+                  onChange={(next) => setValues((v) => ({ ...v, consultationMethods: next }))}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* E. Fees & pricing */}
+          <section className="space-y-4">
+            <SectionHeading letter="E" title="Fees & pricing" />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Field label="Legal advice fee (£)" required>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  value={values.hourlyFee}
+                  onChange={set("hourlyFee")}
+                  placeholder="e.g. 300"
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Fee basis" required>
+                <select required value={values.feeBasis} onChange={set("feeBasis")} className={inputCls}>
+                  {FEE_BASES.map((f) => (
+                    <option key={f.value} value={f.value}>{f.label}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="VAT treatment"
+                required
+                hint={`The firm is: ${companyVatLabel}.`}
+                hintId="lawyer-vat-treatment-hint"
+              >
+                <select
+                  required
+                  value={values.vatTreatment}
+                  onChange={set("vatTreatment")}
+                  aria-describedby="lawyer-vat-treatment-hint"
+                  className={inputCls}
+                >
+                  <option value="inherit">Inherit from company</option>
+                  <option value="override">Authorised override</option>
+                </select>
+              </Field>
+              {values.vatTreatment === "override" && (
+                <Field label="Override: does this lawyer charge VAT?" required>
+                  <select required value={values.vatOverride} onChange={set("vatOverride")} className={inputCls}>
+                    <option value="">Select…</option>
+                    <option value="vat_charged">VAT is charged</option>
+                    <option value="no_vat">No VAT charged</option>
+                  </select>
+                </Field>
+              )}
+              {vatApplies === "charged" && (
+                <Field label="The fee entered" required>
+                  <select
+                    required
+                    value={values.feeIncludesVat ? "incl" : "excl"}
+                    onChange={(e) => setValues((v) => ({ ...v, feeIncludesVat: e.target.value === "incl" }))}
+                    className={inputCls}
+                  >
+                    <option value="excl">Excludes VAT (VAT is added)</option>
+                    <option value="incl">Includes VAT</option>
+                  </select>
+                </Field>
+              )}
+              <div className="md:col-span-3 rounded-xl border border-violet-200 bg-violet-50/60 px-4 py-3 text-xs">
+                <span className="font-bold text-violet-900 block">Clients will see</span>
+                {feePreview ? (
+                  <span className="text-violet-900">
+                    <span className="text-base font-extrabold">{feePreview.amount}</span>{" "}
+                    {feePreview.basis} · <span className="font-semibold">{feePreview.vatLabel}</span>
+                    <span className="block text-violet-700 mt-0.5">{feePreview.detail}</span>
+                  </span>
+                ) : (
+                  <span className="text-violet-700">Enter the fee to see how it will be shown.</span>
+                )}
+                {vatApplies === "pending" && (
+                  <span className="block mt-1 text-amber-700">
+                    The firm&apos;s VAT status is pending verification, so clients are told VAT is to be confirmed.
+                  </span>
+                )}
+              </div>
+              <Field label="Initial consultation">
+                <select value={values.initialConsultation} onChange={set("initialConsultation")} className={inputCls}>
+                  <option value="">Not specified</option>
+                  {INITIAL_CONSULTATIONS.map((c) => (
+                    <option key={c.value} value={c.value}>{c.label}</option>
+                  ))}
+                </select>
+              </Field>
+              {values.initialConsultation === "paid" && (
+                <Field label="Initial consultation fee (£)" required>
+                  <input required type="number" min={0} step="0.01" inputMode="decimal" value={values.initialConsultationFee} onChange={set("initialConsultationFee")} placeholder="e.g. 95" className={inputCls} />
+                </Field>
+              )}
+              {values.initialConsultation !== "not_offered" && (
+                <Field label="Consultation duration (minutes)">
+                  <input type="number" min={5} max={600} step={5} inputMode="numeric" value={values.consultationDurationMinutes} onChange={set("consultationDurationMinutes")} placeholder="e.g. 30" className={inputCls} />
+                </Field>
+              )}
+              <Field label="Additional fee information" className="md:col-span-3">
+                <textarea rows={2} maxLength={2000} value={values.additionalFeeInfo} onChange={set("additionalFeeInfo")} placeholder="e.g. Disbursements are charged at cost. A fixed-fee package is available for straightforward agreements." className={inputCls} />
+              </Field>
+            </div>
+          </section>
+
+          {/* F. Client contact details */}
+          <section className="space-y-4">
+            <SectionHeading letter="F" title="Client contact details" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 -mt-2">
+              <p className="text-[11px] text-slate-500">
+                Who a client should contact after choosing this lawyer. Sent to the client by email and shown on their dashboard.
+              </p>
+              <button
+                type="button"
+                onClick={copyLawyerAsContact}
+                className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 hover:text-violet-900 cursor-pointer"
+              >
+                <Copy className="w-3 h-3" /> Use the lawyer&apos;s own details
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Field label="Client contact person's first name" required>
+                <input required value={values.clientContactFirstName} onChange={set("clientContactFirstName")} className={inputCls} />
+              </Field>
+              <Field label="Client contact person's last name" required>
+                <input required value={values.clientContactLastName} onChange={set("clientContactLastName")} className={inputCls} />
+              </Field>
+              <Field label="Job title / Position">
+                <input value={values.clientContactJobTitle} onChange={set("clientContactJobTitle")} placeholder="e.g. Legal Assistant" className={inputCls} />
+              </Field>
+              <Field label="Client contact email address" required>
+                <input required type="email" value={values.clientContactEmail} onChange={set("clientContactEmail")} placeholder="assistant@firm.co.uk" className={inputCls} />
+              </Field>
+              <Field
+                label="Direct contact telephone number"
+                required={values.clientContactPreferredMethod === "Telephone"}
+                hint="Include the country code, e.g. +44 20 0000 0000"
+                hintId="lawyer-client-phone-hint"
+              >
+                <input
+                  type="tel"
+                  required={values.clientContactPreferredMethod === "Telephone"}
+                  value={values.clientContactPhone}
+                  onChange={set("clientContactPhone")}
+                  placeholder="+44 20 0000 0000"
+                  aria-describedby="lawyer-client-phone-hint"
+                  className={inputCls}
+                />
+              </Field>
+              <Field label="Preferred contact method" required>
+                <select required value={values.clientContactPreferredMethod} onChange={set("clientContactPreferredMethod")} className={inputCls}>
+                  {PREFERRED_CONTACT_METHODS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Contact availability" className="md:col-span-2">
+                <input maxLength={300} value={values.clientContactAvailability} onChange={set("clientContactAvailability")} placeholder="e.g. Monday to Friday, 9am to 5pm" className={inputCls} />
+              </Field>
+              <Field label="Additional contact instructions" className="md:col-span-2">
+                <textarea rows={2} maxLength={2000} value={values.clientContactInstructions} onChange={set("clientContactInstructions")} placeholder="e.g. Please quote your case number when you get in touch." className={inputCls} />
+              </Field>
+            </div>
+          </section>
+
+          {/* G. Contact details */}
+          <section className="space-y-4">
+            <SectionHeading letter="G" title="Lawyer's contact details" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Field label="Work email address" required className="md:col-span-2">
                 <input required type="email" value={values.workEmail} onChange={set("workEmail")} placeholder="lawyer@firm.com" className={inputCls} />
@@ -669,7 +1138,7 @@ export function LawyerForm({
 
           {/* E. Portal account */}
           <section className="space-y-4">
-            <SectionHeading letter="E" title="Portal account" />
+            <SectionHeading letter="H" title="Portal account" />
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-4">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-amber-600" />
@@ -693,7 +1162,9 @@ export function LawyerForm({
                   hint={
                     needsPassword
                       ? "At least 8 characters. Stored encrypted, never emailed."
-                      : "Leave blank to keep the current password. Stored encrypted, never emailed."
+                      : isEdit && !record?.account
+                        ? "Optional. This lawyer has no portal login yet: type a password, or send the welcome email, to create one."
+                        : "Leave blank to keep the current password. Stored encrypted, never emailed."
                   }
                   hintId="lawyer-password-hint"
                 >
@@ -745,7 +1216,7 @@ export function LawyerForm({
 
           {/* F. Documents */}
           <section className="space-y-3">
-            <SectionHeading letter="F" title="Documents" />
+            <SectionHeading letter="I" title="Documents" />
             <DocumentsEditor
               basePath={savedId ? `/admin/lawyers/${savedId}` : null}
               existing={existingDocs}
@@ -760,7 +1231,7 @@ export function LawyerForm({
 
           {/* G. Internal administration */}
           <section className="space-y-4">
-            <SectionHeading letter="G" title="Internal administration" />
+            <SectionHeading letter="J" title="Internal administration" />
             <Field label="Internal notes">
               <textarea rows={3} value={values.internalNotes} onChange={set("internalNotes")} placeholder="Internal admin notes about this lawyer (not shown to clients)…" className={inputCls} />
             </Field>

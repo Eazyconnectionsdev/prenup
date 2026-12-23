@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Axios from "@/lib/ApiConfig";
+import { COMPANY_VAT_STATUSES } from "@/lib/lawyerFees";
 import { AlertCircle, Building2, Check, Plus, RefreshCw } from "lucide-react";
 import {
   CreatedBy,
@@ -79,6 +80,7 @@ export interface CompanyRecord {
   companyType?: string;
   regulatoryBody?: string;
   regulatoryNumber?: string;
+  vatStatus?: string;
   vatNumber?: string;
   website?: string;
   description?: string;
@@ -109,6 +111,7 @@ interface CompanyFormValues {
   companyType: string;
   regulatoryBody: string;
   regulatoryNumber: string;
+  vatStatus: string;
   vatNumber: string;
   website: string;
   description: string;
@@ -132,6 +135,7 @@ const EMPTY_VALUES: CompanyFormValues = {
   companyType: "",
   regulatoryBody: "",
   regulatoryNumber: "",
+  vatStatus: "",
   vatNumber: "",
   website: "",
   description: "",
@@ -203,7 +207,12 @@ export function CompanyForm({
   const [savedId, setSavedId] = useState<string | null>(company?._id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const successRef = React.useRef<HTMLDivElement>(null);
   const [createdCompany, setCreatedCompany] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (createdCompany) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [createdCompany]);
 
   const isEdit = mode === "edit";
   const set =
@@ -256,6 +265,7 @@ export function CompanyForm({
         return;
       }
       setCreatedCompany({ id, name: res.data.name });
+      setFormKey((k) => k + 1); // fresh form: no red marks, file pickers cleared
       setValues(EMPTY_VALUES);
       setSavedId(null);
       setRecord(undefined);
@@ -270,7 +280,7 @@ export function CompanyForm({
   return (
     <div className="space-y-4">
       {createdCompany && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div ref={successRef} className="p-4 scroll-mt-24 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-emerald-900">
             <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
               <Check className="w-4 h-4 text-emerald-600" />
@@ -322,7 +332,7 @@ export function CompanyForm({
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form key={formKey} onSubmit={handleSubmit} className="space-y-6">
           {/* A. Company details */}
           <section className="space-y-4">
             <SectionHeading letter="A" title="Company details" />
@@ -359,9 +369,30 @@ export function CompanyForm({
               <Field label="SRA / regulatory registration number">
                 <input value={values.regulatoryNumber} onChange={set("regulatoryNumber")} placeholder="e.g. 654321" className={inputCls} />
               </Field>
-              <Field label="VAT registration number">
-                <input value={values.vatNumber} onChange={set("vatNumber")} placeholder="e.g. GB123456789" className={inputCls} />
+              <Field
+                label="VAT registration status"
+                required
+                hint="Sets whether VAT is added to this firm's lawyers' fees. Not VAT registered means no VAT is charged; it is not the same as VAT exempt."
+                hintId="company-vat-status-hint"
+              >
+                <select
+                  required
+                  value={values.vatStatus}
+                  onChange={set("vatStatus")}
+                  aria-describedby="company-vat-status-hint"
+                  className={inputCls}
+                >
+                  <option value="">Select a VAT status…</option>
+                  {COMPANY_VAT_STATUSES.map((v) => (
+                    <option key={v.value} value={v.value}>{v.label}</option>
+                  ))}
+                </select>
               </Field>
+              {values.vatStatus === "registered" && (
+                <Field label="VAT registration number" required>
+                  <input required value={values.vatNumber} onChange={set("vatNumber")} placeholder="e.g. GB123456789" className={inputCls} />
+                </Field>
+              )}
               <Field label="Company website">
                 <input value={values.website} onChange={set("website")} placeholder="https://www.example.com" className={inputCls} />
               </Field>

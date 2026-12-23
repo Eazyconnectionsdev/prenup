@@ -964,7 +964,8 @@ export default function LiabilitiesDebtsForm({
 
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+          {/* Read-only while the partner reviews or edits (submitDisabled). */}
+          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
             {/* ------------------------ Personal debts & loans ------------------- */}
             <Section
               icon={<CreditCard className="h-5 w-5" />}
@@ -1190,7 +1191,7 @@ export default function LiabilitiesDebtsForm({
                               return (
                                 <div className="w-full">
                                   <BoxedField
-                                    label="Specify payment details"
+                                    label="Please specify what this payment relates to"
                                     htmlFor={otherPath}
                                     required
                                     hasError={!!otherErr}
@@ -1198,7 +1199,7 @@ export default function LiabilitiesDebtsForm({
                                     <WrappedInput
                                       id={otherPath}
                                       type="text"
-                                      placeholder="Please specify what this payment relates to."
+                                      placeholder="e.g. Support for an elderly parent or another dependant"
                                       {...register(otherPath)}
                                     />
                                   </BoxedField>
@@ -1210,7 +1211,7 @@ export default function LiabilitiesDebtsForm({
 
                           <div className="w-full">
                             <BoxedField
-                              label="Monthly payment (£)"
+                              label="Monthly Payment (GBP)"
                               htmlFor={`${rowPath}.monthlyPayment`}
                               required
                               hasError={!!errorAt(errors, `${rowPath}.monthlyPayment`)}

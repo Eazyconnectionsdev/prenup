@@ -84,7 +84,7 @@ const ACCOUNT_TYPES: Option[] = [
   { value: "Cash ISA", label: "Cash ISA" },
   { value: "Stocks & Shares ISA", label: "Stocks & Shares ISA" },
   { value: "Lifetime ISA", label: "Lifetime ISA" },
-  { value: "Innovative Finance ISA", label: " Innovative Finance ISA" },
+  { value: "Innovative Finance ISA", label: "Innovative Finance ISA" },
   { value: "Premium Bonds", label: "Premium Bonds" },
   { value: "Investment", label: "Investment Portfolio" },
   { value: "Other", label: "Other" },
@@ -95,7 +95,7 @@ const ENTITY_TYPES: Option[] = [
   { value: "LLP", label: "Limited Liability Partnership (LLP)" },
   { value: "Partnership", label: "Partnership" },
   { value: "Sole", label: "Sole Trader" },
-  { value: "Other", label: "Others" },
+  { value: "Other", label: "Other (please specify)" },
 ];
 
 const IP_TYPES: Option[] = [
@@ -118,18 +118,12 @@ const CHATTEL_CATEGORIES: Option[] = [
   { value: "Other", label: "Other High-Value Property" },
 ];
 
-/** How an asset can be treated. Businesses offer a shorter list. */
+/** How an asset can be treated. */
 const ALL_TREATMENTS: Option[] = [
   { value: "KeepSeparate", label: "Keep it Separate" },
   { value: "ShareEqually", label: "Share Equally (50/50)" },
   { value: "Contribution", label: "Split by Contribution" },
   { value: "Percentage", label: "Share by Percentage" },
-  { value: "Custom", label: "Custom Arrangement" },
-];
-
-const BUSINESS_TREATMENTS: Option[] = [
-  { value: "KeepSeparate", label: "Keep it Separate" },
-  { value: "ShareEqually", label: "Share Equally (50/50)" },
   { value: "Custom", label: "Custom Arrangement" },
 ];
 
@@ -173,6 +167,8 @@ const TIPS = {
     'If another person shares legal or beneficial ownership, select "Jointly Owned" and provide further details.',
   thirdParty:
     "This includes any other person's financial or beneficial interest in the asset, such as loans, trust arrangements or other financial claims",
+  pensionValue:
+    "Enter the latest available pension value from your statement or provider. For defined-benefit pensions, use the Cash Equivalent Transfer Value (CETV), where available.",
   justification:
     "Please explain how you estimated the value (e.g., latest statement, market estimate, accountant valuation, or book value).",
 };
@@ -206,6 +202,13 @@ const optionalAmount = (label: string) =>
     .trim()
     .refine((v) => v === "" || Number.isFinite(amount(v)), `${label} must be a number`)
     .refine((v) => v === "" || amount(v) >= 0, `${label} cannot be negative`);
+
+/** An optional percentage between 0 and 100. */
+const optionalPercent = (label: string) =>
+  optionalAmount(label).refine(
+    (v) => v === "" || amount(v) <= 100,
+    `${label} cannot be more than 100%`,
+  );
 
 /** Every row records how the asset should be treated. */
 const treatmentShape = {
@@ -341,6 +344,7 @@ const savingsRow = rowShape({
   accountType: requiredChoice("the account type"),
   otherAccountType: optionalText(200),
   balance: requiredAmount("Balance"),
+  ownershipShare: optionalPercent("Ownership share"),
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
@@ -377,6 +381,7 @@ const ipRow = rowShape({
   otherIpType: optionalText(200),
   value: optionalText(20),
   valueUnknown: z.boolean(),
+  ownershipShare: optionalPercent("Ownership share"),
   registrationNumber: optionalText(80),
   description: optionalText(1000),
   ...treatmentShape,
@@ -391,6 +396,7 @@ const chattelRow = rowShape({
   otherCategory: optionalText(200),
   value: optionalText(20),
   valueUnknown: z.boolean(),
+  ownershipShare: optionalPercent("Ownership share"),
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
@@ -492,6 +498,7 @@ const blankSavings = () => ({
   accountType: "",
   otherAccountType: "",
   balance: "",
+  ownershipShare: "",
   ...blankTreatment,
 });
 
@@ -524,6 +531,7 @@ const blankIp = () => ({
   otherIpType: "",
   value: "",
   valueUnknown: false,
+  ownershipShare: "",
   registrationNumber: "",
   description: "",
   ...blankTreatment,
@@ -536,6 +544,7 @@ const blankChattel = () => ({
   otherCategory: "",
   value: "",
   valueUnknown: false,
+  ownershipShare: "",
   ...blankTreatment,
 });
 
@@ -619,6 +628,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): AssetsForm 
       accountType: text(row.accountType),
       otherAccountType: text(row.otherAccountType),
       balance: text(row.balance),
+      ownershipShare: text(row.ownershipShare),
       ...treatmentFrom(row),
     })),
 
@@ -654,6 +664,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): AssetsForm 
       otherIpType: text(row.otherIpType),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
+      ownershipShare: text(row.ownershipShare),
       registrationNumber: text(row.registrationNumber),
       description: text(row.description),
       ...treatmentFrom(row),
@@ -667,6 +678,7 @@ export function fromApi(saved: Record<string, unknown> | undefined): AssetsForm 
       otherCategory: text(row.otherCategory),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
+      ownershipShare: text(row.ownershipShare),
       ...treatmentFrom(row),
     })),
 
@@ -1119,6 +1131,7 @@ function RowValue({
   field,
   label = "Estimated value (GBP)",
   required = true,
+  info,
   placeholder,
   value,
   unknown,
@@ -1128,6 +1141,7 @@ function RowValue({
   field: "value" | "valueOfStake";
   label?: string;
   required?: boolean;
+  info?: string;
   placeholder: string;
   value: string;
   unknown: boolean;
@@ -1146,6 +1160,7 @@ function RowValue({
         required={required && !unknown}
         hasError={!!error}
         disabled={unknown}
+        info={info}
       >
         <WrappedInput
           type="number"
@@ -1559,7 +1574,8 @@ export default function IndividualAssetsForm({
 
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+          {/* Read-only while the partner reviews or edits (submitDisabled). */}
+          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
             {/* -------------------- 1. Property & real estate -------------------- */}
             <Category
               index={0}
@@ -1838,6 +1854,19 @@ export default function IndividualAssetsForm({
                       />
                     </RowGrid>
 
+                    <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3">
+                      <RowText
+                        form={form}
+                        path={`${rowPath}.ownershipShare` as Path}
+                        label="Ownership Share (%)"
+                        placeholder="e.g. 100"
+                        type="number"
+                        min={0}
+                        max={100}
+                        info={TIPS.ownershipShare}
+                      />
+                    </RowGrid>
+
                     <RowTreatment
                       form={form}
                       rowPath={rowPath}
@@ -1890,7 +1919,8 @@ export default function IndividualAssetsForm({
                         form={form}
                         rowPath={rowPath}
                         field="value"
-                        label="Current CETV valuation (£)"
+                        label="Current Pension Value (GBP)"
+                        info={TIPS.pensionValue}
                         placeholder="£ Enter amount"
                         value={current?.value ?? ""}
                         unknown={current?.valueUnknown ?? false}
@@ -2037,7 +2067,6 @@ export default function IndividualAssetsForm({
                       rowPath={rowPath}
                       treatment={current?.treatment ?? ""}
                       label="How should this business interest be treated?"
-                      options={BUSINESS_TREATMENTS}
                     />
                   </RowItem>
                 );
@@ -2114,7 +2143,7 @@ export default function IndividualAssetsForm({
                     </RowGrid>
 
                     <SectionSubHeading>VALUATION &amp; DESCRIPTION</SectionSubHeading>
-                    <RowGrid columns="sm:grid-cols-2">
+                    <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3">
                       <RowValue
                         form={form}
                         rowPath={rowPath}
@@ -2123,6 +2152,16 @@ export default function IndividualAssetsForm({
                         placeholder="£ Enter amount"
                         value={current?.value ?? ""}
                         unknown={current?.valueUnknown ?? false}
+                      />
+                      <RowText
+                        form={form}
+                        path={`${rowPath}.ownershipShare` as Path}
+                        label="Ownership Share (%)"
+                        placeholder="e.g. 100"
+                        type="number"
+                        min={0}
+                        max={100}
+                        info={TIPS.ownershipShare}
                       />
                       <RowText
                         form={form}
@@ -2223,6 +2262,19 @@ export default function IndividualAssetsForm({
                         placeholder="£ Enter amount"
                         value={current?.value ?? ""}
                         unknown={current?.valueUnknown ?? false}
+                      />
+                    </RowGrid>
+
+                    <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3">
+                      <RowText
+                        form={form}
+                        path={`${rowPath}.ownershipShare` as Path}
+                        label="Ownership Share (%)"
+                        placeholder="e.g. 100"
+                        type="number"
+                        min={0}
+                        max={100}
+                        info={TIPS.ownershipShare}
                       />
                     </RowGrid>
 

@@ -465,17 +465,19 @@ export default function LawyerQuestionnaireForm({
   const source = isPartnerView ? partner : mine;
   const isPostnup = Boolean(agreementType?.startsWith("postnup"));
 
-  const [data, setData] = useState<QuestionnaireData>(initialData);
+  // Prefill from whatever was submitted before, so the form can be revisited.
+  // Seeded on the first render too (the case is usually already loaded when
+  // the page opens), then kept in step whenever the saved answers change.
+  const savedResponses = source.responses as
+    Partial<QuestionnaireData> | undefined;
+  const [data, setData] = useState<QuestionnaireData>(() => ({
+    ...initialData,
+    ...(savedResponses ?? {}),
+  }));
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [declarationError, setDeclarationError] = useState(false);
 
-  // Prefill from whatever was submitted before, so the form can be revisited.
-  // Adjusted during render rather than in an effect, so the first paint
-  // already shows the saved answers.
-  const savedResponses = source.responses as
-    | Partial<QuestionnaireData>
-    | undefined;
   const [lastSaved, setLastSaved] = useState(savedResponses);
   if (savedResponses !== lastSaved) {
     setLastSaved(savedResponses);
@@ -483,6 +485,16 @@ export default function LawyerQuestionnaireForm({
       setData((prev) => ({ ...prev, ...savedResponses }));
     }
   }
+
+  // Each partner's slot is their own: once this party's questionnaire is in
+  // (or the backend has locked it) their form is read-only with no Submit.
+  // The other partner's submission has no bearing on it.
+  const alreadySubmitted =
+    !isPartnerView && Boolean(source.submitted || source.locked || submitted);
+  const readOnly = isPartnerView || alreadySubmitted;
+  const submittedOn = source.submittedAt
+    ? new Date(source.submittedAt as string).toLocaleDateString("en-GB")
+    : null;
 
   const set = <K extends keyof QuestionnaireData>(
     key: K,
@@ -499,7 +511,7 @@ export default function LawyerQuestionnaireForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!caseId) return;
+    if (!caseId || readOnly) return;
 
     if (needsClarification) {
       toast.info(
@@ -587,17 +599,25 @@ export default function LawyerQuestionnaireForm({
           : "Pre-Lawyer Questionnaire"
       }
       stepLabel="Independent Legal Advice"
-      readOnly={isPartnerView}
+      readOnly={readOnly}
       compact
       icon={<ClipboardList className="h-5 w-5" />}
       description={
         isPartnerView
           ? "Your partner's answers ahead of their independent legal advice. This is read-only; only they can change it."
-          : "Please complete this questionnaire before meeting with your independent solicitor. Your answers will help your solicitor understand your circumstances and provide tailored legal advice."
+          : alreadySubmitted
+            ? "You have submitted your questionnaire. Your answers are shown below for reference and have been shared with your independent solicitor."
+            : "Please complete this questionnaire before meeting with your independent solicitor. Your answers will help your solicitor understand your circumstances and provide tailored legal advice."
       }
     >
+      {alreadySubmitted && (
+        <Notice tone="info">
+          Completed{submittedOn ? ` on ${submittedOn}` : ""}. Your
+          questionnaire has been submitted and is now read-only.
+        </Notice>
+      )}
       <form onSubmit={handleSubmit} noValidate>
-        <fieldset disabled={isPartnerView} className="m-0 min-w-0 border-0 p-0 space-y-7">
+        <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0 space-y-7">
           {/* ================= SECTION 1 ================= */}
           <PartHeader first icon={<ShieldCheck className="h-5 w-5" />}>
             Section 1: Personal Choice, Independence &amp; Professional Guidance
@@ -619,7 +639,7 @@ export default function LawyerQuestionnaireForm({
             <OptionButtonGroup
               value={data.complianceParticipation}
               onChange={(v) => set("complianceParticipation", v)}
-              readOnly={isPartnerView}
+              readOnly={readOnly}
               options={[
                 {
                   value: "Confirmed",
@@ -655,7 +675,7 @@ export default function LawyerQuestionnaireForm({
             <OptionButtonGroup
               value={data.compliancePurpose}
               onChange={(v) => set("compliancePurpose", v)}
-              readOnly={isPartnerView}
+              readOnly={readOnly}
               options={[
                 {
                   value: "Confirmed",
@@ -699,7 +719,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceFreeWill}
                 onChange={(v) => set("complianceFreeWill", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Confirmed",
@@ -734,7 +754,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.compliancePressure}
                 onChange={(v) => set("compliancePressure", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   { value: "No", label: "No", tone: "green" },
                   { value: "Yes", label: "Yes", tone: "rose" },
@@ -759,7 +779,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceConditions}
                 onChange={(v) => set("complianceConditions", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   { value: "No", label: "No", tone: "green" },
                   { value: "Yes", label: "Yes", tone: "rose" },
@@ -814,7 +834,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceLegalOpportunity}
                 onChange={(v) => set("complianceLegalOpportunity", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Confirmed",
@@ -859,7 +879,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceRoleUnderstanding}
                 onChange={(v) => set("complianceRoleUnderstanding", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Confirmed",
@@ -890,7 +910,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceTimeToConsider}
                 onChange={(v) => set("complianceTimeToConsider", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Confirmed",
@@ -925,7 +945,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceSupportNeeded}
                 onChange={(v) => set("complianceSupportNeeded", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Confirmed",
@@ -971,7 +991,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceUpdateObligation}
                 onChange={(v) => set("complianceUpdateObligation", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Confirmed",
@@ -1003,7 +1023,7 @@ export default function LawyerQuestionnaireForm({
                 <OptionButtonGroup
                   value={data.weddingTimingAssessment}
                   onChange={(v) => set("weddingTimingAssessment", v)}
-                  readOnly={isPartnerView}
+                  readOnly={readOnly}
                   options={[
                     { value: "Postnup_Yes", label: "Yes", tone: "green" },
                     {
@@ -1026,7 +1046,7 @@ export default function LawyerQuestionnaireForm({
                 <OptionButtonGroup
                   value={data.weddingTimingAssessment}
                   onChange={(v) => set("weddingTimingAssessment", v)}
-                  readOnly={isPartnerView}
+                  readOnly={readOnly}
                   options={[
                     { value: "90+", label: "More than 90 days.", tone: "neutral" },
                     {
@@ -1104,7 +1124,7 @@ export default function LawyerQuestionnaireForm({
             <OptionButtonGroup
               value={data.complianceRadmacherUnderstanding}
               onChange={(v) => set("complianceRadmacherUnderstanding", v)}
-              readOnly={isPartnerView}
+              readOnly={readOnly}
               options={[
                 {
                   value: "Confirmed",
@@ -1142,7 +1162,7 @@ export default function LawyerQuestionnaireForm({
             <OptionButtonGroup
               value={data.complianceCourtDiscretion}
               onChange={(v) => set("complianceCourtDiscretion", v)}
-              readOnly={isPartnerView}
+              readOnly={readOnly}
               options={[
                 {
                   value: "Confirmed",
@@ -1184,7 +1204,7 @@ export default function LawyerQuestionnaireForm({
             <OptionButtonGroup
               value={data.complianceFinancialImpact}
               onChange={(v) => set("complianceFinancialImpact", v)}
-              readOnly={isPartnerView}
+              readOnly={readOnly}
               options={[
                 {
                   value: "Confirmed",
@@ -1220,7 +1240,7 @@ export default function LawyerQuestionnaireForm({
             <OptionButtonGroup
               value={data.compliancePodeUtilization}
               onChange={(v) => set("compliancePodeUtilization", v)}
-              readOnly={isPartnerView}
+              readOnly={readOnly}
               options={[
                 {
                   value: "Confirmed",
@@ -1326,7 +1346,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.medicalExists}
                 onChange={(v) => set("medicalExists", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   { value: "No", label: "No, there are no circumstances I need to disclose.", tone: "green" },
                   { value: "Yes", label: "Yes,  there are circumstances I would like my solicitor to consider.", tone: "orange" },
@@ -1359,7 +1379,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.childrenNeeds}
                 onChange={(v) => set("childrenNeeds", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   { value: "No", label: "No", tone: "green" },
                   { value: "Yes", label: "Yes,  I or my partner have children or family responsibilities that may involve ongoing financial support.", tone: "orange" },
@@ -1391,7 +1411,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.housingNeeds}
                 onChange={(v) => set("housingNeeds", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Yes",
@@ -1427,7 +1447,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.incomeNeeds}
                 onChange={(v) => set("incomeNeeds", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Yes",
@@ -1463,7 +1483,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.pensionNeeds}
                 onChange={(v) => set("pensionNeeds", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Yes",
@@ -1501,7 +1521,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.financialDependenceNeeds}
                 onChange={(v) => set("financialDependenceNeeds", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Yes",
@@ -1563,7 +1583,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceDisclosureScope}
                 onChange={(v) => set("complianceDisclosureScope", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   {
                     value: "Confirmed",
@@ -1610,7 +1630,7 @@ export default function LawyerQuestionnaireForm({
               <OptionButtonGroup
                 value={data.complianceDigitalAssets}
                 onChange={(v) => set("complianceDigitalAssets", v)}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   { value: "Yes", label: "Yes", tone: "green" },
                   { value: "No", label: "No", tone: "grey" },
@@ -1654,7 +1674,7 @@ export default function LawyerQuestionnaireForm({
                     set("complianceCorporateRestrictionsDetails", "");
                   }
                 }}
-                readOnly={isPartnerView}
+                readOnly={readOnly}
                 options={[
                   { value: "Yes", label: "Yes", tone: "green" },
                   { value: "No", label: "No", tone: "grey" },
@@ -1683,7 +1703,7 @@ export default function LawyerQuestionnaireForm({
                   <OptionButtonGroup
                     value={data.complianceCorporateRestrictions}
                     onChange={(v) => set("complianceCorporateRestrictions", v)}
-                    readOnly={isPartnerView}
+                    readOnly={readOnly}
                     options={[
                       { value: "No", label: "No", tone: "green" },
                       { value: "Yes", label: "Yes", tone: "orange" },
@@ -1750,7 +1770,7 @@ export default function LawyerQuestionnaireForm({
             <OptionButtonGroup
               value={data.complianceWorldwideScope}
               onChange={(v) => set("complianceWorldwideScope", v)}
-              readOnly={isPartnerView}
+              readOnly={readOnly}
               options={[
                 {
                   value: "Confirmed",
@@ -1813,7 +1833,7 @@ export default function LawyerQuestionnaireForm({
               htmlFor="final_declaration_lock"
               className={cn(
                 "group relative flex min-h-[52px] items-center gap-3.5 rounded-xl border px-4 py-4 transition-all duration-200",
-                isPartnerView ? "cursor-not-allowed opacity-75" : "cursor-pointer",
+                readOnly ? "cursor-not-allowed opacity-75" : "cursor-pointer",
                 data.finalDeclarationSignature
                   ? "border-[#B9DEC5] bg-[#E7F5EC] text-[#286B45] shadow-xs"
                   : declarationError
@@ -1831,7 +1851,7 @@ export default function LawyerQuestionnaireForm({
                   set("finalDeclarationSignature", checked);
                   if (checked) setDeclarationError(false);
                 }}
-                disabled={isPartnerView}
+                disabled={readOnly}
                 className="sr-only"
               />
               <span
@@ -1861,7 +1881,7 @@ export default function LawyerQuestionnaireForm({
             )}
           </FormGroup>
 
-          {!isPartnerView && (
+          {!readOnly && (
             <SubmitBar
               isSaving={saving}
               label="Submit questionnaire"
@@ -1879,12 +1899,6 @@ export default function LawyerQuestionnaireForm({
         </fieldset>
       </form>
 
-      {submitted && !isPartnerView && (
-        <Notice tone="info">
-          Your questionnaire has been saved and shared with your independent
-          solicitor.
-        </Notice>
-      )}
     </FormShell>
   );
 }

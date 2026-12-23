@@ -32,7 +32,7 @@ export default function JointIncomeRevenuePage({
   const dispatch = useDispatch<AppDispatch>();
   const caseId = useSelector((state: RootState) => state.auth.caseId);
 
-  const { canEdit } = useJointSectionStatus();
+  const { canEditJoint: canEdit } = useJointSectionStatus();
 
   const [isLoading, setIsLoading] = useState(Boolean(caseId));
   const [saved, setSaved] = useState<Record<string, unknown> | undefined>();

@@ -131,9 +131,8 @@ const INHERITANCE_FIELDS: [string, string][] = [
   ["recipientPartner", "Recipient"],
   ["inheritanceStatus", "Status"],
   ["composition", "Composition"],
-  ["originalAmount", "Inheritance amount"],
-  ["originalCurrency", "Currency"],
-  ["gbpEquivalent", "Estimated value (£)"],
+  // Always the GBP value: set from the amount for GBP rows, and the £ estimate for older foreign-currency rows.
+  ["gbpEquivalent", "Estimated inheritance value (GBP)"],
   ["basisOfEstimate", "Basis of estimate"],
   ["treatment", "Future matrimonial treatment"],
   ["contributionText", "Contribution"],
