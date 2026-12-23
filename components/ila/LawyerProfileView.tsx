@@ -286,7 +286,7 @@ export default function LawyerProfileView({ lawyerId }: { lawyerId: string }) {
               </p>
             )}
             <p className="text-[0.75rem] leading-relaxed text-slate-500">
-              Legal advice fees are payable directly to your selected solicitor. They are not collected by Let&apos;s Prenup.
+              Legal advice fees are payable directly to your selected solicitor.
             </p>
             {action && <div className="pt-1 [&>*]:w-full [&>*]:justify-center">{action}</div>}
           </aside>

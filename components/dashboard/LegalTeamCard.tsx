@@ -111,13 +111,15 @@ export default function LegalTeamCard({
               <div key={member.key} className="flex items-center gap-3">
                 <Avatar name={lawyer.name} src={lawyer.avatarUrl} />
                 <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[#6D28D9]">
+                    {member.whose}
+                  </p>
                   <p className="truncate text-sm font-bold text-[#1E1B3C]">
                     {lawyer.name}
                   </p>
-                  <p className="truncate text-xs text-[#8A8AA0]">Solicitor</p>
-                  <p className="truncate text-xs text-[#8A8AA0]">
-                    {firm || member.whose}
-                  </p>
+                  {firm && (
+                    <p className="truncate text-xs text-[#8A8AA0]">{firm}</p>
+                  )}
                 </div>
               </div>
             );

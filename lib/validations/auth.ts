@@ -34,7 +34,7 @@ export const registerSchema = z
     email,
     phone: z
       .string()
-      .refine(isValidPhone, "Enter a valid phone number, e.g. +14165550192"),
+      .refine(isValidPhone, "Enter a valid mobile number, e.g. +44 7700 900123"),
     password: newPassword,
     confirmPassword: z.string().min(1, "Please confirm your password"),
     marketingConsent: z.boolean().optional(),

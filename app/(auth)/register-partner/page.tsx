@@ -121,7 +121,7 @@ export default function RegisterPartnerPage() {
     }
 
     if (!isValidPhone(form.phone)) {
-      toast.error("Enter a valid phone number, e.g. +14165550192");
+      toast.error("Enter a valid mobile number, e.g. +44 7700 900123");
       return;
     }
 
@@ -313,7 +313,7 @@ export default function RegisterPartnerPage() {
                   </div>
                   <div>
                     <AuthInput
-                      label="Legal Middle Name"
+                      label="Legal Middle Name (optional)"
                       name="middleName"
                       value={form.middleName || ""}
                       onChange={handleChange}
@@ -350,14 +350,14 @@ export default function RegisterPartnerPage() {
 
                 <div>
                   <AuthInput
-                    label="Phone"
+                    label="Mobile number (optional)"
                     type="tel"
                     inputMode="tel"
                     name="phone"
                     value={form.phone}
                     onChange={handleChange}
                     autoComplete="tel"
-                    placeholder="Enter your phone"
+                    placeholder="e.g. +44 7700 900123"
                     className={inputStyle}
                   />
                 </div>

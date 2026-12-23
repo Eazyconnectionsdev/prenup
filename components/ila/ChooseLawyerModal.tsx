@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ArrowRight, Loader2, Lock } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { Modal } from "@/components/modals/Modal";
 import LawyerPhoto from "@/components/ila/LawyerPhoto";
 import { describeFee } from "@/lib/lawyerFees";
@@ -106,8 +106,7 @@ export default function ChooseLawyerModal({
             </div>
             {fee && <p className="mt-0.5 text-right text-[0.72rem] text-slate-500">{fee.detail}</p>}
             <p className="mt-2 text-[0.75rem] leading-relaxed text-slate-500">
-              Legal advice fees are payable directly to your selected solicitor. They are not collected by
-              Let&apos;s Prenup.
+              Legal advice fees are payable directly to your selected solicitor.
             </p>
           </div>
         </div>
@@ -139,16 +138,6 @@ export default function ChooseLawyerModal({
               {message.length} / {MAX_LENGTH.toLocaleString("en-GB")}
             </span>
           </div>
-        </div>
-
-        {/* The choice cannot be undone by the partner */}
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-[0.82rem] text-amber-900">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-          <p>
-            <span className="font-semibold">This choice is final.</span> Once you confirm, you can&apos;t
-            switch to another solicitor yourself. If you ever need a different one, your case manager can
-            change it for you.
-          </p>
         </div>
       </div>
     </Modal>
