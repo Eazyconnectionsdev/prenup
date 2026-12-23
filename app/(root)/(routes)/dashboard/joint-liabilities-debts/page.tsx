@@ -31,7 +31,7 @@ export default function JointLiabilitiesPage({
   const caseId = useSelector((state: RootState) => state.auth.caseId);
   const currentCase = useSelector((state: RootState) => state.cases);
 
-  const { canEdit } = useJointSectionStatus();
+  const { canEditJoint: canEdit } = useJointSectionStatus();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

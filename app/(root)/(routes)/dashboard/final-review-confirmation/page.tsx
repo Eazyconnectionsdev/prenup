@@ -30,6 +30,7 @@ import type { ReviewTimelineItem } from "@/types/store/cases-slice";
 import type { SectionProgress } from "@/types/lib/progress-calculator";
 import { resolvePartyInformation } from "@/lib/caseSections";
 import PartnerMessageThread from "@/components/review/PartnerMessageThread";
+import { CircleCheck, Clock3, Info } from "lucide-react";
 
 /** A party's display name, falling back to their email and then a role. */
 const nameOf = (
@@ -39,6 +40,58 @@ const nameOf = (
   [party?.firstName, party?.lastName].filter(Boolean).join(" ").trim() ||
   party?.email ||
   fallback;
+
+/** "18 December 2026 · 15:19" */
+const statusDate = (value?: string | null) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const day = date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `${day} · ${time}`;
+};
+
+/** One step of the Agreement Review Status: done (green tick) or waiting. */
+function ReviewStatusStep({
+  tone,
+  title,
+  date,
+  body,
+  pill,
+}: {
+  tone: "done" | "waiting";
+  title: string;
+  date?: string;
+  body?: string;
+  pill: string;
+}) {
+  const done = tone === "done";
+  return (
+    <li className="flex items-start gap-2.5">
+      {done ? (
+        <CircleCheck className="mt-0.5 h-4 w-4 flex-shrink-0 fill-[#16A34A] text-white" aria-hidden="true" />
+      ) : (
+        <Clock3 className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#EA580C]" aria-hidden="true" />
+      )}
+      <div className="min-w-0">
+        <p className="text-sm font-bold text-[#1E1B3C]">{title}</p>
+        {date && <p className="mt-0.5 text-[11px] text-[#8A8AA0]">{date}</p>}
+        {body && <p className="mt-0.5 text-xs text-[#6B6B80]">{body}</p>}
+        <span
+          className={`mt-1.5 inline-block rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+            done ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#FFEDD5] text-[#C2410C]"
+          }`}
+        >
+          {pill}
+        </span>
+      </div>
+    </li>
+  );
+}
 
 type FormRow = {
   key: string;
@@ -132,6 +185,7 @@ export default function FinalReviewConfirmationPage() {
     myId,
     isOwner,
     canEdit,
+    canEditJoint,
     isMyTurnToApprove,
     iAmWaitingForReview,
     partnerDisapproved,
@@ -325,20 +379,20 @@ export default function FinalReviewConfirmationPage() {
       detail: (jointData as any)?.jointAssets?.livingArrangement
         ? `Living arrangements: ${(jointData as any).jointAssets.livingArrangement}`
         : "Properties & accounts disclosed",
-      href: canEdit ? "/dashboard/joint-assets" : undefined,
+      href: canEditJoint ? "/dashboard/joint-assets" : undefined,
     },
     {
       key: "jointIncomeAndRevenue",
       label: "Joint Income & Revenue",
       detail: "Shared income disclosed",
-      href: canEdit ? "/dashboard/joint-income-revenue" : undefined,
+      href: canEditJoint ? "/dashboard/joint-income-revenue" : undefined,
 
     },
     {
       key: "jointLiabilitiesAndDebts",
       label: "Joint Liabilities & Debts",
       detail: "Shared debts & treatment specified",
-      href: canEdit ? "/dashboard/joint-liabilities-debts" : undefined,
+      href: canEditJoint ? "/dashboard/joint-liabilities-debts" : undefined,
     },
   ];
 
@@ -348,19 +402,19 @@ export default function FinalReviewConfirmationPage() {
       key: "matrimonialAgreement",
       label: "Future Assets & Debts",
       detail: labelFor(FUTURE_ASSETS_LABELS, matrimonialData?.futureAssetsTreatment),
-      href: canEdit ? "/dashboard/matrimonial-agreement" : undefined,
+      href: canEditJoint ? "/dashboard/matrimonial-agreement" : undefined,
     },
     {
       key: "matrimonialAgreement",
       label: "Spousal Maintenance",
       detail: labelFor(SPOUSAL_MAINTENANCE_LABELS, matrimonialData?.spousalMaintenanceIntention),
-      href: canEdit ? "/dashboard/matrimonial-agreement" : undefined,
+      href: canEditJoint ? "/dashboard/matrimonial-agreement" : undefined,
     },
     {
       key: "matrimonialAgreement",
       label: "Agreement Review Triggers",
       detail: labelFor(REVIEW_TRIGGER_LABELS, matrimonialData?.reviewTriggerType),
-      href: canEdit ? "/dashboard/matrimonial-agreement" : undefined,
+      href: canEditJoint ? "/dashboard/matrimonial-agreement" : undefined,
     },
   ];
 
@@ -513,21 +567,17 @@ export default function FinalReviewConfirmationPage() {
     (cases?.status?.jointInformation as any)?.submittedAt ||
     (isOwner ? cases?.approval?.user1ApprovedAt : cases?.approval?.user2ApprovedAt);
 
-  const formattedTime = sentAt
-    ? new Date(sentAt).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-    : new Date().toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  // The handshake so far, read off the review timeline: the first submission,
+  // and the latest send (the first one again, or a round of changes).
+  const sends = (cases?.approval?.reviewTimeline ?? []).filter((entry) =>
+    /submitted$/i.test(entry.action ?? ""),
+  );
+  const firstSubmit = sends[0] ?? null;
+  const latestSend = sends[sends.length - 1] ?? null;
+  // A round of changes has been sent back, rather than the first request.
+  const isChangesRound = /changes submitted$/i.test(latestSend?.action ?? "");
+  /** Whoever sent the request now out for review: me, on this screen. */
+  const senderName = isOwner ? ownerName : invitedName;
 
 
   if (isMutualApproved) {
@@ -727,186 +777,97 @@ export default function FinalReviewConfirmationPage() {
           <PartnerMessageThread
             timeline={cases?.approval?.reviewTimeline}
             fallback={latestMessage}
-            ownerName={ownerName}
-            partnerName={invitedName}
             isOwner={isOwner}
           />
 
           <div className="grid gap-6 md:grid-cols-2">
-            <div className="flex flex-col justify-between rounded-2xl border border-[#E7E7F2] bg-white p-6 shadow-sm">
-              <div>
-                <h2 className="text-base font-bold text-[#1E1B3C]">What happens next?</h2>
-                <p className="mt-2 text-xs leading-relaxed text-[#6B6B80] md:text-sm">
-                  Your partner will now review the complete information. They can:
-                </p>
-                <ul className="mt-3 space-y-2 text-xs text-[#1E1B3C] md:text-sm">
-                  <li className="flex items-start gap-2">
-                    <span className="text-[#6D28D9] font-bold">•</span>
-                    <span>Approve the information, or</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <span className="text-[#6D28D9] font-bold">•</span>
-                    <span>
-                      Make changes to their own information, the joint information, or the Matrimonial Agreement & Intentions.
-                    </span>
-                  </li>
-                </ul>
-                <p className="mt-3 text-xs leading-relaxed text-[#6B6B80]">
-                  If your partner makes changes, you will be notified and asked to review and approve the updated information.
-                </p>
-              </div>
-
-              <div className="mt-6 flex items-start gap-3 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3.5">
-                <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[#3B82F6] text-white text-xs font-bold">
-                  i
-                </span>
-                <div>
-                  <div className="text-xs font-bold text-[#1E3A8A]">
-                    You don&apos;t need to do anything right now.
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-[#2563EB]">
-                    We&apos;ll notify you when your partner has completed their review.
-                  </div>
-                </div>
-              </div>
+            {/* What happens next? -- first request, or a round of changes sent back */}
+            <div className="rounded-2xl border border-[#E7E7F2] bg-white p-6 shadow-sm">
+              <h2 className="text-base font-bold text-[#1E1B3C]">What happens next?</h2>
+              {isChangesRound ? (
+                <>
+                  <p className="mt-3 text-sm leading-relaxed text-[#1E1B3C]">
+                    Your changes have been successfully submitted to your partner for review.
+                  </p>
+                  <p className="mt-3 text-sm leading-relaxed text-[#1E1B3C]">
+                    Your partner can agree to the updated information or request further
+                    changes. If further changes are requested, you will be notified so you
+                    can review and respond.
+                  </p>
+                  <p className="mt-4 text-sm font-bold text-[#1E1B3C]">
+                    No action required right now
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6B6B80] md:text-sm">
+                    We&apos;ll notify you when your partner has reviewed your changes.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <span className="mt-3 inline-block rounded-md bg-[#FFEDD5] px-2.5 py-1 text-xs font-semibold text-[#C2410C]">
+                    Awaiting partner review
+                  </span>
+                  <p className="mt-3 text-sm leading-relaxed text-[#1E1B3C]">
+                    Your partner will review the information you have submitted. They can
+                    approve it or request changes to their own information, the joint
+                    information or the Matrimonial Agreement &amp; Intentions.
+                  </p>
+                  <p className="mt-3 text-xs leading-relaxed text-[#6B6B80] md:text-sm">
+                    If changes are requested, you will be notified when your partner
+                    submits them.
+                  </p>
+                </>
+              )}
             </div>
 
-            <div className="flex flex-col justify-between rounded-2xl border border-[#E7E7F2] bg-white p-6 shadow-sm">
-              <div>
-                <h2 className="text-base font-bold text-[#1E1B3C]">Current Status</h2>
+            {/* Agreement Review Status */}
+            <div className="rounded-2xl border border-[#E7E7F2] bg-white p-6 shadow-sm">
+              <h2 className="text-base font-bold text-[#1E1B3C]">Agreement Review Status</h2>
 
-                <div className="mt-5 space-y-4">
-                  {cases?.approval?.reviewTimeline && cases.approval.reviewTimeline.length > 0 ? (
-                    cases.approval.reviewTimeline.map((item, idx) => (
-                      <div key={idx} className="flex items-start gap-3.5">
-                        <div
-                          className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${item.action.includes("Completed")
-                            ? "bg-[#DCFCE7] text-[#16A34A]"
-                            : item.action.includes("Requested")
-                              ? "bg-[#FEF3C7] text-[#B45309]"
-                              : "bg-[#EDE9FE] text-[#6D28D9]"
-                            }`}
-                        >
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
+              <ol className="mt-4 space-y-5">
+                <ReviewStatusStep
+                  tone="done"
+                  title={`${ownerName} submitted the information`}
+                  date={statusDate(firstSubmit?.timestamp ?? sentAt)}
+                  pill={isChangesRound ? "Submitted for review" : "Submitted"}
+                />
 
-                            stroke="currentColor"
-                            strokeWidth={2.5}
-                            className="h-4 w-4"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M5 13l4 4L19 7"
-                            />
-                          </svg>
-                        </div>
-                        <div className="flex-1">
+                {isChangesRound && (
+                  <ReviewStatusStep
+                    tone="done"
+                    title={`${senderName} submitted changes`}
+                    date={statusDate(latestSend?.timestamp ?? sentAt)}
+                    pill={`Changes sent to ${partnerDisplayName}`}
+                  />
+                )}
 
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-bold text-[#1E1B3C]">
-                              {item.action}
-                            </span>
-                            <span className="text-[11px] text-[#9494AA]">
-                              {item.timestamp
-                                ? new Date(item.timestamp).toLocaleDateString("en-GB", {
-                                  day: "numeric",
-                                  month: "short",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })
-                                : formattedTime}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#6B6B80]">
-                            <span>
-                              P1: <strong className="text-[#1E1B3C]">{item.p1Status}</strong>
-                            </span>
-                            <span>•</span>
-                            <span>
+                <ReviewStatusStep
+                  tone="waiting"
+                  title={
+                    isChangesRound
+                      ? `Waiting for ${partnerDisplayName}'s response`
+                      : `Awaiting ${partnerDisplayName}'s Review`
+                  }
+                  body={
+                    isChangesRound
+                      ? `${partnerDisplayName} can review your changes, agree to them or request further changes.`
+                      : `${partnerDisplayName} needs to review the information and either agree to it or request changes.`
+                  }
+                  pill={isChangesRound ? "Awaiting response" : "Awaiting partner review"}
+                />
+              </ol>
 
-
-                              P2: <strong className="text-[#1E1B3C]">{item.p2Status}</strong>
-                            </span>
-                            <span>•</span>
-                            <span>
-                              Mutual:{" "}
-                              <strong
-                                className={
-                                  item.mutualStatus === "COMPLETED"
-                                    ? "text-[#16A34A]"
-                                    : "text-amber-600"
-                                }
-                              >
-                                {item.mutualStatus}
-                              </strong>
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <>
-                      <div className="flex items-start gap-3.5">
-                        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#DCFCE7] text-[#16A34A]">
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={2.5}
-
-                            className="h-4 w-4"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              d="M5 13l4 4L19 7"
-                            />
-                          </svg>
-                        </div>
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-bold text-[#1E1B3C]">Primary Applicant</span>
-                            <span className="text-[11px] text-[#9494AA]">{formattedTime}</span>
-                          </div>
-                          <div className="text-xs font-medium text-[#16A34A]">Submitted for Review</div>
-                        </div>
-                      </div>
-
-                      {/* Vertical connector */}
-                      <div className="ml-4 -my-2 h-5 border-l-2 border-dashed border-[#CBD5E1]" />
-
-                      {/* Step 2: Partner - Review Pending */}
-                      <div className="flex items-start gap-3.5">
-                        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-[#3B82F6]">
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                            className="h-4 w-4"
-                          >
-                            <circle cx="12" cy="12" r="9" />
-                            <path strokeLinecap="round" d="M12 7v5l3 3" />
-                          </svg>
-                        </div>
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-bold text-[#1E1B3C]">Secondary Applicant</span>
-                            <span className="text-[11px] text-[#9494AA]">—</span>
-                          </div>
-                          <div className="text-xs font-medium text-[#3B82F6]">Review Pending</div>
-                        </div>
-                      </div>
-                    </>
-                  )}
+              <div className="mt-5 flex items-start gap-2">
+                {isChangesRound && (
+                  <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#2563EB]" aria-hidden="true" />
+                )}
+                <div>
+                  <p className="text-sm font-bold text-[#1E1B3C]">No action required right now</p>
+                  <p className="mt-0.5 text-xs text-[#6B6B80]">
+                    {isChangesRound
+                      ? `Your changes have been sent to ${partnerDisplayName}. We'll notify you when they respond.`
+                      : `We'll notify you when ${partnerDisplayName} has completed the review.`}
+                  </p>
                 </div>
-              </div>
-
-              {/* Light blue note at bottom */}
-              <div className="mt-8 rounded-xl bg-[#F0F7FF] p-3.5 text-center text-xs font-medium text-[#1E40AF]">
-                We&apos;ll let you know as soon as your partner has reviewed the information.
               </div>
             </div>
           </div>
@@ -944,8 +905,6 @@ export default function FinalReviewConfirmationPage() {
           timeline={cases?.approval?.reviewTimeline}
           fallback={latestMessage}
 
-          ownerName={ownerName}
-          partnerName={invitedName}
           isOwner={isOwner}
           highlight={isMyTurnToApprove}
         />
@@ -1441,11 +1400,11 @@ export default function FinalReviewConfirmationPage() {
         onConfirm={handleConfirmApprove}
         tone="success"
         size="lg"
-        title="Approve the Complete Information?"
-        description="Please confirm that you have reviewed the complete information and agree with the current version."
+        title="Agree to the Complete Information?"
+        description="Please confirm that you have reviewed all the information and agree with the current version."
         cancelLabel="Go Back"
-        confirmLabel="Approve"
-        loadingLabel="Approving..."
+        confirmLabel="Confirm Agreement"
+        loadingLabel="Agreeing..."
         isLoading={isApproving}
         confirmDisabled={!exhibitDConfirmed}
         icon={
@@ -1477,11 +1436,11 @@ export default function FinalReviewConfirmationPage() {
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-[#6B6B80]">
-          Once you approve, your partner will be asked to review and approve the same version. If any changes
-          are made afterwards, both partners will need to review and approve the updated version again.
+          Once you agree, your partner will be asked to review and agree to the same version. If either of you
+          requests further changes, both partners will need to review and agree to the updated version.
         </p>
 
-        {/* Confirmation checkbox: the Approve button stays disabled until ticked */}
+        {/* Confirmation checkbox: Confirm Agreement stays disabled until ticked */}
         <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5 transition hover:bg-[#DCFCE7]/40">
           <input
             type="checkbox"
@@ -1490,7 +1449,7 @@ export default function FinalReviewConfirmationPage() {
             className="mt-0.5 rounded text-[#16A34A] focus:ring-[#16A34A]"
           />
           <span className="text-xs font-semibold leading-relaxed text-[#14532D]">
-            I confirm that I have reviewed the complete information and that it accurately reflects my understanding and intentions.
+            I confirm that I have reviewed the complete information and agree that it accurately reflects my understanding and intentions.
           </span>
         </label>
       </ConfirmModal>

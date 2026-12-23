@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  Bell,
   ChevronDown,
   Settings,
   LogOut,
@@ -17,41 +16,16 @@ import { AppDispatch, RootState } from "@/store/store";
 import { logOutUser } from "@/store/asyncThunk/authThunk";
 import { agreementTypeServiceLabel } from "@/lib/agreementTypes";
 import NotificationTopBars from "./NotificationTopBars";
+import NotificationBell from "./NotificationBell";
 
 type TopBarProps = {
   caseId?: string;
-  notificationCount?: number;
   onSearchOpen?: () => void;
-  onNotifications?: () => void;
 };
-
-function IconButton({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick?: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="relative flex h-9 w-9 items-center justify-center rounded-lg text-[#3D3D52] transition-colors duration-200 hover:bg-[#EEEDFB] hover:text-[#5B55F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C7C3FF]"
-    >
-      {children}
-    </button>
-  );
-}
 
 const TopBar = ({
   caseId,
-  notificationCount = 0,
   onSearchOpen,
-  onNotifications,
 }: TopBarProps) => {
   const { user } = useSelector((state: RootState) => state.auth);
   const cases = useSelector((state: RootState) => state.cases);
@@ -67,7 +41,6 @@ const TopBar = ({
   const displayCaseNumber = cases?.caseNumber || user?.caseNumber;
   const initials =
     `${user?.firstName?.charAt(0) ?? ""}${user?.lastName?.charAt(0) ?? ""}`.toUpperCase() || "U";
-  const badge = notificationCount > 99 ? "99+" : String(notificationCount);
 
   // Dynamic service & partner details
   const serviceName = agreementTypeServiceLabel(cases?.agreementType);
@@ -210,14 +183,7 @@ const TopBar = ({
       </div>
 
       <div className="flex items-center gap-1.5">
-        <IconButton label="Notifications" onClick={onNotifications}>
-          <Bell className="h-[19px] w-[19px]" strokeWidth={1.8} />
-          {notificationCount > 0 && (
-            <span className="absolute -top-0.5 left-[19px] flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#F0287A] px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-[#FAFAFD]">
-              {badge}
-            </span>
-          )}
-        </IconButton>
+        <NotificationBell />
 
         <div className="relative ml-3" ref={menuRef}>
           <button

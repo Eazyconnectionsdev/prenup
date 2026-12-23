@@ -37,6 +37,14 @@ export function useJointSectionStatus() {
   // partner has joined the case.
   const partnerJoined = Boolean((cases.invitedUser as { _id?: unknown } | null)?._id);
   const canEdit = !locked && !reviewPending && isMyTurn && partnerJoined;
+  // The joint forms themselves: until the first review request both partners
+  // fill them in together, paid or not. Once a review round has started the
+  // turn rules above apply. Sending for review stays with `canEdit`.
+  const canEditJoint =
+    !locked &&
+    !reviewPending &&
+    partnerJoined &&
+    (submittedById === null ? !!myId : isMyTurn);
   // Read-only for me: my request is being reviewed, or my partner sent it
   // back and is editing. Everything, my own information included, is locked.
   const lockedOut =
@@ -51,6 +59,7 @@ export function useJointSectionStatus() {
     locked,
     reviewPending,
     canEdit,
+    canEditJoint,
     iAmWaitingForReview,
     isMyTurnToApprove,
     isWaitingOnPartner: !locked && !reviewPending && !isMyTurn,

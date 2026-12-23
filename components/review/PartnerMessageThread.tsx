@@ -1,71 +1,129 @@
 "use client";
 
-import { MessageSquare } from "lucide-react";
 import type { ReviewTimelineItem } from "@/types/store/cases-slice";
 
 /**
- * Every message the two partners have sent each other along with a round of
- * changes, oldest first.
+ * "Notes & Comments": every note the two partners have sent each other during
+ * the handshake, grouped by partner (P1 first, then P2) rather than as a chat.
  *
- * The messages live on `approval.reviewTimeline`: a request for changes records
+ * The notes live on `approval.reviewTimeline`: a request for changes records
  * its reason, and sending the changes back records the note that travels with
  * them. `approval.disapprovalReason` only ever holds the latest one, which is
  * why the history is read from the timeline instead.
  */
 
-const initialsOf = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("") || "?";
-
-/** "Primary Applicant — Requested Further Changes" -> "Requested changes" */
-const actionLabel = (action: string) =>
-  /request/i.test(action) ? "Requested changes" : "Sent changes";
-
+/** "18 Dec 2026 · 15:19" */
 const when = (timestamp: string) => {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("en-GB", {
+  const day = date.toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
+  });
+  const time = date.toLocaleTimeString("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
   });
+  return `${day} · ${time}`;
 };
+
+function PartyNotes({
+  label,
+  notes,
+  emptyText,
+  highlightLatest,
+}: {
+  label: string;
+  notes: ReviewTimelineItem[];
+  emptyText: string;
+  highlightLatest: boolean;
+}) {
+  return (
+    <section className="py-4 first:pt-0 last:pb-0">
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="text-sm font-bold text-[#1E1B3C]">{label}</h4>
+        {notes.length === 0 ? (
+          <span className="text-xs font-medium text-[#8A8AA0]">
+            Awaiting response
+          </span>
+        ) : (
+          notes.length === 1 && (
+            <span className="text-xs font-medium text-[#8A8AA0]">
+              {when(notes[0].timestamp)}
+            </span>
+          )
+        )}
+      </div>
+
+      {notes.length === 0 ? (
+        <p className="mt-3 rounded-lg border border-dashed border-[#D9D9E6] px-4 py-3 text-center text-sm text-[#8A8AA0]">
+          {emptyText}
+        </p>
+      ) : (
+        <ul className="mt-2 space-y-3">
+          {notes.map((entry, i) => {
+            const isLatest = i === notes.length - 1;
+            return (
+              <li key={`${entry.timestamp}-${i}`}>
+                {notes.length > 1 && (
+                  <div className="flex items-center justify-end gap-2">
+                    {highlightLatest && isLatest && (
+                      <span className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                        Needs your review
+                      </span>
+                    )}
+                    <span className="text-xs font-medium text-[#8A8AA0]">
+                      {when(entry.timestamp)}
+                    </span>
+                  </div>
+                )}
+                {notes.length === 1 && highlightLatest && (
+                  <span className="mb-1 inline-block rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                    Needs your review
+                  </span>
+                )}
+                <p className="whitespace-pre-line px-3 text-sm leading-relaxed text-[#1E1B3C]">
+                  {entry.notes}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 export default function PartnerMessageThread({
   timeline,
   fallback = null,
-  ownerName,
-  partnerName,
   isOwner,
   highlight = false,
 }: {
   timeline?: ReviewTimelineItem[] | null;
   /**
-   * The one message to show when the timeline carries none: cases that ran
-   * before the messages were recorded there still hold the latest on
+   * The one note to show when the timeline carries none: cases that ran
+   * before the notes were recorded there still hold the latest on
    * `approval.disapprovalReason`.
    */
   fallback?: ReviewTimelineItem | null;
-  /** The primary applicant's name. */
-  ownerName: string;
-  /** The invited partner's name. */
-  partnerName: string;
-  /** True when the signed-in user is the primary applicant. */
+  /** True when the signed-in user is the primary applicant (P1). */
   isOwner: boolean;
-  /** Draws attention to the thread while the latest message is mine to act on. */
+  /** Draws attention to the card while the partner's latest note is mine to act on. */
   highlight?: boolean;
 }) {
   const recorded = (timeline ?? []).filter((entry) => entry.notes?.trim());
   const messages =
     recorded.length > 0 ? recorded : fallback?.notes?.trim() ? [fallback] : [];
 
+  // Nothing has been said yet: no card until the handshake carries a note.
   if (messages.length === 0) return null;
+
+  const p1Notes = messages.filter((entry) => entry.actorRole !== "SECONDARY");
+  const p2Notes = messages.filter((entry) => entry.actorRole === "SECONDARY");
+  // "Needs your review" sits on the partner's note only when it is the latest.
+  const latestFromP2 = messages[messages.length - 1]?.actorRole === "SECONDARY";
 
   return (
     <div
@@ -73,85 +131,28 @@ export default function PartnerMessageThread({
         highlight ? "border-[#FDE68A] ring-2 ring-[#FEF3C7]" : "border-[#E7E7F2]"
       }`}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-[#F1F1F6] pb-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#6D28D9]">
-            <MessageSquare className="h-4 w-4" strokeWidth={2} />
-          </span>
-          <div>
-            <h3 className="text-sm font-bold text-[#1E1B3C]">
-              Messages from your partner
-            </h3>
-            <p className="text-xs text-[#6B6B80]">
-              Every note sent with a round of changes, oldest first.
-            </p>
-          </div>
-        </div>
-        <span className="flex-shrink-0 rounded-full bg-[#F1F1F6] px-2.5 py-1 text-xs font-semibold text-[#6B6B80]">
-          {messages.length}
-        </span>
+      <div className="border-b border-[#F1F1F6] pb-3">
+        <h3 className="text-sm font-bold text-[#1E1B3C]">Notes &amp; Comments</h3>
+        <p className="mt-0.5 text-xs text-[#6B6B80]">
+          See the notes shared between you and your partner about requested
+          changes.
+        </p>
       </div>
 
-      <ol className="mt-4 max-h-96 space-y-3.5 overflow-y-auto pr-1">
-        {messages.map((entry, i) => {
-          const fromPrimary = entry.actorRole !== "SECONDARY";
-          const mine = fromPrimary === isOwner;
-          const author = fromPrimary ? ownerName : partnerName;
-          const isLatest = i === messages.length - 1;
-
-          return (
-            <li
-              key={`${entry.timestamp}-${i}`}
-              className={`flex items-start gap-3 ${mine ? "flex-row-reverse" : ""}`}
-            >
-              <span
-                className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                  mine
-                    ? "bg-[#EDE9FE] text-[#6D28D9]"
-                    : "bg-[#FEF3C7] text-[#B45309]"
-                }`}
-                title={author}
-                aria-hidden="true"
-              >
-                {initialsOf(author)}
-              </span>
-
-              <div className={`min-w-0 flex-1 ${mine ? "text-right" : ""}`}>
-                <div
-                  className={`flex flex-wrap items-center gap-2 ${
-                    mine ? "justify-end" : ""
-                  }`}
-                >
-                  <span className="text-xs font-bold text-[#1E1B3C]">
-                    {mine ? "You" : author}
-                  </span>
-                  <span className="rounded-md bg-[#F6F6FB] px-1.5 py-0.5 text-[11px] font-medium text-[#8A8AA0]">
-                    {actionLabel(entry.action)}
-                  </span>
-                  <span className="text-[11px] font-medium text-[#8A8AA0]">
-                    {when(entry.timestamp)}
-                  </span>
-                  {highlight && isLatest && !mine && (
-                    <span className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
-                      Needs your review
-                    </span>
-                  )}
-                </div>
-
-                <p
-                  className={`mt-1.5 inline-block whitespace-pre-line rounded-xl px-3.5 py-2.5 text-left text-sm leading-relaxed ${
-                    mine
-                      ? "bg-[#F5F3FF] text-[#1E1B3C]"
-                      : "bg-[#FEF9C3]/70 text-[#1E1B3C]"
-                  }`}
-                >
-                  {entry.notes}
-                </p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="mt-4 max-h-96 divide-y divide-[#F1F1F6] overflow-y-auto pr-1">
+        <PartyNotes
+          label={isOwner ? "P1 – You" : "P1 – Your Partner"}
+          notes={p1Notes}
+          emptyText={isOwner ? "You haven't added any notes yet." : "No notes from your partner yet."}
+          highlightLatest={highlight && !isOwner && !latestFromP2}
+        />
+        <PartyNotes
+          label={isOwner ? "P2 – Your Partner" : "P2 – You"}
+          notes={p2Notes}
+          emptyText={isOwner ? "No notes from your partner yet." : "You haven't added any notes yet."}
+          highlightLatest={highlight && isOwner && latestFromP2}
+        />
+      </div>
     </div>
   );
 }
