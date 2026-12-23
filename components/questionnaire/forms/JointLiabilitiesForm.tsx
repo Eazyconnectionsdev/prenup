@@ -84,8 +84,9 @@ const LIABILITY_TYPES: Option[] = [
   { value: "Other", label: "Other Liability" },
 ];
 
-/** A joint liability is always shared somehow, so "keep separate" is not offered. */
+/** The same five answers the other shared sections offer. */
 const SHARED_TREATMENTS: Option[] = [
+  { value: "KeepSeparate", label: "Keep it Separate" },
   { value: "ShareEqually", label: "Share Equally (50/50)" },
   { value: "Contribution", label: "Split by Contribution" },
   { value: "Percentage", label: "Share by Percentage" },
@@ -908,7 +909,7 @@ export default function JointLiabilitiesForm({
                     {current?.liabilityType === "Other" && (
                       <div>
                         <BoxedField
-                          label="Specify type of liability"
+                          label="Please specify the type of liability"
                           htmlFor={`${rowPath}.otherLiabilityType`}
                           required
                           hasError={!!errorAt(errors, `${rowPath}.otherLiabilityType`)}
@@ -917,7 +918,7 @@ export default function JointLiabilitiesForm({
                             id={`${rowPath}.otherLiabilityType`}
                             rows={2}
                             required
-                            placeholder="Please specify the type of liability."
+                            placeholder="e.g. Money owed to family, unpaid bills or other financial obligations."
                             className={boxedTextareaClasses}
                             {...register(`${rowPath}.otherLiabilityType` as Path)}
                           />

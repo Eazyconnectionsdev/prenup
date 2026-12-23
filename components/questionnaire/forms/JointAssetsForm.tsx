@@ -45,6 +45,7 @@ import {
   Briefcase,
   Building2,
   ChartColumnIncreasing,
+  CircleCheck,
   FileText,
   Gem,
   Home,
@@ -122,12 +123,6 @@ const PROPERTY_TYPES: Option[] = [
   { value: "Other", label: "Other" },
 ];
 
-const OWNERSHIP_MODES: Option[] = [
-  { value: "Solely", label: "Solely Owned" },
-  { value: "Jointly", label: "Jointly Owned (with family, business partners, etc.)" },
-  { value: "Other", label: "Other (please specify)" },
-];
-
 const THIRD_PARTY_OPTIONS: Option[] = [
   { value: "No", label: "No" },
   { value: "Yes", label: "Yes" },
@@ -179,8 +174,9 @@ const CHATTEL_CATEGORIES: Option[] = [
   { value: "Other", label: "Other High-Value Property" },
 ];
 
-/** A joint asset is always shared somehow, so "keep separate" is not offered. */
+/** The same five answers the personal sections offer. */
 const SHARED_TREATMENTS: Option[] = [
+  { value: "KeepSeparate", label: "Keep it Separate" },
   { value: "ShareEqually", label: "Share Equally (50/50)" },
   { value: "Contribution", label: "Split by Contribution" },
   { value: "Percentage", label: "Share by Percentage" },
@@ -249,6 +245,17 @@ const optionalAmount = (label: string) =>
     .trim()
     .refine((v) => v === "" || Number.isFinite(amount(v)), `${label} must be a number`)
     .refine((v) => v === "" || amount(v) >= 0, `${label} cannot be negative`);
+
+/** An optional percentage between 0 and 100. */
+const optionalPercent = (label: string) =>
+  optionalAmount(label).refine(
+    (v) => v === "" || amount(v) <= 100,
+    `${label} cannot be more than 100%`,
+  );
+
+/** A required percentage between 0 and 100. */
+const requiredPercent = (label: string) =>
+  requiredAmount(label).refine((v) => amount(v) <= 100, `${label} cannot be more than 100%`);
 
 /** Every row records how the asset should be treated. */
 const treatmentShape = {
@@ -321,6 +328,22 @@ const yesNo = z
   .enum(["Yes", "No", ""])
   .refine((value): boolean => value !== "", { message: "Choose Yes or No" });
 
+/** The two partners' shares describe the whole asset, so together they must make 100%. */
+function checkSplitTotal(
+  row: { partner1Share?: string; partner2Share?: string },
+  ctx: z.RefinementCtx,
+) {
+  const p1 = row.partner1Share?.trim() ?? "";
+  const p2 = row.partner2Share?.trim() ?? "";
+  if (p1 && p2 && Math.abs(amount(p1) + amount(p2) - 100) > 0.001) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["partner2Share"],
+      message: "The two ownership shares must add up to 100%",
+    });
+  }
+}
+
 const sharedRealEstateRow = rowShape({
   addressLine1: requiredText("Address line 1", 160),
   addressLine2: optionalText(160),
@@ -334,10 +357,8 @@ const sharedRealEstateRow = rowShape({
   valueUnknown: z.boolean(),
   mortgageBalance: optionalAmount("Mortgage balance"),
   earlyPenalty: optionalAmount("Early penalty charges"),
-  ownershipPercentage: optionalAmount("Ownership percentage"),
-  ownershipMode: requiredChoice("who owns this property"),
-  ownershipModeOther: optionalText(200),
-  coOwnerDetails: optionalText(500),
+  partner1Share: requiredPercent("Partner 1 ownership share"),
+  partner2Share: requiredPercent("Partner 2 ownership share"),
   thirdPartyInterest: optionalText(60),
   thirdPartyDetail: optionalText(1000),
   ...treatmentShape,
@@ -351,13 +372,7 @@ const sharedRealEstateRow = rowShape({
     if (row.propertyType === "Other" && !row.propertyTypeOther?.trim()) {
       ctx.addIssue({ code: "custom", path: ["propertyTypeOther"], message: "Enter the property type" });
     }
-    if (row.ownershipMode === "Other" && !row.ownershipModeOther?.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["ownershipModeOther"],
-        message: "Describe how this property is owned",
-      });
-    }
+    checkSplitTotal(row, ctx);
   });
 
 const checkOtherChoice =
@@ -374,6 +389,9 @@ const sharedSavingsRow = rowShape({
   accountType: requiredChoice("the account type"),
   otherAccountType: optionalText(200),
   balance: requiredAmount("Balance"),
+  // Only asked when the account is held jointly.
+  partner1Share: optionalPercent("Partner 1 ownership share"),
+  partner2Share: optionalPercent("Partner 2 ownership share"),
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
@@ -383,7 +401,25 @@ const sharedSavingsRow = rowShape({
       "otherAccountType",
       "Please specify the account or investment type",
     ),
-  );
+  )
+  .superRefine((row, ctx) => {
+    if (row.accountHolder !== "Joint") return;
+    if (!row.partner1Share.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["partner1Share"],
+        message: "Partner 1 ownership share is required",
+      });
+    }
+    if (!row.partner2Share.trim()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["partner2Share"],
+        message: "Partner 2 ownership share is required",
+      });
+    }
+    checkSplitTotal(row, ctx);
+  });
 
 const sharedBusinessRow = rowShape({
   name: requiredText("The business name", 160),
@@ -391,7 +427,8 @@ const sharedBusinessRow = rowShape({
   otherEntityType: optionalText(200),
   turnover: optionalAmount("Turnover"),
   netProfit: optionalAmount("Net profit"),
-  ownershipPercent: requiredAmount("The combined ownership percentage"),
+  partner1Share: requiredPercent("Partner 1 ownership share"),
+  partner2Share: requiredPercent("Partner 2 ownership share"),
   valueOfStake: optionalText(20),
   valueUnknown: z.boolean(),
   justification: optionalText(1000),
@@ -399,6 +436,7 @@ const sharedBusinessRow = rowShape({
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
+  .superRefine(checkSplitTotal)
   .superRefine(checkOtherChoice("entityType", "otherEntityType", "Specify the business structure"))
   .superRefine(
     checkValueOrUnsure(
@@ -413,11 +451,14 @@ const sharedIPRow = rowShape({
   otherIpType: optionalText(200),
   value: optionalText(20),
   valueUnknown: z.boolean(),
+  partner1Share: requiredPercent("Partner 1 ownership share"),
+  partner2Share: requiredPercent("Partner 2 ownership share"),
   registrationNumber: optionalText(80),
   description: optionalText(1000),
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
+  .superRefine(checkSplitTotal)
   .superRefine(checkOtherChoice("ipType", "otherIpType", "Specify the intellectual property type"));
 
 const sharedChattelRow = rowShape({
@@ -426,17 +467,24 @@ const sharedChattelRow = rowShape({
   otherCategory: optionalText(200),
   value: optionalText(20),
   valueUnknown: z.boolean(),
+  partner1Share: requiredPercent("Partner 1 ownership share"),
+  partner2Share: requiredPercent("Partner 2 ownership share"),
   ...treatmentShape,
 })
   .superRefine(checkTreatment)
+  .superRefine(checkSplitTotal)
   .superRefine(checkOtherChoice("category", "otherCategory", "Specify the asset category"));
 
 const sharedOtherAssetRow = rowShape({
   description: requiredText("A description", 300),
   value: optionalText(20),
   valueUnknown: z.boolean(),
+  partner1Share: requiredPercent("Partner 1 ownership share"),
+  partner2Share: requiredPercent("Partner 2 ownership share"),
   ...treatmentShape,
-}).superRefine(checkTreatment);
+})
+  .superRefine(checkTreatment)
+  .superRefine(checkSplitTotal);
 
 export const jointAssetsSchema = z
   .object({
@@ -561,10 +609,8 @@ const blankRealEstate = () => ({
   valueUnknown: false,
   mortgageBalance: "",
   earlyPenalty: "",
-  ownershipPercentage: "",
-  ownershipMode: "",
-  ownershipModeOther: "",
-  coOwnerDetails: "",
+  partner1Share: "",
+  partner2Share: "",
   thirdPartyInterest: "",
   thirdPartyDetail: "",
   ...blankTreatment,
@@ -577,6 +623,8 @@ const blankSavings = () => ({
   accountType: "",
   otherAccountType: "",
   balance: "",
+  partner1Share: "",
+  partner2Share: "",
   ...blankTreatment,
 });
 
@@ -587,7 +635,8 @@ const blankBusiness = () => ({
   otherEntityType: "",
   turnover: "",
   netProfit: "",
-  ownershipPercent: "",
+  partner1Share: "",
+  partner2Share: "",
   valueOfStake: "",
   valueUnknown: false,
   justification: "",
@@ -602,6 +651,8 @@ const blankIp = () => ({
   otherIpType: "",
   value: "",
   valueUnknown: false,
+  partner1Share: "",
+  partner2Share: "",
   registrationNumber: "",
   description: "",
   ...blankTreatment,
@@ -614,6 +665,8 @@ const blankChattel = () => ({
   otherCategory: "",
   value: "",
   valueUnknown: false,
+  partner1Share: "",
+  partner2Share: "",
   ...blankTreatment,
 });
 
@@ -622,6 +675,8 @@ const blankOtherAsset = () => ({
   description: "",
   value: "",
   valueUnknown: false,
+  partner1Share: "",
+  partner2Share: "",
   ...blankTreatment,
 });
 
@@ -689,10 +744,8 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       valueUnknown: flag(row.valueUnknown),
       mortgageBalance: text(row.mortgageBalance),
       earlyPenalty: text(row.earlyPenalty),
-      ownershipPercentage: text(row.ownershipPercentage),
-      ownershipMode: text(row.ownershipMode),
-      ownershipModeOther: text(row.ownershipModeOther),
-      coOwnerDetails: text(row.coOwnerDetails),
+      partner1Share: text(row.partner1Share),
+      partner2Share: text(row.partner2Share),
       thirdPartyInterest: text(row.thirdPartyInterest),
       thirdPartyDetail: text(row.thirdPartyDetail),
       ...treatmentFrom(row),
@@ -706,6 +759,8 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       accountType: text(row.accountType),
       otherAccountType: text(row.otherAccountType),
       balance: text(row.balance),
+      partner1Share: text(row.partner1Share),
+      partner2Share: text(row.partner2Share),
       ...treatmentFrom(row),
     })),
 
@@ -717,7 +772,8 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       otherEntityType: text(row.otherEntityType),
       turnover: text(row.turnover),
       netProfit: text(row.netProfit),
-      ownershipPercent: text(row.ownershipPercent),
+      partner1Share: text(row.partner1Share),
+      partner2Share: text(row.partner2Share),
       valueOfStake: text(row.valueOfStake),
       valueUnknown: flag(row.valueUnknown),
       justification: text(row.justification),
@@ -733,6 +789,8 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       otherIpType: text(row.otherIpType),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
+      partner1Share: text(row.partner1Share),
+      partner2Share: text(row.partner2Share),
       registrationNumber: text(row.registrationNumber),
       description: text(row.description),
       ...treatmentFrom(row),
@@ -746,6 +804,8 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       otherCategory: text(row.otherCategory),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
+      partner1Share: text(row.partner1Share),
+      partner2Share: text(row.partner2Share),
       ...treatmentFrom(row),
     })),
 
@@ -755,6 +815,8 @@ export function fromApi(saved: Record<string, unknown> | undefined): JointAssets
       description: text(row.description),
       value: text(row.value),
       valueUnknown: flag(row.valueUnknown),
+      partner1Share: text(row.partner1Share),
+      partner2Share: text(row.partner2Share),
       ...treatmentFrom(row),
     })),
   };
@@ -776,6 +838,9 @@ export function toPayload(values: JointAssetsForm) {
     sharedSavings: values.sharedSavings.map((row) => ({
       ...row,
       otherAccountType: row.accountType === "Other" ? row.otherAccountType : "",
+      // A sole account has no split, so stale shares are not kept.
+      partner1Share: row.accountHolder === "Joint" ? row.partner1Share : "",
+      partner2Share: row.accountHolder === "Joint" ? row.partner2Share : "",
     })),
 
     hasSharedBusinesses: values.hasSharedBusinesses,
@@ -1197,6 +1262,101 @@ function RowValue({
 }
 
 /**
+ * How a shared property is split between the two partners: one share each,
+ * named after the partner, with a running total that must reach 100%.
+ */
+function OwnershipShare({
+  form,
+  rowPath,
+  partner1Name,
+  partner2Name,
+  partner1Share,
+  partner2Share,
+}: {
+  form: Form;
+  rowPath: string;
+  partner1Name: string;
+  partner2Name: string;
+  partner1Share: string;
+  partner2Share: string;
+}) {
+  const errors = form.formState.errors;
+  const fields = [
+    { key: "partner1Share", label: "Partner 1 Ownership Share (%)", name: partner1Name, value: partner1Share },
+    { key: "partner2Share", label: "Partner 2 Ownership Share (%)", name: partner2Name, value: partner2Share },
+  ] as const;
+
+  const entered = fields.filter((f) => f.value.trim() !== "");
+  const total = fields.reduce((sum, f) => {
+    const n = amount(f.value);
+    return sum + (f.value.trim() && Number.isFinite(n) ? n : 0);
+  }, 0);
+  const rounded = Math.round(total * 100) / 100;
+  const isValid = entered.length === 2 && Math.abs(total - 100) < 0.001;
+
+  return (
+    <div className="mb-3.5 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 sm:p-5">
+      <div className="mb-1 flex items-center gap-2 text-[13.5px] font-bold text-[#4338CA]">
+        <Users className="h-4 w-4" aria-hidden="true" />
+        Ownership Share
+        <Tooltip text={TIPS.ownershipSplit} />
+      </div>
+      <p className="mb-4 text-[12px] text-slate-500">
+        Enter how the item is owned between both partners. The total must equal 100%.
+      </p>
+
+      <div className="grid grid-cols-1 gap-3.5 items-start sm:grid-cols-[1fr_1fr_auto]">
+        {fields.map((f) => {
+          const path = `${rowPath}.${f.key}`;
+          const error = errorAt(errors, path);
+          return (
+            <div key={f.key} className="w-full">
+              <BoxedField label={f.label} htmlFor={path} required hasError={!!error}>
+                <WrappedInput
+                  id={path}
+                  type="number"
+                  min={0}
+                  max={100}
+                  placeholder="e.g. 50"
+                  className={noSpinnerClass}
+                  {...form.register(path as Path)}
+                />
+              </BoxedField>
+              <p className="mt-1.5 text-[11.5px] font-medium text-slate-500">{f.name}</p>
+            </div>
+          );
+        })}
+
+        <div
+          role="status"
+          className={`flex min-h-[58px] items-center gap-2.5 rounded-xl border px-4 py-2.5 sm:mt-0 ${
+            isValid
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+              : "border-amber-200 bg-amber-50 text-amber-700"
+          }`}
+        >
+          {isValid ? (
+            <CircleCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
+          ) : (
+            <TriangleAlert className="h-5 w-5 shrink-0" aria-hidden="true" />
+          )}
+          <div className="leading-tight">
+            <div className="text-[13.5px] font-bold">Total: {rounded}%</div>
+            <div className="text-[11px] font-medium">
+              {isValid
+                ? "Valid ownership split"
+                : entered.length < 2
+                  ? "Enter both shares"
+                  : "Must equal 100%"}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * How one shared asset should be treated. Three of the four answers ask a
  * follow-up question, which appears once that answer is chosen.
  */
@@ -1416,12 +1576,11 @@ export default function JointAssetsForm({
       fallback
     );
   };
+  const partner1Name = partnerName(owner, "Partner 1");
+  const partner2Name = partnerName(invitedUser, partnerName(partnerInviteDetails, "Partner 2"));
   const accountHolders: Option[] = [
-    { value: "Partner1", label: partnerName(owner, "Partner 1") },
-    {
-      value: "Partner2",
-      label: partnerName(invitedUser, partnerName(partnerInviteDetails, "Partner 2")),
-    },
+    { value: "Partner1", label: partner1Name },
+    { value: "Partner2", label: partner2Name },
     ACCOUNT_HOLDERS[2],
   ];
 
@@ -1669,7 +1828,7 @@ export default function JointAssetsForm({
                 >
                   <SectionSubHeading first>PROPERTY ADDRESS</SectionSubHeading>
                   <RowGrid columns="sm:grid-cols-2">
-                    <BoxedField label="Address Line 1" htmlFor={`${rowPath}.addressLine1`} required>
+                    <BoxedField label="Address line 1" htmlFor={`${rowPath}.addressLine1`} required>
                       <WrappedInput
                         id={`${rowPath}.addressLine1`}
                         type="text"
@@ -1678,7 +1837,7 @@ export default function JointAssetsForm({
                         {...register(`${rowPath}.addressLine1` as Path)}
                       />
                     </BoxedField>
-                    <BoxedField label="Address Line 2 (Optional)" htmlFor={`${rowPath}.addressLine2`}>
+                    <BoxedField label="Address line 2 (optional)" htmlFor={`${rowPath}.addressLine2`}>
                       <WrappedInput
                         id={`${rowPath}.addressLine2`}
                         type="text"
@@ -1698,7 +1857,7 @@ export default function JointAssetsForm({
                         {...register(`${rowPath}.city` as Path)}
                       />
                     </BoxedField>
-                    <BoxedField label="State / Region (Optional)" htmlFor={`${rowPath}.region`}>
+                    <BoxedField label="State / Region (optional)" htmlFor={`${rowPath}.region`}>
                       <WrappedInput
                         id={`${rowPath}.region`}
                         type="text"
@@ -1709,7 +1868,7 @@ export default function JointAssetsForm({
                   </RowGrid>
 
                   <RowGrid columns="sm:grid-cols-2">
-                    <BoxedField label="Postcode / ZIP Code" htmlFor={`${rowPath}.postcode`} required>
+                    <BoxedField label="Postcode / ZIP code" htmlFor={`${rowPath}.postcode`} required>
                       <WrappedInput
                         id={`${rowPath}.postcode`}
                         type="text"
@@ -1734,7 +1893,7 @@ export default function JointAssetsForm({
                       <DownwardSelect
                         id={`${rowPath}.propertyType`}
                         name={`${rowPath}.propertyType`}
-                        label="Property Type"
+                        label="Property type"
                         required
                         value={current?.propertyType ?? ""}
                         onChange={(next) =>
@@ -1767,7 +1926,7 @@ export default function JointAssetsForm({
                       form={form}
                       rowPath={rowPath}
                       field="value"
-                      label="Value (GBP)"
+                      label="Estimated value (GBP)"
                       placeholder="£ Enter amount"
                       value={current?.value ?? ""}
                       unknown={current?.valueUnknown ?? false}
@@ -1775,7 +1934,7 @@ export default function JointAssetsForm({
                   </RowGrid>
 
                   <SectionSubHeading>FINANCIAL DETAILS</SectionSubHeading>
-                  <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3 items-start">
+                  <RowGrid columns="sm:grid-cols-2 items-start">
                     <BoxedField label="Mortgage Balance (£)" htmlFor={`${rowPath}.mortgageBalance`}>
                       <WrappedInput
                         id={`${rowPath}.mortgageBalance`}
@@ -1794,58 +1953,18 @@ export default function JointAssetsForm({
                         {...register(`${rowPath}.earlyPenalty` as Path)}
                       />
                     </BoxedField>
-                    <BoxedField
-                      label="Ownership Percentage (%)"
-                      htmlFor={`${rowPath}.ownershipPercentage`}
-                      info={TIPS.ownershipSplit}
-                    >
-                      <WrappedInput
-                        id={`${rowPath}.ownershipPercentage`}
-                        type="number"
-                        min={0}
-                        max={100}
-                        placeholder="e.g. 50"
-                        title={TIPS.ownershipSplit}
-                        className={noSpinnerClass}
-                        {...register(`${rowPath}.ownershipPercentage` as Path)}
-                      />
-                    </BoxedField>
                   </RowGrid>
 
+                  <OwnershipShare
+                    form={form}
+                    rowPath={rowPath}
+                    partner1Name={partner1Name}
+                    partner2Name={partner2Name}
+                    partner1Share={current?.partner1Share ?? ""}
+                    partner2Share={current?.partner2Share ?? ""}
+                  />
+
                   <RowGrid columns="sm:grid-cols-2 items-start">
-                    <div className="w-full space-y-3.5">
-                      <DownwardSelect
-                        id={`${rowPath}.ownershipMode`}
-                        name={`${rowPath}.ownershipMode`}
-                        label="Who owns this property?"
-                        required
-                        value={current?.ownershipMode ?? ""}
-                        onChange={(next) =>
-                          setValue(`${rowPath}.ownershipMode` as Path, next as never, {
-                            shouldDirty: true,
-                            shouldTouch: true,
-                            shouldValidate: form.formState.submitCount > 0,
-                          })
-                        }
-                        options={OWNERSHIP_MODES}
-                        placeholder="Select ownership"
-                      />
-                      {current?.ownershipMode === "Other" && (
-                        <BoxedField
-                          label="Please specify ownership"
-                          htmlFor={`${rowPath}.ownershipModeOther`}
-                          required
-                        >
-                          <WrappedInput
-                            id={`${rowPath}.ownershipModeOther`}
-                            type="text"
-                            required
-                            placeholder="e.g. held in trust, company-owned"
-                            {...register(`${rowPath}.ownershipModeOther` as Path)}
-                          />
-                        </BoxedField>
-                      )}
-                    </div>
                     <DownwardSelect
                       id={`${rowPath}.thirdPartyInterest`}
                       name={`${rowPath}.thirdPartyInterest`}
@@ -1864,19 +1983,6 @@ export default function JointAssetsForm({
                       title={TIPS.thirdParty}
                     />
                   </RowGrid>
-
-                  {current?.ownershipMode === "Jointly" && (
-                    <div className="mb-3.5">
-                      <BoxedField label="Co-owner details" htmlFor={`${rowPath}.coOwnerDetails`}>
-                        <textarea
-                          id={`${rowPath}.coOwnerDetails`}
-                          placeholder="Specify co-owner names, shares, and relationship."
-                          className={boxedTextareaClasses}
-                          {...register(`${rowPath}.coOwnerDetails` as Path)}
-                        />
-                      </BoxedField>
-                    </div>
-                  )}
 
                   {current?.thirdPartyInterest === "Yes" && (
                     <div className="mb-3.5">
@@ -2004,7 +2110,7 @@ export default function JointAssetsForm({
                       />
                       {current?.accountType === "Other" && (
                         <BoxedField
-                          label="Specify account or investment type"
+                          label="Please specify the account or investment type"
                           htmlFor={`${rowPath}.otherAccountType`}
                           required
                         >
@@ -2012,7 +2118,7 @@ export default function JointAssetsForm({
                             id={`${rowPath}.otherAccountType`}
                             type="text"
                             required
-                            placeholder="Please specify the account or investment type."
+                            placeholder="e.g. Fixed-term deposit, offshore account or other investment"
                             {...register(`${rowPath}.otherAccountType` as Path)}
                           />
                         </BoxedField>
@@ -2029,6 +2135,18 @@ export default function JointAssetsForm({
                       />
                     </BoxedField>
                   </RowGrid>
+
+                  {/* A sole account belongs to one partner; only a joint one is split. */}
+                  {current?.accountHolder === "Joint" && (
+                    <OwnershipShare
+                      form={form}
+                      rowPath={rowPath}
+                      partner1Name={partner1Name}
+                      partner2Name={partner2Name}
+                      partner1Share={current?.partner1Share ?? ""}
+                      partner2Share={current?.partner2Share ?? ""}
+                    />
+                  )}
 
                   <TreatmentSelect
                     form={form}
@@ -2133,7 +2251,7 @@ export default function JointAssetsForm({
                   </RowGrid>
 
                   <SectionSubHeading>FINANCIALS &amp; VALUATION</SectionSubHeading>
-                  <RowGrid columns="sm:grid-cols-2 lg:grid-cols-3 items-start">
+                  <RowGrid columns="sm:grid-cols-2 items-start">
                     <BoxedField label="Annual Turnover (GBP) (Optional)" htmlFor={`${rowPath}.turnover`}>
                       <WrappedInput
                         id={`${rowPath}.turnover`}
@@ -2154,25 +2272,16 @@ export default function JointAssetsForm({
                         {...register(`${rowPath}.netProfit` as Path)}
                       />
                     </BoxedField>
-                    <BoxedField
-                      label="Ownership Share (%)"
-                      htmlFor={`${rowPath}.ownershipPercent`}
-                      required
-                      info={TIPS.ownershipSplit}
-                    >
-                      <WrappedInput
-                        id={`${rowPath}.ownershipPercent`}
-                        type="number"
-                        min={0}
-                        max={100}
-                        required
-                        placeholder="e.g. 50"
-                        title={TIPS.ownershipSplit}
-                        className={noSpinnerClass}
-                        {...register(`${rowPath}.ownershipPercent` as Path)}
-                      />
-                    </BoxedField>
                   </RowGrid>
+
+                  <OwnershipShare
+                    form={form}
+                    rowPath={rowPath}
+                    partner1Name={partner1Name}
+                    partner2Name={partner2Name}
+                    partner1Share={current?.partner1Share ?? ""}
+                    partner2Share={current?.partner2Share ?? ""}
+                  />
 
                   <RowGrid columns="sm:grid-cols-2 items-start">
                     <RowValue
@@ -2343,6 +2452,15 @@ export default function JointAssetsForm({
                     </BoxedField>
                   </RowGrid>
 
+                  <OwnershipShare
+                    form={form}
+                    rowPath={rowPath}
+                    partner1Name={partner1Name}
+                    partner2Name={partner2Name}
+                    partner1Share={current?.partner1Share ?? ""}
+                    partner2Share={current?.partner2Share ?? ""}
+                  />
+
                   <div className="mb-3.5">
                     <BoxedField label="Brief description (optional)" htmlFor={`${rowPath}.description`}>
                       <textarea
@@ -2471,6 +2589,15 @@ export default function JointAssetsForm({
                     />
                   </RowGrid>
 
+                  <OwnershipShare
+                    form={form}
+                    rowPath={rowPath}
+                    partner1Name={partner1Name}
+                    partner2Name={partner2Name}
+                    partner1Share={current?.partner1Share ?? ""}
+                    partner2Share={current?.partner2Share ?? ""}
+                  />
+
                   <TreatmentSelect
                     form={form}
                     rowPath={rowPath}
@@ -2559,6 +2686,15 @@ export default function JointAssetsForm({
                       unknown={current?.valueUnknown ?? false}
                     />
                   </RowGrid>
+
+                  <OwnershipShare
+                    form={form}
+                    rowPath={rowPath}
+                    partner1Name={partner1Name}
+                    partner2Name={partner2Name}
+                    partner1Share={current?.partner1Share ?? ""}
+                    partner2Share={current?.partner2Share ?? ""}
+                  />
 
                   <TreatmentSelect
                     form={form}

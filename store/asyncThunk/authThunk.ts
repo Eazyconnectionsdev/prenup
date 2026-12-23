@@ -116,6 +116,7 @@ export const acceptInvite = createAsyncThunk(
       caseId,
       password,
       firstName,
+      middleName,
       lastName,
       email,
       phone,
@@ -124,6 +125,7 @@ export const acceptInvite = createAsyncThunk(
       caseId: string;
       password: string;
       firstName?: string;
+      middleName?: string;
       lastName?: string;
       email?: string;
       phone?: string;
@@ -138,6 +140,7 @@ export const acceptInvite = createAsyncThunk(
           caseId,
           password,
           firstName,
+          middleName,
           lastName,
           email,
           phone,
