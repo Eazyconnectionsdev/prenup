@@ -50,7 +50,10 @@ export type StepDef = {
   progress?: { done: number; total: number };
   locked?: boolean;
   lockReason?: string;
-  /** A step that links straight to one page instead of opening a tree. */
+  /**
+   * The page the header opens. Without rows the step is just a link; with
+   * rows the header opens this page and its tree.
+   */
   href?: string;
   active?: boolean;
   /** The routes under the header. Omitted for a link step. */
@@ -136,6 +139,9 @@ export const MY_LEAF_IDS = [...PERSONAL_LEAFS, ...FINANCIAL_LEAFS].map(
 export const JOINT_LEAF_IDS = JOINT_LEAFS.map((leaf) => leaf.id);
 export const ILA_LEAF_IDS = ILA_LEAFS.map((leaf) => leaf.id);
 
+/** Step 5's own overview page, opened from its header. */
+export const MY_LEGAL_ADVICE_ID = "my-legal-advice";
+
 /** Strips `/dashboard/` and any trailing slash: the leaf id being viewed. */
 export function activeLeafFromPath(pathname: string): string {
   return pathname.replace(/^\/dashboard\/?/, "").replace(/\/+$/, "");
@@ -149,6 +155,7 @@ export function locateSection(activeLeaf: string): SectionKey | null {
   ).split("/")[0];
 
   if (!isPartner && JOINT_LEAF_IDS.includes(id)) return "section3";
+  if (!isPartner && id === MY_LEGAL_ADVICE_ID) return "section5";
   if (ILA_LEAF_IDS.includes(id)) return isPartner ? "section6" : "section5";
   if (MY_LEAF_IDS.includes(id)) return isPartner ? "section2" : "section1";
   return null;

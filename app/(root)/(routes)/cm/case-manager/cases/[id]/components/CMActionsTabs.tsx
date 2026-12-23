@@ -174,6 +174,18 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   // is with the case manager, and only then.
   const isWithCaseManager = caseData?.workflowStatus === "COUPLE_SUBMITTED";
 
+  // Returning (disapproving) the case is also open after approval while the
+  // partners are on their pre-lawyer steps, until the lawyers start. Same
+  // list as the backend's RETURNABLE_STAGES.
+  const RETURNABLE_STAGES = [
+    "COUPLE_SUBMITTED",
+    "CM_APPROVED",
+    "PRE_LAWYER_PENDING",
+    "PRE_LAWYER_COMPLETED",
+  ];
+  const canReturnToDraft = RETURNABLE_STAGES.includes(caseData?.workflowStatus);
+  const returningAfterApproval = canReturnToDraft && !isWithCaseManager;
+
   // 3. Assignment checks
   const assignedCm = caseData?.assignedCaseManager;
   const assignedCmId =
@@ -861,6 +873,14 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                       unlocked and returned to the couple; each partner sees and is emailed only their own
                       note. Leave a note empty if that partner has nothing to change.
                     </p>
+                    {returningAfterApproval && (
+                      <p className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-900">
+                        This case is already approved and the partners are on their pre-lawyer steps.
+                        Returning it disapproves the case and sends it back to the couple; their
+                        pre-lawyer answers and any solicitor already chosen are kept. Approve it again
+                        once they have made the changes.
+                      </p>
+                    )}
 
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       <div>
@@ -903,8 +923,12 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                       <Button
                         variant="destructive"
                         onClick={handleReturnToDraft}
-                        disabled={loading || !isWithCaseManager}
-                        title={isWithCaseManager ? undefined : "This case is no longer with the case manager for review"}
+                        disabled={loading || !canReturnToDraft}
+                        title={
+                          canReturnToDraft
+                            ? undefined
+                            : "This case can no longer be returned: the lawyers have started"
+                        }
                         className="font-bold text-xs"
                       >
                         Return To Draft

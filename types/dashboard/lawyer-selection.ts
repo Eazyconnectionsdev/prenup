@@ -55,5 +55,11 @@ export interface PreQuestionnaireSlot {
   selectedAt?: string | null;
   submitted?: boolean;
   submittedAt?: string | null;
+  /** When the partner's answers were last saved automatically. */
+  draftSavedAt?: string | null;
   locked?: boolean;
+  /** Set by the server on the other partner's slot: their answers are private. */
+  hidden?: boolean;
+  /** With `hidden`: whether they have started their questionnaire. */
+  started?: boolean;
 }

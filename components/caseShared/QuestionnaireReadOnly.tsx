@@ -2,6 +2,7 @@
 
 import React from "react";
 import { partyNameForValue } from "@/lib/partyNames";
+import PreLawyerQuestionnaireForm from "@/components/questionnaire/forms/PreLawyerQuestionnaireForm";
 
 /**
  * Read-only views of the questionnaires that have no form component on the
@@ -214,88 +215,102 @@ export function MatrimonialAgreementView({
 
 // ── Pre-lawyer questionnaire ────────────────────────────────────────────────
 
-const PRE_LAWYER_LABELS: Record<string, string> = {
-  complianceParticipation: "Personal participation",
-  compliancePurpose: "Understands the purpose of this questionnaire",
-  complianceFreeWill: "Entering the agreement freely and willingly",
-  compliancePressure: "Pressure to enter the agreement",
-  complianceConditions: "Marriage or civil partnership conditions",
-  complianceLegalOpportunity: "Understanding independent legal advice",
-  complianceRoleUnderstanding: "Understanding the role of Let's Prenup",
-  complianceTimeToConsider: "Opportunity to consider the agreement",
-  complianceSupportNeeded: "Understanding and communication support",
-  complianceUpdateObligation: "Opportunity to update information",
-  weddingTimingAssessment: "Wedding or civil partnership timing",
-  weddingCeremonyDate: "Planned wedding or civil partnership date",
-  complianceRadmacherUnderstanding: "How courts consider nuptial agreements",
-  complianceCourtDiscretion: "Future changes in personal and financial circumstances",
-  complianceFinancialImpact: "Understanding the financial effect",
-  compliancePodeUtilization: "Pension consideration",
-  userAge: "Your age",
-  partnerAge: "Partner's age",
-  relationshipDuration: "Length of the relationship",
-  cohabitationDuration: "Length of cohabitation",
-  medicalExists: "Health and future needs",
-  medicalDetails: "Medical details",
-  childrenNeeds: "Children and family responsibilities",
-  childrenDetails: "Family responsibility details",
-  housingNeeds: "Housing needs",
-  incomeNeeds: "Income needs",
-  pensionNeeds: "Pension and retirement needs",
-  financialDependenceNeeds: "Financial dependence and career considerations",
-  complianceDisclosureScope: "Full financial disclosure confirmation",
-  complianceDigitalAssets: "Digital assets",
-  complianceDigitalAssetsDetails: "Digital assets details",
-  complianceBusinessOwnership: "Business ownership",
-  complianceCorporateRestrictions: "Business transfer restrictions",
-  complianceCorporateRestrictionsDetails: "Restriction details",
-  complianceWorldwideScope: "Global assets & future financial interests",
-  complianceDataAccuracy: "Information is accurate",
-  finalDeclarationSignature: "Accuracy declaration confirmed",
-};
+type PreLawyerSlot = {
+  responses?: Record<string, any>;
+  submitted?: boolean;
+  submittedAt?: string | null;
+  draftSavedAt?: string | null;
+  started?: boolean;
+  hidden?: boolean;
+} | null | undefined;
 
-function PreLawyerSide({
-  title,
-  q,
-}: {
-  title: string;
-  q: any;
-}) {
-  const responses: Record<string, any> = q?.responses || {};
-  const keys = [
-    ...Object.keys(PRE_LAWYER_LABELS).filter((k) => k in responses),
-    ...Object.keys(responses).filter((k) => !(k in PRE_LAWYER_LABELS)),
-  ];
-  const submittedAt = q?.submittedAt ? new Date(q.submittedAt).toLocaleDateString("en-GB") : null;
-
-  return (
-    <Section title={title}>
-      <Row
-        label="Status"
-        value={q?.submitted ? `Submitted${submittedAt ? ` on ${submittedAt}` : ""}` : "Not submitted yet"}
-      />
-      {keys.length === 0 && Array.isArray(q?.answers) && q.answers.length > 0 && (
-        <Row label="Answers" value={q.answers.join("\n")} />
-      )}
-      {keys.map((k) => (
-        <Row key={k} label={PRE_LAWYER_LABELS[k] || humanize(k)} value={formatValue(responses[k])} />
-      ))}
-    </Section>
-  );
+function slotStatus(q: PreLawyerSlot): { label: string; tone: string } {
+  const when = (d?: string | null) =>
+    d ? new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "";
+  if (q?.submitted) {
+    return { label: `Submitted${q.submittedAt ? ` on ${when(q.submittedAt)}` : ""}`, tone: "bg-[#E6F6EC] text-[#17643E]" };
+  }
+  const started = q?.started || q?.draftSavedAt || Object.keys(q?.responses ?? {}).length > 0;
+  if (started) {
+    return {
+      label: `In progress${q?.draftSavedAt ? `, last saved ${when(q.draftSavedAt)}` : ""}`,
+      tone: "bg-[#FFF0E3] text-[#A65320]",
+    };
+  }
+  return { label: "Not started", tone: "bg-slate-100 text-slate-600" };
 }
 
+/**
+ * Each partner's pre-lawyer questionnaire for the case manager, admin and
+ * lawyer case pages: the partner's own form (PreLawyerQuestionnaireForm) in
+ * review mode, so it always matches what the partner filled in. Nobody here
+ * can change it. Staff see both partners; a lawyer is sent only the partner
+ * they act for (the server withholds the other, marked `hidden`).
+ */
 export function PreLawyerQuestionnaireView({ caseData }: { caseData: any }) {
   const personName = (u: any) =>
     u && typeof u === "object"
       ? [u.firstName, u.middleName, u.lastName].filter(Boolean).join(" ").trim()
       : "";
-  const p1 = personName(caseData?.owner) || "Partner 1";
-  const p2 = personName(caseData?.invitedUser) || caseData?.invitedEmail || "Partner 2";
+  const sides = [
+    { key: "P1", title: `Partner 1 — ${personName(caseData?.owner) || "Partner 1"}`, q: caseData?.preQuestionnaireUser1 as PreLawyerSlot },
+    {
+      key: "P2",
+      title: `Partner 2 — ${personName(caseData?.invitedUser) || caseData?.invitedEmail || "Partner 2"}`,
+      q: caseData?.preQuestionnaireUser2 as PreLawyerSlot,
+    },
+  ].filter((s) => !s.q?.hidden);
+  const [active, setActive] = React.useState(sides[0]?.key ?? "P1");
+  const current = sides.find((s) => s.key === active) ?? sides[0];
+  const isPostnup = String(caseData?.agreementType ?? "").startsWith("postnup");
+
+  if (!current) {
+    return <ReadOnlyNote text="There is no pre-lawyer questionnaire to show." />;
+  }
+  const status = slotStatus(current.q);
+  const answered = Object.keys(current.q?.responses ?? {}).length > 0;
+
   return (
     <div className="space-y-4">
-      <ReadOnlyNote text="Read only. Each partner completes their own pre-lawyer questionnaire." />
-      <PreLawyerSide title={`Partner 1 — ${p1}`} q={caseData?.preQuestionnaireUser1} />
-      <PreLawyerSide title={`Partner 2 — ${p2}`} q={caseData?.preQuestionnaireUser2} />
+      <ReadOnlyNote text="Read only. Each partner completes their own pre-lawyer questionnaire. Green answers are confirmations; anything else is highlighted with its colour and tag." />
+
+      {sides.length > 1 && (
+        <div role="tablist" className="flex flex-wrap gap-2">
+          {sides.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              role="tab"
+              aria-selected={s.key === current.key}
+              onClick={() => setActive(s.key)}
+              className={`rounded-lg px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                s.key === current.key
+                  ? "bg-indigo-600 text-white"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {s.title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3">
+        <span className="text-sm font-bold text-slate-900">{current.title}</span>
+        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${status.tone}`}>{status.label}</span>
+      </div>
+
+      {answered ? (
+        <PreLawyerQuestionnaireForm
+          key={current.key}
+          embedded
+          review
+          isPostnup={isPostnup}
+          initialValues={current.q?.responses}
+        />
+      ) : (
+        <ReadOnlyNote text="No answers yet." />
+      )}
     </div>
   );
 }
