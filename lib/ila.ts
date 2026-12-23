@@ -82,16 +82,41 @@ export const PRE_LAWYER_SECTIONS: {
   {
     title: "Part 1 — Participation & Free Will",
     fields: [
-      { key: "complianceParticipation", label: "Participating voluntarily" },
-      { key: "compliancePurpose", label: "Understands the agreement's purpose" },
-      { key: "complianceFreeWill", label: "Entering of their own free will" },
+      { key: "complianceParticipation", label: "Personal participation" },
+      { key: "compliancePurpose", label: "Purpose of this questionnaire" },
+      { key: "complianceFreeWill", label: "Voluntary participation" },
+      { key: "compliancePressure", label: "Pressure to enter the agreement" },
+      {
+        key: "complianceConditions",
+        label: "Marriage or civil partnership conditions",
+      },
       {
         key: "complianceLegalOpportunity",
-        label: "Had the opportunity to take legal advice",
+        label: "Understanding independent legal advice",
+      },
+      {
+        key: "complianceRoleUnderstanding",
+        label: "Understanding the role of Let's Prenup",
+      },
+      {
+        key: "complianceTimeToConsider",
+        label: "Opportunity to consider the agreement",
+      },
+      {
+        key: "complianceSupportNeeded",
+        label: "Understanding and communication support",
+      },
+      {
+        key: "complianceUpdateObligation",
+        label: "Opportunity to update information",
       },
       {
         key: "weddingTimingAssessment",
-        label: "Timing relative to the wedding",
+        label: "Wedding or civil partnership timing",
+      },
+      {
+        key: "weddingCeremonyDate",
+        label: "Planned wedding or civil partnership date",
       },
     ],
   },
@@ -100,54 +125,62 @@ export const PRE_LAWYER_SECTIONS: {
     fields: [
       {
         key: "complianceRadmacherUnderstanding",
-        label: "Understands the Radmacher principles",
+        label: "How courts consider nuptial agreements",
       },
       {
         key: "complianceCourtDiscretion",
-        label: "Understands the court retains discretion",
+        label: "Future changes in personal and financial circumstances",
       },
       {
         key: "complianceFinancialImpact",
-        label: "Understands the financial impact",
+        label: "Understanding the financial effect",
       },
-      { key: "compliancePodeUtilization", label: "Use of PODE" },
+      { key: "compliancePodeUtilization", label: "Pension consideration" },
     ],
   },
   {
     title: "Part 3 — Circumstances & Needs",
     fields: [
-      { key: "userAge", label: "Their age" },
-      { key: "partnerAge", label: "Their partner's age" },
+      { key: "userAge", label: "Your age" },
+      { key: "partnerAge", label: "Partner's age" },
       { key: "relationshipDuration", label: "Length of the relationship" },
-      { key: "medicalExists", label: "Medical considerations" },
+      { key: "cohabitationDuration", label: "Length of cohabitation" },
+      { key: "medicalExists", label: "Health and future needs" },
       { key: "medicalDetails", label: "Medical details" },
+      { key: "childrenNeeds", label: "Children and family responsibilities" },
+      { key: "childrenDetails", label: "Family responsibility details" },
       { key: "housingNeeds", label: "Housing needs" },
       { key: "incomeNeeds", label: "Income needs" },
-      { key: "pensionNeeds", label: "Pension needs" },
+      { key: "pensionNeeds", label: "Pension and retirement needs" },
+      {
+        key: "financialDependenceNeeds",
+        label: "Financial dependence and career considerations",
+      },
     ],
   },
   {
-    title: "Part 4 — Disclosure",
+    title: "Part 4 — Disclosure & Accuracy",
     fields: [
-      { key: "complianceDisclosureScope", label: "Scope of disclosure" },
+      { key: "complianceDisclosureScope", label: "Financial disclosure confirmation" },
       { key: "complianceDigitalAssets", label: "Digital assets" },
       {
         key: "complianceDigitalAssetsDetails",
         label: "Digital asset details",
       },
+      { key: "complianceBusinessOwnership", label: "Business ownership" },
       {
         key: "complianceCorporateRestrictions",
-        label: "Corporate restrictions",
+        label: "Business transfer restrictions",
       },
       {
         key: "complianceCorporateRestrictionsDetails",
-        label: "Corporate restriction details",
+        label: "Restriction details",
       },
-      { key: "complianceWorldwideScope", label: "Worldwide scope" },
+      { key: "complianceWorldwideScope", label: "Global assets & future interests" },
       { key: "complianceDataAccuracy", label: "Confirms the data is accurate" },
       {
         key: "finalDeclarationSignature",
-        label: "Signed the final declaration",
+        label: "Accuracy declaration confirmed",
       },
     ],
   },
