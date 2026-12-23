@@ -107,7 +107,7 @@ export function useLawyerChoice() {
       });
       if (data?.messageSent === false) {
         toast.warning(
-          `${lawyer.name} is now your solicitor, but your message couldn't be emailed. You can send it again from your solicitor's panel.`,
+          `${lawyer.name} is now your solicitor, but your message couldn't be emailed. Please contact them using the details in your confirmation email.`,
         );
       } else {
         toast.success(

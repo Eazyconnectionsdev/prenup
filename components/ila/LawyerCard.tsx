@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Building2, Check, Lock } from "lucide-react";
 import LawyerPhoto from "@/components/ila/LawyerPhoto";
 import { BLOCK_LABELS, type BlockReason } from "@/components/ila/useLawyerChoice";
@@ -21,6 +20,13 @@ function bannerFor(id: string) {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
   return BANNERS[h % BANNERS.length];
+}
+
+/** The lawyer's own website or profile page, as an absolute link (null if none). */
+export function lawyerWebsite(lawyer: { profileLink?: string | null; website?: string | null }) {
+  const raw = (lawyer.profileLink || lawyer.website || "").trim();
+  if (!raw) return null;
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 }
 
 export function profileHref(lawyerId: string) {
@@ -53,6 +59,7 @@ export default function LawyerCard({
 }) {
   const firm = lawyerFirmName(lawyer);
   const fee = describeFee(lawyer);
+  const websiteUrl = lawyerWebsite(lawyer);
   const blocked = block === "partner" || block === "partnersFirm";
   const specialisms = (lawyer.specialisations ?? []).slice(0, 2);
 
@@ -124,15 +131,19 @@ export default function LawyerCard({
             )}
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <Link
-              href={profileHref(lawyer._id)}
-              className={`rounded-[12px] border border-slate-200 bg-white px-3 py-2.5 text-center text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700 ${
-                readOnly && !selected ? "col-span-2" : ""
-              }`}
-            >
-              View
-            </Link>
+          <div className={`mt-4 grid gap-2.5 ${websiteUrl ? "grid-cols-2" : "grid-cols-1"}`}>
+            {websiteUrl ? (
+              <a
+                href={websiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`rounded-[12px] border border-slate-200 bg-white px-3 py-2.5 text-center text-sm font-semibold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700 ${
+                  readOnly && !selected ? "col-span-2" : ""
+                }`}
+              >
+                View
+              </a>
+            ) : null}
             {readOnly && !selected ? null : selected ? (
               <span className="flex items-center justify-center gap-1 rounded-[12px] bg-emerald-50 px-3 py-2.5 text-center text-xs font-semibold text-emerald-700">
                 <Check className="h-3.5 w-3.5" strokeWidth={3} />

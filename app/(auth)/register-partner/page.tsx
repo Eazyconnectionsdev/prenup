@@ -8,6 +8,7 @@ import { toast } from "react-toastify";
 
 import BrandLogo from "@/components/brand/BrandLogo";
 import AuthInput from "@/components/auth/AuthInput";
+import FieldError from "@/components/auth/FieldError";
 
 import { AppDispatch, RootState } from "@/store/store";
 import { acceptInvite, getInviteInfo } from "@/store/asyncThunk/authThunk";
@@ -15,6 +16,10 @@ import { setUserProfileData } from "@/store/slices/authSlice";
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import { isValidPhone, normalizePhone } from "@/lib/utils";
 import type { FormState, InviteData } from "@/types/auth/register-partner";
+
+type FieldName = "firstName" | "lastName" | "email" | "phone" | "password" | "confirmPassword" | "acceptedTerms";
+type FieldErrors = Partial<Record<FieldName, string>>;
+const FIELD_ORDER: FieldName[] = ["firstName", "lastName", "email", "phone", "password", "confirmPassword", "acceptedTerms"];
 
 export default function RegisterPartnerPage() {
   const router = useRouter();
@@ -41,6 +46,8 @@ export default function RegisterPartnerPage() {
   // The invited address already has an account: they sign in and accept
   // instead of registering a second one.
   const [accountExists, setAccountExists] = useState<boolean>(false);
+
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   const [form, setForm] = useState<FormState>({
     firstName: "",
@@ -98,6 +105,8 @@ export default function RegisterPartnerPage() {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
+    // A corrected field stops showing its error.
+    setFieldErrors((prev) => (prev[name as FieldName] ? { ...prev, [name]: undefined } : prev));
   };
 
   const onSubmit = async (
@@ -110,42 +119,20 @@ export default function RegisterPartnerPage() {
       return;
     }
 
-    if (!form.firstName.trim() || !form.lastName.trim()) {
-      toast.error("First and last name are required");
-      return;
-    }
-
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) {
-      toast.error("Enter a valid email address");
-      return;
-    }
-
-    if (!isValidPhone(form.phone)) {
-      toast.error("Enter a valid mobile number, e.g. +44 7700 900123");
-      return;
-    }
-
-    if (!form.password.trim()) {
-      toast.error("Password is required");
-      return;
-    }
-
-    if (form.password.length < 8) {
-      toast.error(
-        "Password must be at least 8 characters"
-      );
-      return;
-    }
-
-    if (form.password !== form.confirmPassword) {
-      toast.error("Passwords do not match");
-      return;
-    }
-
-    if (!form.acceptedTerms) {
-      toast.error(
-        "Please accept Terms & Conditions"
-      );
+    const problems: FieldErrors = {};
+    if (!form.firstName.trim()) problems.firstName = "First name is required";
+    if (!form.lastName.trim()) problems.lastName = "Last name is required";
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) problems.email = "Enter a valid email address";
+    if (!isValidPhone(form.phone)) problems.phone = "Enter a valid mobile number, e.g. +44 7700 900123";
+    if (!form.password.trim()) problems.password = "Password is required";
+    else if (form.password.length < 8) problems.password = "Password must be at least 8 characters";
+    if (!form.confirmPassword) problems.confirmPassword = "Please confirm your password";
+    else if (form.password !== form.confirmPassword) problems.confirmPassword = "Passwords do not match";
+    if (!form.acceptedTerms) problems.acceptedTerms = "Please accept the Terms & Conditions";
+    setFieldErrors(problems);
+    const firstProblem = FIELD_ORDER.find((name) => problems[name]);
+    if (firstProblem) {
+      document.getElementsByName(firstProblem)[0]?.focus();
       return;
     }
 
@@ -304,6 +291,7 @@ export default function RegisterPartnerPage() {
                     <AuthInput
                       label="Legal First Name"
                       name="firstName"
+                      error={fieldErrors.firstName}
                       value={form.firstName}
                       onChange={handleChange}
                       autoComplete="given-name"
@@ -326,6 +314,7 @@ export default function RegisterPartnerPage() {
                     <AuthInput
                       label="Legal Last Name"
                       name="lastName"
+                      error={fieldErrors.lastName}
                       value={form.lastName}
                       onChange={handleChange}
                       autoComplete="family-name"
@@ -340,6 +329,7 @@ export default function RegisterPartnerPage() {
                     label="Email"
                     type="email"
                     name="email"
+                    error={fieldErrors.email}
                     value={form.email}
                     onChange={handleChange}
                     autoComplete="email"
@@ -354,6 +344,7 @@ export default function RegisterPartnerPage() {
                     type="tel"
                     inputMode="tel"
                     name="phone"
+                    error={fieldErrors.phone}
                     value={form.phone}
                     onChange={handleChange}
                     autoComplete="tel"
@@ -367,6 +358,7 @@ export default function RegisterPartnerPage() {
                     label="Password"
                     password
                     name="password"
+                    error={fieldErrors.password}
                     value={form.password}
                     onChange={handleChange}
                     autoComplete="new-password"
@@ -380,6 +372,7 @@ export default function RegisterPartnerPage() {
                     label="Confirm Password"
                     password
                     name="confirmPassword"
+                    error={fieldErrors.confirmPassword}
                     value={form.confirmPassword}
                     onChange={handleChange}
                     autoComplete="new-password"
@@ -445,6 +438,7 @@ export default function RegisterPartnerPage() {
                         .
                       </span>
                     </label>
+                    <FieldError error={fieldErrors.acceptedTerms} />
                   </div>
                 </div>
 

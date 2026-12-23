@@ -1259,7 +1259,7 @@ export default function PrenupDashboard() {
               />
 
               {isLegalAdviceStage ? (
-                <LegalTeamCard myPre={myPre} partnerPre={partnerPre} />
+                <LegalTeamCard caseId={cases?.caseId ?? null} myPre={myPre} partnerPre={partnerPre} />
               ) : (
                 <CaseManagerCard
                   name={caseManagerName || undefined}

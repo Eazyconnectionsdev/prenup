@@ -1,10 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import IlaGateNotice from "@/components/ila/IlaGateNotice";
 import ChooseLawyerModal from "@/components/ila/ChooseLawyerModal";
-import ChosenLawyerPanel from "@/components/ila/ChosenLawyerPanel";
 import LawyerCard from "@/components/ila/LawyerCard";
 import { useLawyerChoice } from "@/components/ila/useLawyerChoice";
 
@@ -31,6 +31,14 @@ export default function LawyerSelectionView({
     choose,
   } = useLawyerChoice();
   const isPartnerView = viewer === "partner";
+  const router = useRouter();
+
+  // Once you have a solicitor this page has nothing left to do: the dashboard
+  // shows who you chose.
+  const chosenAlready = !isPartnerView && Boolean(myLawyerId);
+  useEffect(() => {
+    if (chosenAlready) router.replace("/dashboard");
+  }, [chosenAlready, router]);
 
   // Whose choice this page highlights
   const shownLawyer = isPartnerView ? partnerLawyer : myLawyer;
@@ -118,17 +126,8 @@ export default function LawyerSelectionView({
           </p>
         </div>
 
-        {/* Chosen: one solicitor, for good. Only the case manager can change it. */}
-        {!isPartnerView && myLawyerId ? (
-          myLawyer && caseId ? (
-            <ChosenLawyerPanel
-              lawyer={myLawyer}
-              caseId={caseId}
-              selectedAt={mine.selectedAt}
-            />
-          ) : (
-            <div className="h-56 animate-pulse rounded-2xl border border-[#E7E7F2] bg-white" />
-          )
+        {chosenAlready ? (
+          <div className="h-56 animate-pulse rounded-2xl border border-[#E7E7F2] bg-white" />
         ) : loading ? (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (

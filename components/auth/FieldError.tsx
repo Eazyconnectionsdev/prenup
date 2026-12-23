@@ -27,7 +27,7 @@ export default function FieldError({ error, id, className = "" }: Props) {
     <p
       id={id}
       role="alert"
-      className={`mt-1.5 flex items-center gap-1.5 text-[11px] leading-tight text-[#4B5563] font-medium whitespace-nowrap overflow-visible ${className}`}
+      className={`mt-1.5 flex items-center gap-1.5 text-[11px] leading-tight text-red-600 font-medium whitespace-nowrap overflow-visible ${className}`}
     >
       <svg
         className="w-4 h-4 flex-shrink-0"

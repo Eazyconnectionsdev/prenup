@@ -525,8 +525,10 @@ export function LawyerForm({
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       setValues((v) => ({ ...v, [key]: e.target.value }));
 
-  // A password is needed whenever the lawyer has no login yet.
-  const needsPassword = isEdit ? !record?.account : !savedId;
+  // A password is only needed to create a new lawyer. When editing, an admin
+  // never has to enter one: a lawyer without a login gets one only if a
+  // password is typed here or the welcome email is sent.
+  const needsPassword = !isEdit && !savedId;
   const loginEmail = values.workEmail.trim().toLowerCase();
   const invitation = record ? invitationInfo(record) : null;
   const selectedCompany = companies.find((c) => c.id === values.company);
@@ -1154,7 +1156,9 @@ export function LawyerForm({
                   hint={
                     needsPassword
                       ? "At least 8 characters. Stored encrypted, never emailed."
-                      : "Leave blank to keep the current password. Stored encrypted, never emailed."
+                      : isEdit && !record?.account
+                        ? "Optional. This lawyer has no portal login yet: type a password, or send the welcome email, to create one."
+                        : "Leave blank to keep the current password. Stored encrypted, never emailed."
                   }
                   hintId="lawyer-password-hint"
                 >
