@@ -30,7 +30,7 @@ export default function JointAssetsPage() {
   const dispatch = useDispatch<AppDispatch>();
   const caseId = useSelector((state: RootState) => state.auth.caseId);
 
-  const { canEdit } = useJointSectionStatus();
+  const { canEditJoint: canEdit } = useJointSectionStatus();
 
   const [saved, setSaved] = useState<Record<string, unknown> | undefined>();
   const [isSaving, setIsSaving] = useState(false);

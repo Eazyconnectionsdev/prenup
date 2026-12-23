@@ -771,6 +771,11 @@ export default function IncomeRevenueForm({
    */
   const onSaveAndExit = async () => {
     if (!exitHref) return;
+    // Read-only during review: leave without writing anything.
+    if (submitDisabled) {
+      router.push(exitHref);
+      return;
+    }
     try {
       await onSubmit?.(toPayload(getValues()));
       router.push(exitHref);
@@ -962,7 +967,8 @@ export default function IncomeRevenueForm({
 
         <form onSubmit={onContinue} noValidate className="space-y-6">
           {/* A disabled fieldset disables every control inside it, for read-only views. */}
-          <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-6 border-0 p-0">
+          {/* Read-only while the partner reviews or edits (submitDisabled). */}
+          <fieldset disabled={readOnly || submitDisabled} className="m-0 min-w-0 space-y-6 border-0 p-0">
             {/* ------------------------ Employment income ------------------------ */}
             <Section
               icon={<Briefcase className="h-5.5 w-5.5 text-white stroke-[2.2]" />}

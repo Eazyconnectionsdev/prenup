@@ -1084,7 +1084,7 @@ export default function MatrimonialAgreementPage() {
 
   // The joint section is read-only while the partner holds the pen or once
   // both partners have approved.
-  const { canEdit } = useJointSectionStatus();
+  const { canEditJoint: canEdit } = useJointSectionStatus();
 
   const [isLoading, setIsLoading] = useState(Boolean(caseId));
   const [isSubmitting, setIsSubmitting] = useState(false);

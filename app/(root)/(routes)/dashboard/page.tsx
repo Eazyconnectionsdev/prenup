@@ -307,6 +307,7 @@ function statusPill(status: string): { className: string; icon: ReactNode } {
         icon: <Send className={icon} aria-hidden="true" />,
       };
     case "Waiting for Partner":
+    case "Partner Reviewing":
       return {
         className: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
         icon: <Hourglass className={icon} aria-hidden="true" />,
@@ -504,13 +505,11 @@ export default function PrenupDashboard() {
       ? "in-progress"
       : "not-started";
 
-  // The joint questionnaire is the case owner's to fill in, and stays locked
-  // until their own questionnaire is complete. The partner only ever reads it,
-  // and only once there is something saved to read.
-  // It also waits for the partner to join: the joint forms name them.
+  // Both partners fill the joint questionnaire in, paid or not. It stays
+  // locked for each of them until their own questionnaire is complete, and
+  // until the partner has joined: the joint forms name them both.
   const jointWaitsForPartner = !hasP2Joined;
   const jointLocked = !isMyQuestComplete || jointWaitsForPartner;
-  const jointReadable = jointProgress !== "not-started";
 
   const areAll4SectionsComplete = isQuestionnaireComplete && isJointComplete;
 
@@ -625,13 +624,7 @@ export default function PrenupDashboard() {
   const STEP_STATUS: Record<StepId, string> = {
     questionnaire: statusText(myQuestProgress),
     partner_questionnaire: statusText(partnerQuestProgress),
-    joint_questionnaire: isUser2
-      ? jointReadable
-        ? statusText(jointProgress)
-        : "Waiting for Partner"
-      : jointLocked
-        ? "Locked"
-        : statusText(jointProgress),
+    joint_questionnaire: jointLocked ? "Locked" : statusText(jointProgress),
     final_review: reviewStatus(),
   };
 
@@ -687,9 +680,9 @@ export default function PrenupDashboard() {
         : "You can start the Joint Questionnaire once you have completed your My Questionnaire.";
     }
     if (isUser2) {
-      return isP1SentForReview
-        ? "Review the agreement and confirm it."
-        : "Your partner will complete the Joint Questionnaire and send the agreement for your review.";
+      if (isP1SentForReview) return "Review the agreement and confirm it.";
+      if (!isJointComplete) return "You can now complete the Joint Questionnaire with your partner.";
+      return "Your partner will send the agreement for your review.";
     }
     if (jointWaitsForPartner) {
       return "Waiting for your partner to join. The Joint Questionnaire opens once they have.";
@@ -780,20 +773,8 @@ export default function PrenupDashboard() {
       );
     }
 
+    // Both partners fill the joint questionnaire in, whoever paid for the case.
     if (step.id === "joint_questionnaire") {
-      if (isUser2) {
-        return jointReadable ? (
-          <button
-            onClick={go}
-            className={isJointComplete ? stepButtonDone : stepButtonMuted}
-          >
-            View
-          </button>
-        ) : (
-          lockedButton("p2-joint-initial")
-        );
-      }
-
       if (jointLocked) {
         return lockedButton(
           isMyQuestComplete ? "p1-joint-no-partner" : "p1-joint-initial",
@@ -853,7 +834,8 @@ export default function PrenupDashboard() {
     return null;
   }
 
-  // Only the case owner fills the joint questionnaire in; the partner reads it.
+  // Either partner may finish the joint forms, but only the case owner sends
+  // the agreement for review, so the "go review" popup is theirs.
   const celebration: PopupId | null =
     isJointComplete && isUser1
       ? "joint-quest-complete"
@@ -943,18 +925,14 @@ export default function PrenupDashboard() {
           </p>
           <p className="mt-2">
             <span className="font-medium text-[#1E1B3C]">What’s next?</span>{" "}
-            {isUser1
-              ? "You can now proceed to the Joint Questionnaire."
-              : "Your partner completes the Joint Questionnaire, then sends the agreement over for your review."}
+            You can now proceed to the Joint Questionnaire.
           </p>
         </>
       ),
-      action: isUser1
-        ? {
-            label: "Go to Joint Questionnaire",
-            onClick: () => router.push(STEP_TARGETS.joint_questionnaire),
-          }
-        : undefined,
+      action: {
+        label: "Go to Joint Questionnaire",
+        onClick: () => router.push(STEP_TARGETS.joint_questionnaire),
+      },
     },
     "joint-quest-complete": {
       tone: "success",
@@ -1207,7 +1185,11 @@ export default function PrenupDashboard() {
                     </div>
 
                     {(() => {
-                      const status = inReview ? "In Progress" : STEP_STATUS[step.id];
+                      const status = senderLocked
+                        ? "Partner Reviewing"
+                        : inReview
+                          ? "In Progress"
+                          : STEP_STATUS[step.id];
                       const pill = statusPill(status);
                       return (
                         <div className="hidden w-60 flex-shrink-0 flex-col items-start gap-1.5 md:flex">
