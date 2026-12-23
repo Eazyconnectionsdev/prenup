@@ -836,6 +836,10 @@ export default function PrenupDashboard() {
 
   // Either partner may finish the joint forms, but only the case owner sends
   // the agreement for review, so the "go review" popup is theirs.
+  // Each popup's "What's next?" only holds until that next step is done: once
+  // the agreement has gone for review (or further), a first visit from another
+  // browser must not tell the user to go back and do it.
+  const myQuestNextStepDone = isUser1 ? isJointComplete : isP1SentForReview;
   const celebration: PopupId | null =
     isJointComplete && isUser1 && !isP1SentForReview
       ? "joint-quest-complete"
