@@ -198,15 +198,18 @@ export default function LawyerQuestionnaireForm({
   const isPartnerView = viewer === "partner";
   const source = isPartnerView ? partner : mine;
 
-  const [data, setData] = useState<QuestionnaireData>(initialData);
+  // Prefill from whatever was submitted before, so the form can be revisited.
+  // Seeded on the first render too (the case is usually already loaded when
+  // the page opens), then kept in step whenever the saved answers change.
+  const savedResponses = source.responses as
+    Partial<QuestionnaireData> | undefined;
+  const [data, setData] = useState<QuestionnaireData>(() => ({
+    ...initialData,
+    ...(savedResponses ?? {}),
+  }));
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Prefill from whatever was submitted before, so the form can be revisited.
-  // Adjusted during render rather than in an effect, so the first paint
-  // already shows the saved answers.
-  const savedResponses = source.responses as
-    Partial<QuestionnaireData> | undefined;
   const [lastSaved, setLastSaved] = useState(savedResponses);
   if (savedResponses !== lastSaved) {
     setLastSaved(savedResponses);
@@ -215,6 +218,16 @@ export default function LawyerQuestionnaireForm({
     }
   }
 
+  // Each partner's slot is their own: once this party's questionnaire is in
+  // (or the backend has locked it) their form is read-only with no Submit.
+  // The other partner's submission has no bearing on it.
+  const alreadySubmitted =
+    !isPartnerView && Boolean(source.submitted || source.locked || submitted);
+  const readOnly = isPartnerView || alreadySubmitted;
+  const submittedOn = source.submittedAt
+    ? new Date(source.submittedAt as string).toLocaleDateString("en-GB")
+    : null;
+
   const set = <K extends keyof QuestionnaireData>(
     key: K,
     value: QuestionnaireData[K],
@@ -222,7 +235,7 @@ export default function LawyerQuestionnaireForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!caseId) return;
+    if (!caseId || readOnly) return;
 
     try {
       setSaving(true);
@@ -288,16 +301,24 @@ export default function LawyerQuestionnaireForm({
           : "Pre-Lawyer Questionnaire"
       }
       stepLabel="Independent legal advice"
-      readOnly={isPartnerView}
+      readOnly={readOnly}
       icon={<ClipboardList className="h-5 w-5" />}
       description={
         isPartnerView
           ? "Your partner's answers ahead of their independent legal advice. This is read-only; only they can change it."
-          : "Please complete this questionnaire before meeting with your independent solicitor. Your answers will help your solicitor understand your circumstances and provide tailored legal advice."
+          : alreadySubmitted
+            ? "You have submitted your questionnaire. Your answers are shown below for reference and have been shared with your independent solicitor."
+            : "Please complete this questionnaire before meeting with your independent solicitor. Your answers will help your solicitor understand your circumstances and provide tailored legal advice."
       }
     >
+      {alreadySubmitted && (
+        <Notice tone="info">
+          Completed{submittedOn ? ` on ${submittedOn}` : ""}. Your
+          questionnaire has been submitted and is now read-only.
+        </Notice>
+      )}
       <form onSubmit={handleSubmit} noValidate>
-        <fieldset disabled={isPartnerView} className="m-0 min-w-0 border-0 p-0">
+        <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0">
           {/* ================= SECTION 1 ================= */}
           <PartHeader first icon={<ShieldCheck className="h-5 w-5" />}>
             Section 1: Personal Choice, Independence & Professional Guidance
@@ -909,10 +930,10 @@ export default function LawyerQuestionnaireForm({
             description="Your solicitor relies on these answers when advising you."
             checked={data.finalDeclarationSignature}
             onChange={(e) => set("finalDeclarationSignature", e.target.checked)}
-            readOnly={isPartnerView}
+            readOnly={readOnly}
           />
 
-          {!isPartnerView && (
+          {!readOnly && (
             <SubmitBar
               isSaving={saving}
               label="Submit questionnaire"
@@ -923,12 +944,6 @@ export default function LawyerQuestionnaireForm({
         </fieldset>
       </form>
 
-      {submitted && !isPartnerView && (
-        <Notice tone="info">
-          Your questionnaire has been saved and shared with your independent
-          solicitor.
-        </Notice>
-      )}
     </FormShell>
   );
 }
