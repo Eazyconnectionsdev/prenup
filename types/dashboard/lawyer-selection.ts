@@ -3,10 +3,40 @@ export interface LawyerOption {
   _id: string;
   externalId?: string;
   name: string;
+  jobTitle?: string | null;
   priceText?: string | null;
   avatarUrl?: string | null;
+  /** Set when there is a photo; load it from /cases/:id/lawyers/:lawyerId/photo. */
+  photoKey?: string | null;
   status?: "available" | "unavailable" | "archived" | null;
-  company?: { _id?: string; name?: string } | string | null;
+  company?: { _id?: string; name?: string; vatStatus?: string | null } | string | null;
+  // Public profile
+  biography?: string | null;
+  totalExperienceYears?: number | null;
+  familyLawExperienceYears?: number | null;
+  prenupExperienceYears?: number | null;
+  specialisations?: string[] | null;
+  languages?: string | null;
+  consultationMethods?: string[] | null;
+  // Fees
+  hourlyFee?: number | null;
+  feeBasis?: string | null;
+  feeIncludesVat?: boolean | null;
+  vatTreatment?: string | null;
+  vatOverride?: string | null;
+  initialConsultation?: string | null;
+  initialConsultationFee?: number | null;
+  consultationDurationMinutes?: number | null;
+  additionalFeeInfo?: string | null;
+  // Who the client contacts once they have chosen this lawyer
+  clientContactFirstName?: string | null;
+  clientContactLastName?: string | null;
+  clientContactJobTitle?: string | null;
+  clientContactEmail?: string | null;
+  clientContactPhone?: string | null;
+  clientContactPreferredMethod?: string | null;
+  clientContactAvailability?: string | null;
+  clientContactInstructions?: string | null;
   publicEmail?: string | null;
   publicPhone?: string | null;
   website?: string | null;

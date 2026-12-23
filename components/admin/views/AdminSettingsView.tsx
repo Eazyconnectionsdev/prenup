@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Axios from "@/lib/ApiConfig";
+import { toast } from "react-toastify";
+import { getErrorMessage } from "@/lib/api/http-error";
 import {
   ChevronDown,
   ChevronUp,
@@ -31,6 +33,7 @@ import {
   invitationInfo,
 } from "./LawyerForm";
 import { createdByLabel, formatDate } from "./AdminFormKit";
+import { COMPANY_VAT_STATUSES, describeFee } from "@/lib/lawyerFees";
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -401,7 +404,10 @@ function CompanyCard({
             <Detail label="Company Type">{record.companyType}</Detail>
             <Detail label="Status">{inactive ? "Inactive" : "Active"}</Detail>
             <Detail label="Registration Number">{record.companyNumber}</Detail>
-            <Detail label="VAT Number">{record.vatNumber}</Detail>
+            <Detail label="VAT Registration Status">
+              {COMPANY_VAT_STATUSES.find((v) => v.value === record.vatStatus)?.label ?? "Not set"}
+            </Detail>
+            {record.vatStatus === "registered" && <Detail label="VAT Number">{record.vatNumber}</Detail>}
             <Detail label="Regulatory Body">{record.regulatoryBody}</Detail>
             <Detail label="Regulatory Registration Number">{record.regulatoryNumber}</Detail>
             <Detail label="Website">
@@ -587,7 +593,20 @@ function LawyerCard({
             <Detail label="Work Email">{workEmail}</Detail>
             <Detail label="Work Phone">{workPhone}</Detail>
             <Detail label="Mobile">{record.mobilePhone}</Detail>
-            <Detail label="Fee Shown to Clients">{record.priceText || "Standard Rate"}</Detail>
+            <Detail label="Legal Advice Fee">
+              {describeFee(record)?.sentence ??
+                record.priceText ??
+                "Not set"}
+            </Detail>
+            <Detail label="Client Contact">
+              {[
+                [record.clientContactFirstName, record.clientContactLastName].filter(Boolean).join(" "),
+                record.clientContactEmail,
+                record.clientContactPhone,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Detail>
             <Detail label="Login Email">{record.account?.email ?? "No login account yet"}</Detail>
             <Detail label="Account Status">
               {record.account ? (record.account.active ? "Active" : "Inactive (cannot sign in)") : "—"}
@@ -620,6 +639,11 @@ function LawyerCard({
 function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<{ name: string; email: string } | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const successRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (created) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [created]);
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -637,6 +661,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
       setSaving(true);
       await Axios.post("/admin/case-managers", form);
       setCreated({ name: `${form.firstName} ${form.lastName}`.trim(), email: form.email });
+      setFormKey((k) => k + 1);
       setForm({ firstName: "", lastName: "", email: "", password: "", phone: "", primaryJurisdiction: ["England", "Wales", "Scotland"] });
       onCreated();
     } catch (err: any) {
@@ -650,7 +675,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
   return (
     <div className="space-y-4">
       {created && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div ref={successRef} className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-emerald-900">
             <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
               <Check className="w-4 h-4 text-emerald-600" />
@@ -685,7 +710,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
           {/* Login credentials */}
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-3">
@@ -841,6 +866,65 @@ function CaseManagerCard({
   );
   const [saving, setSaving] = useState(false);
 
+  // Editing the account itself: name, login email, phone and a new password.
+  const blankDetails = () => ({
+    firstName: cm.firstName || "",
+    lastName: cm.lastName || "",
+    email: cm.email || "",
+    phone: cm.phone || "",
+    password: "",
+  });
+  const [editing, setEditing] = useState(false);
+  const [details, setDetails] = useState(blankDetails);
+  const [savingDetails, setSavingDetails] = useState(false);
+
+  const startEditing = () => {
+    setDetails(blankDetails());
+    setEditing(true);
+  };
+
+  const handleSaveDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!details.firstName.trim()) {
+      toast.error("First name cannot be empty.");
+      return;
+    }
+    if (!details.email.trim()) {
+      toast.error("Login email cannot be empty.");
+      return;
+    }
+    if (details.password && details.password.length < 8) {
+      toast.error("The new password must be at least 8 characters.");
+      return;
+    }
+    // Only what changed is sent.
+    const body: Record<string, string> = {};
+    if (details.firstName.trim() !== (cm.firstName || "")) body.firstName = details.firstName.trim();
+    if (details.lastName.trim() !== (cm.lastName || "")) body.lastName = details.lastName.trim();
+    if (details.email.trim().toLowerCase() !== (cm.email || "").toLowerCase()) body.email = details.email.trim();
+    if (details.phone.trim() !== (cm.phone || "")) body.phone = details.phone.trim();
+    if (details.password) body.password = details.password;
+    if (!Object.keys(body).length) {
+      setEditing(false);
+      return;
+    }
+    try {
+      setSavingDetails(true);
+      await Axios.patch(`/admin/case-managers/${cm._id}`, body);
+      toast.success(
+        body.password
+          ? "Case manager updated, including their password."
+          : "Case manager updated.",
+      );
+      setEditing(false);
+      onRefresh();
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to update the case manager."));
+    } finally {
+      setSavingDetails(false);
+    }
+  };
+
   const toggleJurisdiction = (j: Jurisdiction) => {
     setSelectedJurisdictions((prev) =>
       prev.includes(j) ? prev.filter((x) => x !== j) : [...prev, j]
@@ -878,7 +962,17 @@ function CaseManagerCard({
   return (
     <div className="border border-slate-200 rounded-xl p-4 bg-white shadow-2xs">
       {/* Top row: avatar + info */}
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex items-center gap-3 mb-4 relative">
+        {!editing && (
+          <button
+            type="button"
+            onClick={startEditing}
+            className="absolute right-0 top-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:border-sky-400 hover:text-sky-700 cursor-pointer"
+          >
+            <Pencil className="w-3 h-3" />
+            Edit details
+          </button>
+        )}
         <div className="w-10 h-10 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center shrink-0">
           {(cm.firstName?.[0] || "C") + (cm.lastName?.[0] || "M")}
         </div>
@@ -887,6 +981,7 @@ function CaseManagerCard({
             {cm.firstName} {cm.lastName}
           </h4>
           <p className="text-xs text-slate-500">{cm.email}</p>
+          {cm.phone && <p className="text-xs text-slate-500">{cm.phone}</p>}
           <div className="flex items-center gap-2 mt-1">
             <span className="text-[10px] font-semibold text-slate-500">Current Jurisdiction:</span>
             <span className="text-[10px] font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full">
@@ -895,6 +990,74 @@ function CaseManagerCard({
           </div>
         </div>
       </div>
+
+      {editing && (
+        <form
+          onSubmit={handleSaveDetails}
+          className="mb-4 rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-3"
+        >
+          <p className="text-[11px] font-bold text-sky-900 uppercase tracking-wide">Edit case manager</p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {(
+              [
+                ["firstName", "First name", "text", true],
+                ["lastName", "Last name", "text", false],
+                ["email", "Login email", "email", true],
+                ["phone", "Phone number", "text", false],
+              ] as const
+            ).map(([key, label, type, required]) => (
+              <label key={key} className="block">
+                <span className="text-[11px] font-bold text-slate-700 block mb-1">
+                  {label} {required && <span className="text-red-500">*</span>}
+                </span>
+                <input
+                  type={type}
+                  required={required}
+                  value={details[key]}
+                  onChange={(e) => setDetails((d) => ({ ...d, [key]: e.target.value }))}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
+                />
+              </label>
+            ))}
+            <label className="block md:col-span-2">
+              <span className="text-[11px] font-bold text-slate-700 block mb-1">
+                New password <span className="font-normal text-slate-500">(leave empty to keep the current one; min 8 characters)</span>
+              </span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                value={details.password}
+                onChange={(e) => setDetails((d) => ({ ...d, password: e.target.value }))}
+                placeholder="••••••••"
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
+              />
+            </label>
+          </div>
+          {details.email.trim().toLowerCase() !== (cm.email || "").toLowerCase() && (
+            <p className="text-[11px] text-amber-700">
+              They will sign in with the new email from now on.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              disabled={savingDetails}
+              className="px-4 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingDetails}
+              className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {savingDetails ? "Saving..." : "Save details"}
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Jurisdiction multi-select checkboxes */}
       <div className="mb-3">
@@ -1038,6 +1201,7 @@ function Section2LawyerManagement() {
     name: c.name,
     reference: c.record.companyNumber,
     inactive: c.record.status === "inactive",
+    vatStatus: c.record.vatStatus,
   }));
 
   const TABS: { id: Section2View; label: string; icon: React.ReactNode; count?: number }[] = [

@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "@/store/store";
 import { toast } from "react-toastify";
-import { AlertTriangle, UserMinus, UserX } from "lucide-react";
+import { AlertTriangle, UserX } from "lucide-react";
 
 import Axios from "@/lib/ApiConfig";
 import { getErrorMessage } from "@/lib/getErrorMessage";
@@ -35,7 +37,7 @@ type InviteeAccount = {
   blockers: { code: string; message: string; reasons?: string[]; cases?: string[] }[];
 };
 
-type Action = "remove" | "approve" | "reject" | "delete-account";
+type Action = "approve" | "reject" | "delete-account";
 
 type Props = {
   caseId: string;
@@ -52,13 +54,22 @@ type Props = {
 // Stages before the joint work starts: removing a partner here changes nothing else.
 const EARLY_STAGES = ["NOT_PAID", "DRAFT"];
 
+// Before the case manager approves the case: a case manager may still remove
+// or delete the partner. After approval only an admin can (same rule as the API).
+const BEFORE_CM_APPROVAL = ["NOT_PAID", "DRAFT", "COUPLE_SUBMITTED"];
+
+const idOf = (v: any): string =>
+  v && typeof v === "object" ? String(v._id ?? v.id ?? "") : v ? String(v) : "";
+
 const prettyStage = (s?: string) => (s ? s.replace(/_/g, " ").toLowerCase() : "");
 
 // Case Manager / Admin controls for the partner link on a case:
 //  - remove a partner who has joined, so the owner can invite again (the
-//    partner's account is kept, only the link is cut);
-//  - delete the invited partner's account when it already exists and stops
-//    them joining through the invitation, then email a fresh invitation;
+//    partner's account is kept, only the link is cut). Admins only: a case
+//    manager deletes the account instead;
+//  - delete the invited partner's account (joined or not): it is deactivated,
+//    the partner unlinked and the invitation withdrawn, so the owner can
+//    invite again;
 //  - decide a link that was held because the invited person already has a
 //    case with data or a payment (nothing is merged or deleted either way).
 export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhenActionNeeded }: Props) {
@@ -67,8 +78,8 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
   const [confirming, setConfirming] = useState<Action | null>(null);
   const [note, setNote] = useState("");
   const [typedEmail, setTypedEmail] = useState("");
-  const [resend, setResend] = useState(true);
   const [busy, setBusy] = useState(false);
+  const currentUser = useSelector((state: RootState) => state.auth?.user) as any;
 
   const partner = caseData?.invitedUser;
   const partnerName =
@@ -78,6 +89,28 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
 
   const stage: string | undefined = caseData?.workflowStatus;
   const lateStage = !!stage && !EARLY_STAGES.includes(stage);
+
+  // A case manager acts only on a case that is theirs (or not yet assigned),
+  // and removes the partner only until they approve the case.
+  const isCaseManager = currentUser?.role === "case_manager";
+  const assignedId = idOf(caseData?.assignedCaseManager);
+  const otherManagersCase =
+    isCaseManager && !!assignedId && assignedId !== idOf(currentUser?._id ?? currentUser?.id);
+  const approvedByManager =
+    Boolean(caseData?.cmApproved || caseData?.approval?.caseManagerApproved) ||
+    (!!stage && !BEFORE_CM_APPROVAL.includes(stage));
+  const removalBlocked = !isCaseManager
+    ? null
+    : otherManagersCase
+      ? "This case is assigned to another case manager. Only they or an admin can change the partner."
+      : approvedByManager
+        ? "This case has been approved, so only an admin can remove or delete the partner now."
+        : null;
+  const blockedNote = removalBlocked && (
+    <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+      {removalBlocked}
+    </p>
+  );
 
   const loadInvite = useCallback(async () => {
     try {
@@ -105,40 +138,24 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
     setConfirming(null);
     setNote("");
     setTypedEmail("");
-    setResend(true);
   };
 
   const run = async (action: Action) => {
     setBusy(true);
     try {
-      if (action === "remove") {
-        const { data } = await Axios.delete(`/cases/${caseId}/partner`, {
-          data: { reason: note.trim() || undefined },
-        });
-        toast.success(
-          data?.returnedToDraft
-            ? "Partner removed and the case returned to Draft. The case owner can invite a partner again."
-            : "Partner removed. The case owner can invite a partner again.",
-        );
-      } else if (action === "delete-account") {
+      if (action === "delete-account") {
         const { data } = await Axios.delete(`/cases/${caseId}/invitee-account`, {
           data: {
             confirmEmail: typedEmail.trim(),
             reason: note.trim() || undefined,
-            resendInvite: resend,
+            resendInvite: false,
           },
         });
-        if (data?.inviteError) {
-          toast.warn(
-            "Account deleted, but the fresh invitation could not be sent. The case owner can invite them again.",
-          );
-        } else {
-          toast.success(
-            data?.inviteSent
-              ? `Account deleted. A fresh invitation was emailed to ${account?.email ?? "the partner"}.`
-              : "Account deleted. The case owner can invite the partner again.",
-          );
-        }
+        toast.success(
+          data?.wasLinked && lateStage
+            ? "Account deleted and the case returned to Draft. The case owner can invite a partner again."
+            : "Account deleted. The case owner can invite a partner again.",
+        );
       } else {
         await Axios.post(`/cases/${caseId}/invite/resolve`, {
           action: action === "approve" ? "APPROVE" : "REJECT",
@@ -167,8 +184,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
     <div className="mt-4 space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-900">
       <p>
         This <strong>deletes the account</strong> of <strong>{accountLabel}</strong>. They will no
-        longer be able to sign in with it, and the email address is freed so they can register again
-        through a new invitation link.
+        longer be able to sign in with it, and the email address is freed so they can register again.
       </p>
       <ul className="list-disc space-y-1 pl-5">
         {account.joined && (
@@ -183,6 +199,10 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
           is never reused.
         </li>
         <li>The account record is kept for the audit trail; it is deactivated, not erased.</li>
+        <li>
+          The invitation is withdrawn, so the case owner sees no partner or pending invite and can
+          invite a partner again.
+        </li>
       </ul>
 
       <label className="block">
@@ -207,19 +227,6 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
         className="w-full rounded border border-red-300 bg-white px-3 py-2 text-xs text-slate-800"
         rows={2}
       />
-
-      <label className="flex items-start gap-2">
-        <input
-          type="checkbox"
-          checked={resend}
-          onChange={(e) => setResend(e.target.checked)}
-          className="mt-0.5 accent-red-600"
-        />
-        <span>
-          <span className="font-semibold">Email a fresh invitation now.</span> They get a link to
-          register and join this case.
-        </span>
-      </label>
 
       <div className="flex gap-2">
         <button
@@ -336,6 +343,10 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
                     </button>
                   </div>
                 </div>
+              ) : otherManagersCase ? (
+                <p className="pt-1 text-xs text-amber-900">
+                  This case is assigned to another case manager. Only they or an admin can decide the link.
+                </p>
               ) : (
                 <div className="flex gap-2 pt-1">
                   <button
@@ -367,11 +378,11 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
               <p className="text-xs text-slate-500">
                 {accountLabel}. They have not joined this case yet. Their invitation asks them to
                 sign in and accept. If they should register as a new person instead, delete the
-                account and they will get a fresh registration link.
+                account; the case owner can then invite them again.
               </p>
             </div>
 
-            {account.deletable && confirming !== "delete-account" && (
+            {!removalBlocked && account.deletable && confirming !== "delete-account" && (
               <button
                 type="button"
                 onClick={() => setConfirming("delete-account")}
@@ -382,8 +393,8 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
               </button>
             )}
           </div>
-          {blockerList}
-          {confirming === "delete-account" && deleteAccountForm}
+          {removalBlocked ? blockedNote : blockerList}
+          {!removalBlocked && confirming === "delete-account" && deleteAccountForm}
         </div>
       )}
 
@@ -400,16 +411,10 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
               </p>
             </div>
 
-            {confirming !== "remove" && confirming !== "delete-account" && (
+            {!removalBlocked && confirming !== "delete-account" && (
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirming("remove")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
-                >
-                  <UserMinus className="h-3.5 w-3.5" />
-                  Remove partner
-                </button>
+                {/* Admins and case managers alike delete the account, which
+                    unlinks the partner too; there is no separate "remove". */}
                 {account?.deletable && (
                   <button
                     type="button"
@@ -424,52 +429,7 @@ export default function PartnerLinkPanel({ caseId, caseData, onChanged, onlyWhen
             )}
           </div>
 
-          {confirming !== "delete-account" && blockerList}
-
-          {confirming === "remove" && (
-            <div className="mt-4 space-y-2 rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-900">
-              <p>
-                This unlinks <strong>{partnerName}</strong> from the case and clears
-                the answers they entered (a backup snapshot is kept). Their
-                account is <strong>not</strong> deleted, and the case owner can
-                invite a partner again.
-              </p>
-              {lateStage && (
-                <p className="rounded border border-red-300 bg-white/70 p-2">
-                  <strong>This case is at the &ldquo;{prettyStage(stage)}&rdquo; stage.</strong> Removing
-                  the partner returns it to <strong>Draft</strong>: the joint answers, approvals, locks
-                  and lawyer assignments are cleared. The owner&apos;s own answers, the payment and the
-                  Case ID are kept.
-                </p>
-              )}
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                maxLength={500}
-                placeholder="Reason (optional, recorded in the audit log)"
-                className="w-full rounded border border-red-300 bg-white px-3 py-2 text-xs text-slate-800"
-                rows={2}
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => run("remove")}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                >
-                  {busy ? "Removing..." : "Yes, remove partner"}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={close}
-                  className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
+          {removalBlocked ? blockedNote : confirming !== "delete-account" && blockerList}
 
           {confirming === "delete-account" && deleteAccountForm}
         </div>

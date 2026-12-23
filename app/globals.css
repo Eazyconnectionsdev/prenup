@@ -266,3 +266,14 @@
   background: #16a34a;
   opacity: 1;
 }
+
+/* Required or invalid fields turn red once the user has left them or pressed
+   submit (the browser's :user-invalid), so every missing field shows at once,
+   not only the first one the browser points at. */
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+  border-color: #ef4444 !important;
+  background-color: #fef2f2;
+  box-shadow: 0 0 0 1px #ef4444;
+}

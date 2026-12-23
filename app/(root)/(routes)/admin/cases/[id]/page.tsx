@@ -59,20 +59,6 @@ export default function AdminCaseDetailPage() {
     }
   }, [caseId]);
 
-  const handleFormsSave = async (updatedData?: any) => {
-    try {
-      if (updatedData) {
-        await Axios.put(`/case-manager/${caseId}`, updatedData);
-      }
-
-      await loadCase(true);
-      setIsCmEditing(false);
-    } catch (err) {
-      console.error("Forms save failed:", err);
-      throw err;
-    }
-  };
-
   const tabs = [
     {
       id: "overview",
@@ -172,7 +158,8 @@ export default function AdminCaseDetailPage() {
         </div>
       </div>
 
-      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={() => loadCase(true)} onlyWhenActionNeeded />
+      {/* An admin can remove or delete Partner 2 at any stage. */}
+      <PartnerLinkPanel caseId={caseId} caseData={caseData} onChanged={() => loadCase(true)} />
 
       {/* Tabs Container */}
       <div className="bg-white border rounded-xl overflow-hidden">

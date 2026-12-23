@@ -539,6 +539,14 @@ export default function ServiceSelector({
           agreementType,
           residesInUK: Boolean(confirmed.residency),
           understandsService: Boolean(confirmed.final),
+          // Kept with the case: a paid case whose ceremony is this close is
+          // made High priority and its case manager is told.
+          ...(asksDate && dateEntered
+            ? {
+                ceremonyDate,
+                ceremonyTimingAcknowledged: needsAcknowledgement && timingAcknowledged,
+              }
+            : {}),
         }),
       ).unwrap();
 

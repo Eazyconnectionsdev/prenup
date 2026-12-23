@@ -35,6 +35,8 @@ const rowButtonMuted = `${rowButtonBase} bg-[#F1F1F6] text-[#9494AA] hover:bg-[#
  * the place of "Your Prenup Journey" at this stage and follows the same
  * shape, so the dashboard reads the same way throughout.
  */
+const LAWYER_STEPS = new Set(["my-lawyer", "partner-lawyer"]);
+
 export default function LegalAdviceJourney({
   myPre,
   partnerPre,
@@ -165,6 +167,9 @@ export default function LegalAdviceJourney({
                 >
                   {step.cta}
                 </button>
+              ) : step.done && LAWYER_STEPS.has(step.id) ? (
+                // Your solicitor is shown in "Your Legal Team"; nothing to open.
+                <span className={`${rowButtonDone} cursor-default hover:bg-[#DCFCE7]`}>{step.cta}</span>
               ) : (
                 <button
                   type="button"

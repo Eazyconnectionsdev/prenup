@@ -148,7 +148,7 @@ export default function SignUpPageStatic() {
                   </div>
                   <div>
                     <AuthInput
-                      label="Legal Middle Name"
+                      label="Legal Middle Name (optional)"
                       autoComplete="additional-name"
                       placeholder="Middle Name"
                       error={errors.middleName}
@@ -182,11 +182,11 @@ export default function SignUpPageStatic() {
 
                 <div>
                   <AuthInput
-                    label="Phone"
+                    label="Mobile number (optional)"
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
-                    placeholder="Enter your phone"
+                    placeholder="e.g. +44 7700 900123"
                     error={errors.phone}
                     className={inputStyle}
                     {...register("phone")}

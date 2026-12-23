@@ -837,9 +837,9 @@ export default function PrenupDashboard() {
   // Either partner may finish the joint forms, but only the case owner sends
   // the agreement for review, so the "go review" popup is theirs.
   const celebration: PopupId | null =
-    isJointComplete && isUser1
+    isJointComplete && isUser1 && !isP1SentForReview
       ? "joint-quest-complete"
-      : isMyQuestComplete
+      : isMyQuestComplete && !myQuestNextStepDone
         ? "my-quest-complete"
         : null;
 
@@ -1020,7 +1020,7 @@ export default function PrenupDashboard() {
         {/* Until the case is paid for, what to buy and what it unlocks stand
             in for the progress cards and the journey. */}
         {!isPaymentDone && (
-          <PurchasePrompt agreementType={cases?.agreementType} />
+          <PurchasePrompt />
         )}
 
         {isPaymentDone && !isBothCompleted && (
@@ -1237,7 +1237,7 @@ export default function PrenupDashboard() {
               />
 
               {isLegalAdviceStage ? (
-                <LegalTeamCard myPre={myPre} partnerPre={partnerPre} />
+                <LegalTeamCard caseId={cases?.caseId ?? null} myPre={myPre} partnerPre={partnerPre} />
               ) : (
                 <CaseManagerCard
                   name={caseManagerName || undefined}

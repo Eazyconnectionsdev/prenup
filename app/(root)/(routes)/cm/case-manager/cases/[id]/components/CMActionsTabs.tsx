@@ -25,6 +25,8 @@ import Axios from "@/lib/ApiConfig";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
 import LawyerMessageBox from "@/components/ila/LawyerMessageBox";
+import CaseDocuments from "@/components/caseShared/CaseDocuments";
+import { ALLOWED_FILE_EXTENSIONS, UPLOAD_TIMEOUT_MS, fileProblem } from "@/components/admin/views/AdminFormKit";
 import {
   CheckCircle2,
   UserCheck,
@@ -35,6 +37,7 @@ import {
   X,
   FileCheck2,
   AlertCircle,
+  Mail,
 } from "lucide-react";
 import type { Props } from "@/types/case-detail/tabs/cm-actions-tabs";
 
@@ -56,7 +59,15 @@ interface FileUploadProps {
 function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadProps) {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
-    const selected = Array.from(e.target.files);
+    const selected = Array.from(e.target.files).filter((file) => {
+      const problem = fileProblem(file);
+      if (problem) toast.error(`${file.name}: ${problem}`);
+      return !problem;
+    });
+    if (selected.length === 0) {
+      e.target.value = "";
+      return;
+    }
     if (multiple) {
       onChange([...files, ...selected]);
     } else {
@@ -75,6 +86,7 @@ function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadPro
         type="file"
         id={id}
         multiple={multiple}
+        accept={ALLOWED_FILE_EXTENSIONS.join(",")}
         onChange={handleFileChange}
         className="hidden"
       />
@@ -128,6 +140,7 @@ function FancyFileUpload({ id, files, onChange, multiple = true }: FileUploadPro
 export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const caseId = caseData?._id;
   const [loading, setLoading] = useState(false);
+  const [documentsVersion, setDocumentsVersion] = useState(0);
   // A ref, not state: it stops a second click in the same moment, before
   // `loading` has re-rendered the buttons as disabled.
   const decisionInFlight = useRef(false);
@@ -180,6 +193,9 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   // Full actions (Case Review & Decision, Case Manager Notes) are only unlocked
   // once the case is assigned to the current case manager (or admin), and
   // partner is invited & final review is accepted.
+  // Once a case is assigned, only that case manager (or an admin) can change it.
+  const assignedToSomeoneElse = isCaseAssigned && !isAssignedToMe && !isAdmin;
+
   const canPerformFullActions =
     isPartnerInvited &&
     isFinalReviewAccepted &&
@@ -201,6 +217,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const alreadyAssigned = Boolean(caseData?.assignedCaseManager);
   const canAssign = !alreadyAssigned || isAdmin;
 
+  // 3. Ask both partners, by email, to confirm their information. Their
+  // replies reach the case manager, who uploads them below as confirmation
+  // documents.
+  const [confirmMessage, setConfirmMessage] = useState("");
+  const [requestingConfirmation, setRequestingConfirmation] = useState(false);
+  const lastConfirmationRequest = caseData?.coupleApprovalRequestedAt;
+
   // 3. Return To Draft -- a separate note for each partner
   const [draftNoteP1, setDraftNoteP1] = useState("");
   const [draftNoteP2, setDraftNoteP2] = useState("");
@@ -212,6 +235,7 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const [p1Notes, setP1Notes] = useState("");
   const [p2Notes, setP2Notes] = useState("");
   const isApproved = Boolean(caseData?.cmApproved);
+
 
   // 5. Change a partner's lawyer (after approval, while the lawyers work)
   const LAWYER_CHANGE_STAGES = [
@@ -256,6 +280,23 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const p2Name = caseData?.invitedUser
     ? `${caseData.invitedUser.firstName || ""} ${caseData.invitedUser.lastName || ""}`.trim() || "Secondary Applicant"
     : "Secondary Applicant";
+
+  // A case is approved on each partner's confirmation document, so one must be
+  // on file for both, or chosen here, before Approve is offered. The API
+  // refuses an approval without them too.
+  const p1OnFile = Boolean(caseData?.p1Confirmed);
+  const p2OnFile = Boolean(caseData?.p2Confirmed);
+  const missingConfirmations = [
+    !p1OnFile && p1Files.length === 0 ? `${p1Name} (Partner 1)` : null,
+    !p2OnFile && p2Files.length === 0 ? `${p2Name} (Partner 2)` : null,
+  ].filter(Boolean) as string[];
+  const confirmationsHint = missingConfirmations.length
+    ? `Upload the confirmation document for ${missingConfirmations.join(" and ")} to approve the case.`
+    : null;
+  const onFileNote = (at: unknown) =>
+    `A confirmation document is already on file${
+      at ? ` (uploaded ${new Date(String(at)).toLocaleDateString()})` : ""
+    }. Add another if needed.`;
 
   const loadCaseManagers = async () => {
     try {
@@ -359,6 +400,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
     }
   };
 
+  const uploadFile = async (to: "p1-confirmation" | "p2-confirmation" | "documents", file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    await Axios.post(`/case-manager/${caseId}/${to}`, form, { timeout: UPLOAD_TIMEOUT_MS });
+    setDocumentsVersion((v) => v + 1);
+  };
+
   // ── 3. Return to Draft ────────────────────────────────────────────────────────
   const handleReturnToDraft = async () => {
     if (draftNoteP1.trim().length < 5 && draftNoteP2.trim().length < 5) {
@@ -369,19 +417,17 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
     decisionInFlight.current = true;
     try {
       setLoading(true);
+      // Attachments first: once the case is back with the couple, the case
+      // manager can no longer add to it.
+      for (const file of draftFiles) {
+        await uploadFile("documents", file);
+        setDraftFiles((files) => files.filter((f) => f !== file));
+      }
+
       await Axios.post(`/case-manager/${caseId}/return-draft`, {
         p1Note: draftNoteP1.trim(),
         p2Note: draftNoteP2.trim(),
       });
-
-      // Upload supporting attachments
-      for (const file of draftFiles) {
-        const docData = new FormData();
-        docData.append("file", file);
-        await Axios.post(`/case-manager/${caseId}/documents`, docData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-      }
 
       toast.success("Case returned to draft successfully");
       setDraftNoteP1("");
@@ -397,45 +443,48 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
     }
   };
 
+  // ── 3. Ask both partners to confirm ──────────────────────────────────────────
+  const handleRequestConfirmation = async () => {
+    if (requestingConfirmation) return;
+    setRequestingConfirmation(true);
+    try {
+      const { data } = await Axios.post(`/case-manager/${caseId}/request-couple-approval`, {
+        emailMessage: confirmMessage.trim() || undefined,
+      });
+      if (data?.failed) {
+        toast.warn(`Sent, but ${data.failed} of the emails could not be delivered. Please try again.`);
+      } else {
+        toast.success("Both partners have been emailed to confirm their information.");
+        setConfirmMessage("");
+      }
+      refreshCase();
+    } catch (error) {
+      toast.error(getErrorMessage(error, "The email could not be sent. Please try again."));
+    } finally {
+      setRequestingConfirmation(false);
+    }
+  };
+
   // ── 3. Approve Case ───────────────────────────────────────────────────────────
   const handleApproveCase = async () => {
     if (decisionInFlight.current) return;
+    if (confirmationsHint) {
+      toast.error(confirmationsHint);
+      return;
+    }
     decisionInFlight.current = true;
     try {
       setLoading(true);
 
-      // Upload P1 confirmation files
-      if (p1Files.length > 0) {
-        const data1 = new FormData();
-        data1.append("file", p1Files[0]);
-        await Axios.post(`/case-manager/${caseId}/p1-confirmation`, data1, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-
-        for (let i = 1; i < p1Files.length; i++) {
-          const docData = new FormData();
-          docData.append("file", p1Files[i]);
-          await Axios.post(`/case-manager/${caseId}/documents`, docData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          });
-        }
+      // Each file is taken off the list once it is saved, so trying again
+      // after a failure does not upload it twice.
+      for (const file of p1Files) {
+        await uploadFile("p1-confirmation", file);
+        setP1Files((files) => files.filter((f) => f !== file));
       }
-
-      // Upload P2 confirmation files
-      if (p2Files.length > 0) {
-        const data2 = new FormData();
-        data2.append("file", p2Files[0]);
-        await Axios.post(`/case-manager/${caseId}/p2-confirmation`, data2, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-
-        for (let i = 1; i < p2Files.length; i++) {
-          const docData = new FormData();
-          docData.append("file", p2Files[i]);
-          await Axios.post(`/case-manager/${caseId}/documents`, docData, {
-            headers: { "Content-Type": "multipart/form-data" },
-          });
-        }
+      for (const file of p2Files) {
+        await uploadFile("p2-confirmation", file);
+        setP2Files((files) => files.filter((f) => f !== file));
       }
 
       // Record notes if provided
@@ -508,7 +557,7 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <div className="w-full sm:w-64">
               <Label className="text-xs mb-1 block">Case Priority</Label>
-              <Select value={priority} onValueChange={setPriority}>
+              <Select value={priority} onValueChange={setPriority} disabled={assignedToSomeoneElse}>
                 <SelectTrigger className="w-full bg-white">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
@@ -524,7 +573,7 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
             <div className="sm:mt-5">
               <Button
                 onClick={handleSavePriority}
-                disabled={savingPriority}
+                disabled={savingPriority || assignedToSomeoneElse}
                 size="sm"
                 className="bg-slate-900 hover:bg-slate-800 text-white font-bold"
               >
@@ -532,6 +581,11 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
               </Button>
             </div>
           </div>
+          {assignedToSomeoneElse && (
+            <p className="text-xs text-slate-500">
+              This case is assigned to another case manager. Only they or an admin can change it.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -618,7 +672,20 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
         </CardContent>
       </Card>
 
-    
+      {caseId && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-bold">Case Documents</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CaseDocuments
+              basePath={`/case-manager/${caseId}`}
+              canUpload={canPerformFullActions}
+              refreshKey={documentsVersion}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {/* Sections 3 & 4 are only available once the partner is invited and both
            users have accepted the final review. */}
@@ -655,11 +722,62 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                       )}
                     </div>
 
+                    {/* Ask both partners to confirm (their replies are the documents below) */}
+                    {isWithCaseManager && (
+                      <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                          <div>
+                            <Label className="text-xs font-bold text-slate-900 block">
+                              Ask both partners to confirm
+                            </Label>
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              Emails {p1Name} and {p2Name} asking them to confirm that their information is
+                              complete and correct. Their replies come to you: upload each one below as that
+                              partner&apos;s confirmation document.
+                            </p>
+                          </div>
+                          {lastConfirmationRequest && (
+                            <span className="shrink-0 text-[11px] font-medium text-slate-600">
+                              Last sent {new Date(lastConfirmationRequest).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                        <Textarea
+                          value={confirmMessage}
+                          onChange={(e) => setConfirmMessage(e.target.value)}
+                          maxLength={2000}
+                          placeholder="Message to both partners (optional)"
+                          className="text-xs min-h-[70px] bg-white resize-y"
+                        />
+                        <div className="flex justify-end">
+                          <Button
+                            variant="outline"
+                            onClick={handleRequestConfirmation}
+                            disabled={requestingConfirmation || loading}
+                            className="text-xs font-bold"
+                          >
+                            <Mail className="w-3.5 h-3.5 mr-1.5" />
+                            {requestingConfirmation
+                              ? "Sending..."
+                              : lastConfirmationRequest
+                                ? "Email both partners again"
+                                : "Email both partners"}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Row 1: Primary Applicant Confirmation */}
                     <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
                       <Label className="text-xs font-bold text-slate-900 block">
                         Primary Applicant ({p1Name}) Confirmation Documents
+                        <span className="ml-0.5 text-red-500">*</span>
                       </Label>
+                      {p1OnFile && (
+                        <p className="text-[11px] font-medium text-emerald-700">
+                          {onFileNote(caseData?.p1ConfirmedAt)}
+                        </p>
+                      )}
                       <FancyFileUpload
                         id="p1-confirm-files"
                         files={p1Files}
@@ -683,7 +801,13 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                     <div className="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs space-y-3">
                       <Label className="text-xs font-bold text-slate-900 block">
                         Secondary Applicant ({p2Name}) Confirmation Documents
+                        <span className="ml-0.5 text-red-500">*</span>
                       </Label>
+                      {p2OnFile && (
+                        <p className="text-[11px] font-medium text-emerald-700">
+                          {onFileNote(caseData?.p2ConfirmedAt)}
+                        </p>
+                      )}
                       <FancyFileUpload
                         id="p2-confirm-files"
                         files={p2Files}
@@ -703,11 +827,20 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                       </div>
                     </div>
 
-                    <div className="flex justify-end pt-1">
+                    <div className="flex flex-col items-end gap-2 pt-1 sm:flex-row sm:items-center sm:justify-end">
+                      {isWithCaseManager && confirmationsHint && (
+                        <p role="status" className="text-xs font-semibold text-amber-700 sm:mr-2">
+                          {confirmationsHint}
+                        </p>
+                      )}
                       <Button
                         onClick={handleApproveCase}
-                        disabled={loading || !isWithCaseManager}
-                        title={isWithCaseManager ? undefined : "This case is no longer with the case manager for review"}
+                        disabled={loading || !isWithCaseManager || Boolean(confirmationsHint)}
+                        title={
+                          !isWithCaseManager
+                            ? "This case is no longer with the case manager for review"
+                            : confirmationsHint ?? undefined
+                        }
                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                       >
                         {loading ? "Processing..." : "Approve Case"}
@@ -863,6 +996,10 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                     <span className="text-slate-900">{lawyerName(currentLawyers.p2) || "No lawyer yet"}</span>
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-500">
+                  Each partner needs a lawyer from a different firm, so lawyers at the other partner&apos;s
+                  lawyer&apos;s firm are not listed.
+                </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <Label className="text-xs mb-1 block">Partner</Label>
@@ -889,7 +1026,16 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                           const mine = changeSide === "P1" ? currentLawyers.p1 : currentLawyers.p2;
                           const theirs = changeSide === "P1" ? currentLawyers.p2 : currentLawyers.p1;
                           const idOf = (x: any) => (x && typeof x === "object" ? String(x._id) : x ? String(x) : "");
-                          return id !== idOf(mine) && id !== idOf(theirs);
+                          // Each partner needs a lawyer from a different firm,
+                          // so the other partner's firm is left out too.
+                          const firmOf = (x: any) => idOf(x?.company);
+                          const theirFirm =
+                            firmOf(theirs) || firmOf(lawyerOptions.find((o) => String(o._id) === idOf(theirs)));
+                          return (
+                            id !== idOf(mine) &&
+                            id !== idOf(theirs) &&
+                            !(theirFirm && firmOf(l) === theirFirm)
+                          );
                         })
                         .map((l) => (
                           <option key={l._id} value={l._id}>

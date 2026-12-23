@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { Check } from "lucide-react";
+import LawyerPhoto from "@/components/ila/LawyerPhoto";
 import { asLawyer, lawyerFirmName, lawyerInitials } from "@/lib/ila";
 import type { PreQuestionnaireSlot } from "@/types/dashboard/lawyer-selection";
 
@@ -42,9 +43,11 @@ function Avatar({ name, src }: { name: string; src?: string | null }) {
  * in a row at a time and says who is still to choose.
  */
 export default function LegalTeamCard({
+  caseId,
   myPre,
   partnerPre,
 }: {
+  caseId?: string | null;
   myPre?: PreQuestionnaireSlot;
   partnerPre?: PreQuestionnaireSlot;
 }) {
@@ -109,15 +112,21 @@ export default function LegalTeamCard({
 
             return (
               <div key={member.key} className="flex items-center gap-3">
-                <Avatar name={lawyer.name} src={lawyer.avatarUrl} />
+                {caseId && lawyer.photoKey ? (
+                  <LawyerPhoto caseId={caseId} lawyer={lawyer} className="h-11 w-11 rounded-full" initialsClassName="text-sm" />
+                ) : (
+                  <Avatar name={lawyer.name} src={lawyer.avatarUrl} />
+                )}
                 <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[#6D28D9]">
+                    {member.whose}
+                  </p>
                   <p className="truncate text-sm font-bold text-[#1E1B3C]">
                     {lawyer.name}
                   </p>
-                  <p className="truncate text-xs text-[#8A8AA0]">Solicitor</p>
-                  <p className="truncate text-xs text-[#8A8AA0]">
-                    {firm || member.whose}
-                  </p>
+                  {firm && (
+                    <p className="truncate text-xs text-[#8A8AA0]">{firm}</p>
+                  )}
                 </div>
               </div>
             );
