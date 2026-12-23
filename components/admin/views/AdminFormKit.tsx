@@ -105,6 +105,43 @@ export async function downloadStoredDocument(basePath: string, doc: Pick<StoredD
   URL.revokeObjectURL(url);
 }
 
+// ─── Browser autofill ─────────────────────────────────────────────────────────
+
+const NO_FILL_SKIP = new Set(["file", "checkbox", "radio", "hidden", "submit", "button", "reset"]);
+
+function markNoAutofill(root: HTMLElement) {
+  root.setAttribute("autocomplete", "off");
+  root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select").forEach((el) => {
+    if (el instanceof HTMLInputElement && NO_FILL_SKIP.has(el.type)) return;
+    // A password here is always someone else's new one, never the admin's own.
+    const want = el instanceof HTMLInputElement && el.type === "password" ? "new-password" : "off";
+    if (el.getAttribute("autocomplete") !== want) el.setAttribute("autocomplete", want);
+    // Chromium browsers ignore "off" for address and contact autofill but skip
+    // fields they cannot classify, and password managers honour these flags.
+    if (el.getAttribute("data-form-type") !== "other") el.setAttribute("data-form-type", "other");
+    if (!el.hasAttribute("data-lpignore")) el.setAttribute("data-lpignore", "true");
+    if (!el.hasAttribute("data-1p-ignore")) el.setAttribute("data-1p-ignore", "true");
+  });
+}
+
+/**
+ * Admin forms hold other people's details (a lawyer, a firm, a case manager),
+ * so the browser must not fill in the admin's own saved name, email, phone,
+ * address or login. Put the returned ref on the <form>; fields added later
+ * (document rows, VAT fields) are covered too.
+ */
+export function useNoAutofill() {
+  const observer = useRef<MutationObserver | null>(null);
+  return React.useCallback((form: HTMLFormElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!form) return;
+    markNoAutofill(form);
+    observer.current = new MutationObserver(() => markNoAutofill(form));
+    observer.current.observe(form, { childList: true, subtree: true });
+  }, []);
+}
+
 // ─── Layout pieces ────────────────────────────────────────────────────────────
 
 export function Field({

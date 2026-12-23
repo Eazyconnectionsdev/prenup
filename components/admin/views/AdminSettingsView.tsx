@@ -32,7 +32,7 @@ import {
   LawyerRecord,
   invitationInfo,
 } from "./LawyerForm";
-import { createdByLabel, formatDate } from "./AdminFormKit";
+import { createdByLabel, formatDate, useNoAutofill } from "./AdminFormKit";
 import { COMPANY_VAT_STATUSES, describeFee } from "@/lib/lawyerFees";
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
@@ -640,6 +640,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<{ name: string; email: string } | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const noAutofillRef = useNoAutofill();
   const successRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (created) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -710,7 +711,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
           </p>
         </div>
 
-        <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
+        <form ref={noAutofillRef} key={formKey} onSubmit={handleSubmit} className="space-y-4">
           {/* Login credentials */}
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-3">
@@ -865,6 +866,7 @@ function CaseManagerCard({
     normalizeJurisdictions(cm.primaryJurisdiction || cm.jurisdiction)
   );
   const [saving, setSaving] = useState(false);
+  const noAutofillRef = useNoAutofill();
 
   // Editing the account itself: name, login email, phone and a new password.
   const blankDetails = () => ({
@@ -993,6 +995,7 @@ function CaseManagerCard({
 
       {editing && (
         <form
+          ref={noAutofillRef}
           onSubmit={handleSaveDetails}
           className="mb-4 rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-3"
         >
