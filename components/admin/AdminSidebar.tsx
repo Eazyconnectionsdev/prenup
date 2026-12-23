@@ -12,6 +12,7 @@ import {
   Database,
   Bug,
   DatabaseBackup,
+  Mail,
   LogOut,
 } from "lucide-react";
 import { RootState, AppDispatch } from "@/store/store";
@@ -25,6 +26,7 @@ const MENU_ITEMS = [
   { path: "/admin/reports", label: "Reports", icon: BarChart3 },
   { path: "/admin/data-management", label: "Data Management", icon: Database },
   { path: "/admin/backups", label: "Backups", icon: DatabaseBackup },
+  { path: "/admin/email-tests", label: "Email Tests", icon: Mail },
 ];
 
 export const AdminSidebar: React.FC = () => {
