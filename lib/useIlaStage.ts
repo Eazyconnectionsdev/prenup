@@ -27,6 +27,7 @@ export function useIlaStage() {
 
   return {
     caseId,
+    agreementType: cases.agreementType ?? null,
     user,
     isLoading: cases.isLoading,
     gate,

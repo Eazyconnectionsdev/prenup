@@ -234,15 +234,15 @@ export function FieldMessage({
 /* Decorative 3D-styled Illustration                                      */
 /* ---------------------------------------------------------------------- */
 
-export function FormShellIllustration() {
+export function FormShellIllustration({ compact = false }: { compact?: boolean }) {
   return (
     <div className="relative hidden md:flex items-center justify-center shrink-0 select-none">
       {/* Soft Ambient Glow */}
       <div className="absolute -inset-2 bg-gradient-to-tr from-indigo-200/40 via-purple-200/30 to-pink-200/20 rounded-3xl blur-xl" />
 
       <svg
-        width="136"
-        height="98"
+        width={compact ? 108 : 136}
+        height={compact ? 78 : 98}
         viewBox="0 0 136 98"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -340,7 +340,15 @@ export function FormShellIllustration() {
 /* Page layout                                                             */
 /* ---------------------------------------------------------------------- */
 
-export function FormShell({ title, description, stepLabel, readOnly, icon, children }: FormShellProps) {
+export function FormShell({
+  title,
+  description,
+  stepLabel,
+  readOnly,
+  icon,
+  compact = false,
+  children,
+}: FormShellProps) {
   useEffect(() => {
     const mainEl = document.querySelector("main");
     if (mainEl) mainEl.scrollTop = 0;
@@ -348,48 +356,93 @@ export function FormShell({ title, description, stepLabel, readOnly, icon, child
   }, []);
 
   return (
-    <div className="min-h-full bg-[#F8FAFC] px-4 py-8 sm:px-8 lg:px-12">
-      <div className="mx-auto max-w-5xl">
+    <div
+      className={cn(
+        "min-h-full bg-[#F8FAFC]",
+        compact ? "px-5 py-7 sm:px-8 lg:px-10" : "px-4 py-8 sm:px-8 lg:px-12",
+      )}
+    >
+      <div className={cn("mx-auto", compact ? "max-w-[832px]" : "max-w-5xl")}>
         {/* Top Header Row matching Income & Revenue */}
-        <div className="mb-7 flex items-start justify-between gap-6">
+        <div
+          className={cn(
+            "flex items-start justify-between",
+            compact ? "mb-6 gap-5" : "mb-7 gap-6",
+          )}
+        >
           <div>
             {stepLabel && (
-              <div className="mb-2 flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 px-3 py-1 text-[11.5px] font-semibold text-indigo-700 border border-indigo-100/90 shadow-2xs">
+              <div className={cn("flex items-center gap-2", compact ? "mb-1.5" : "mb-2")}>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-50 to-purple-50 font-semibold text-indigo-700 border border-indigo-100/90 shadow-2xs",
+                    compact ? "px-2.5 py-0.5 text-[10.5px]" : "px-3 py-1 text-[11.5px]",
+                  )}
+                >
                   {stepLabel}
                 </span>
                 {readOnly && (
-                  <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full bg-slate-100 border border-slate-200 font-semibold text-slate-600",
+                      compact ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-0.5 text-[11px]",
+                    )}
+                  >
                     Read-only
                   </span>
                 )}
               </div>
             )}
 
-            <div className="flex items-center gap-3.5">
+            <div className={cn("flex items-center", compact ? "gap-2.5" : "gap-3.5")}>
               {icon && (
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F89AA8] via-[#E28691] to-[#C0374F] text-white shadow-md shadow-slate-900/10 ring-1 ring-white/30 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs">
+                <div
+                  className={cn(
+                    "flex shrink-0 items-center justify-center bg-gradient-to-br from-[#F89AA8] via-[#E28691] to-[#C0374F] text-white shadow-md shadow-slate-900/10 ring-1 ring-white/30 ring-inset [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs",
+                    compact
+                      ? "h-9 w-9 rounded-xl [&>svg]:h-4.5 [&>svg]:w-4.5"
+                      : "h-11 w-11 rounded-2xl [&>svg]:h-5.5 [&>svg]:w-5.5",
+                  )}
+                >
                   {icon}
                 </div>
               )}
-              <h1 className="text-2xl sm:text-[27px] font-bold tracking-tight text-slate-900">
+              <h1
+                className={cn(
+                  "font-bold tracking-tight text-slate-900",
+                  compact ? "text-xl sm:text-[22px]" : "text-2xl sm:text-[27px]",
+                )}
+              >
                 {title}
               </h1>
             </div>
 
             {description && (
-              <p className="mt-2 pl-[58px] max-w-2xl text-[13.5px] leading-relaxed text-[#64748B]">
+              <p
+                className={cn(
+                  "max-w-2xl leading-relaxed text-[#64748B]",
+                  compact
+                    ? "mt-1.5 pl-0 sm:pl-[46px] text-[12px] sm:text-[12.5px]"
+                    : "mt-2 pl-[58px] text-[13.5px]",
+                )}
+              >
                 {description}
               </p>
             )}
           </div>
 
           {/* Right decorative 3D graphic badge */}
-          <FormShellIllustration />
+          <FormShellIllustration compact={compact} />
         </div>
 
         {/* Content Flow */}
-        <div className="space-y-6 [&>form]:space-y-6 [&>form>fieldset]:space-y-6">
+        <div
+          className={
+            compact
+              ? "space-y-7 [&>form]:space-y-7 [&>form>fieldset]:space-y-7"
+              : "space-y-6 [&>form]:space-y-6 [&>form>fieldset]:space-y-6"
+          }
+        >
           {children}
         </div>
       </div>
@@ -425,6 +478,8 @@ export function SubmitBar({
   withArrow = false,
   backHref,
   backLabel = "Back",
+  compact = false,
+  disabled = false,
   errorSummary,
 }: {
   isSaving: boolean;
@@ -432,6 +487,8 @@ export function SubmitBar({
   withArrow?: boolean;
   backHref?: string;
   backLabel?: string;
+  compact?: boolean;
+  disabled?: boolean;
   /**
    * Shown beside the button after a submit was refused. The button itself
    * stays enabled: pressing it again re-checks the form and moves to the next
@@ -461,7 +518,12 @@ export function SubmitBar({
   const displayLabel = label.includes("→") ? label : withArrow ? `${label} →` : label;
 
   return (
-    <div className="mt-8 flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80">
+    <div
+      className={cn(
+        "flex flex-col sm:flex-row sm:items-center sm:justify-between border-t border-slate-200/80",
+        compact ? "mt-7 gap-4 pt-6" : "mt-8 gap-4 pt-6",
+      )}
+    >
       {/* Left: Save & Exit button */}
       <button
         type="button"
@@ -470,7 +532,12 @@ export function SubmitBar({
             window.location.href = "/dashboard";
           }
         }}
-        className="inline-flex h-[42px] w-fit items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-6 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer"
+        className={cn(
+          "inline-flex w-fit items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 cursor-pointer",
+          compact
+            ? "h-[36px] rounded-lg px-4.5 text-[12.5px]"
+            : "h-[42px] rounded-xl px-6 text-[13.5px]",
+        )}
       >
         Save &amp; Exit
       </button>
@@ -486,25 +553,35 @@ export function SubmitBar({
             {errorSummary}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-        {effectiveBackHref && (
-          <Link
-            href={effectiveBackHref}
-            className="inline-flex h-[42px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-5 text-[13.5px] font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300"
+        <div className={cn("flex flex-wrap items-center", compact ? "gap-3" : "gap-3")}>
+          {effectiveBackHref && (
+            <Link
+              href={effectiveBackHref}
+              className={cn(
+                "inline-flex items-center gap-1.5 border border-slate-200 bg-white font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-slate-300",
+                compact
+                  ? "h-[36px] rounded-lg px-4 text-[12.5px]"
+                  : "h-[42px] rounded-xl px-5 text-[13.5px]",
+              )}
+            >
+              <ArrowLeft className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} />
+              {backLabel}
+            </Link>
+          )}
+          <button
+            type="submit"
+            disabled={isSaving || iAmWaitingForReview || disabled}
+            title={iAmWaitingForReview ? "Your partner is reviewing or editing. Editing is locked." : undefined}
+            className={cn(
+              "inline-flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer",
+              compact
+                ? "h-[36px] rounded-lg px-5 text-[12.5px]"
+                : "h-[42px] rounded-xl px-7 text-[13.5px]",
+            )}
           >
-            <ArrowLeft className="h-4 w-4" />
-            {backLabel}
-          </Link>
-        )}
-        <button
-          type="submit"
-          disabled={isSaving || iAmWaitingForReview}
-          title={iAmWaitingForReview ? "Your partner is reviewing or editing. Editing is locked." : undefined}
-          className="inline-flex h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-[#5B4DF5] hover:from-indigo-700 hover:to-[#4E3EEA] px-7 text-[13.5px] font-semibold text-white shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30 transition-all focus:outline-none focus:ring-2 focus:ring-[#5B4DF5]/30 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-        >
-          {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-          {isSaving ? "Saving..." : displayLabel}
-        </button>
+            {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {isSaving ? "Saving..." : displayLabel}
+          </button>
         </div>
       </div>
     </div>
@@ -542,9 +619,8 @@ export function getBadgeGradient(index: number): string {
 export function IconBadge({ children, size = "md" }: { children: ReactNode; size?: "sm" | "md" }) {
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 ${
-        size === "sm" ? "h-8 w-8 [&>svg]:h-4 [&>svg]:w-4" : "h-10 w-10 [&>svg]:h-5 [&>svg]:w-5"
-      }`}
+      className={`flex shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 ${size === "sm" ? "h-8 w-8 [&>svg]:h-4 [&>svg]:w-4" : "h-10 w-10 [&>svg]:h-5 [&>svg]:w-5"
+        }`}
     >
       {children}
     </span>
@@ -556,24 +632,42 @@ export function SectionTitle({
   children,
   first,
   icon,
+  compact = false,
 }: {
   children: ReactNode;
   first?: boolean;
   icon?: ReactNode;
   colorIndex?: number;
+  compact?: boolean;
 }) {
   return (
     <div
-      className={`mb-5 flex items-center gap-3.5 border-b border-slate-200/80 pb-4 ${first ? "" : "mt-8"}`}
+      className={cn(
+        "flex items-center border-b border-slate-200/80",
+        compact ? "mb-4 gap-3 pb-3.5" : "mb-5 gap-3.5 pb-4",
+        first ? "" : compact ? "mt-8" : "mt-8",
+      )}
     >
       {icon && (
         <div
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F89AA8] via-[#E28691] to-[#C0374F] text-white shadow-md shadow-slate-900/10 ring-1 ring-white/30 ring-inset [&>svg]:h-5.5 [&>svg]:w-5.5 [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs"
+          className={cn(
+            "flex shrink-0 items-center justify-center bg-gradient-to-br from-[#F89AA8] via-[#E28691] to-[#C0374F] text-white shadow-md shadow-slate-900/10 ring-1 ring-white/30 ring-inset [&>svg]:stroke-[2.2] [&>svg]:text-white [&>svg]:drop-shadow-xs",
+            compact
+              ? "h-9 w-9 rounded-xl [&>svg]:h-4.5 [&>svg]:w-4.5"
+              : "h-11 w-11 rounded-2xl [&>svg]:h-5.5 [&>svg]:w-5.5",
+          )}
         >
           {icon}
         </div>
       )}
-      <span className="text-lg sm:text-[20px] font-bold tracking-tight text-slate-900">{children}</span>
+      <span
+        className={cn(
+          "font-bold tracking-tight text-slate-900",
+          compact ? "text-[16px] sm:text-[17.5px]" : "text-lg sm:text-[20px]",
+        )}
+      >
+        {children}
+      </span>
     </div>
   );
 }
@@ -737,23 +831,20 @@ export function RadioCard({ id, name, label, checked, onChange, readOnly }: Radi
       id={id}
       disabled={readOnly}
       onClick={() => onChange?.()}
-      className={`group relative flex items-center gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 cursor-pointer ${
-        checked
-          ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
-          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
-      } ${readOnly ? "cursor-not-allowed opacity-75" : ""}`}
+      className={`group relative flex items-center gap-3.5 rounded-xl border p-4 text-left transition-all duration-200 cursor-pointer ${checked
+        ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
+        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+        } ${readOnly ? "cursor-not-allowed opacity-75" : ""}`}
     >
       <span
-        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${
-          checked ? "border-[#6366F1] bg-[#6366F1]" : "border-slate-300 bg-white group-hover:border-slate-400"
-        }`}
+        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 transition-all duration-200 ${checked ? "border-[#6366F1] bg-[#6366F1]" : "border-slate-300 bg-white group-hover:border-slate-400"
+          }`}
       >
         {checked && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
       </span>
       <span
-        className={`text-[13.5px] transition-colors ${
-          checked ? "font-bold text-[#4338CA]" : "font-semibold text-slate-900 group-hover:text-black"
-        }`}
+        className={`text-[13.5px] transition-colors ${checked ? "font-bold text-[#4338CA]" : "font-semibold text-slate-900 group-hover:text-black"
+          }`}
       >
         {label}
       </span>
@@ -795,15 +886,14 @@ export function CheckCard({
   return (
     <label
       htmlFor={id}
-      className={`group relative mb-3 flex items-start gap-3.5 rounded-xl border p-4.5 transition-all duration-200 cursor-pointer ${
-        checked
-          ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
-          : readOnly
-            ? "border-slate-200 bg-slate-50 cursor-not-allowed opacity-75"
-            : error
-              ? "border-rose-300 bg-rose-50/40 hover:border-rose-400"
-              : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
-      }`}
+      className={`group relative mb-3 flex items-start gap-3.5 rounded-xl border p-4.5 transition-all duration-200 cursor-pointer ${checked
+        ? "border-[#6366F1] bg-[#6366F1]/5 ring-2 ring-[#6366F1]/20 shadow-xs"
+        : readOnly
+          ? "border-slate-200 bg-slate-50 cursor-not-allowed opacity-75"
+          : error
+            ? "border-rose-300 bg-rose-50/40 hover:border-rose-400"
+            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+        }`}
     >
       <input
         type="checkbox"
@@ -815,9 +905,8 @@ export function CheckCard({
         className="sr-only"
       />
       <span
-        className={`mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border-2 transition-all duration-200 ${
-          checked ? "border-[#6366F1] bg-[#6366F1]" : "border-slate-300 bg-white group-hover:border-slate-400"
-        }`}
+        className={`mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border-2 transition-all duration-200 ${checked ? "border-[#6366F1] bg-[#6366F1]" : "border-slate-300 bg-white group-hover:border-slate-400"
+          }`}
       >
         {checked && (
           <svg
@@ -843,9 +932,8 @@ export function CheckCard({
         )}
         {acknowledgement && (
           <div
-            className={`mt-2.5 border-t border-slate-200/80 pt-2.5 text-[13px] font-semibold leading-relaxed ${
-              checked ? "text-[#4338CA]" : "text-slate-800"
-            }`}
+            className={`mt-2.5 border-t border-slate-200/80 pt-2.5 text-[13px] font-semibold leading-relaxed ${checked ? "text-[#4338CA]" : "text-slate-800"
+              }`}
           >
             {acknowledgement}
           </div>
