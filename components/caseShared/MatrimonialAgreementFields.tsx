@@ -51,7 +51,11 @@ const FUTURE_GIFTS_OPTIONS: Choice[] = [
     title: "Treat the gift as shared between us",
     desc: "The gift is treated as a shared asset between both of us.",
   },
-  { value: "Custom", title: "Other", desc: "A different arrangement, described below." },
+  {
+    value: "Custom",
+    title: "Other",
+    desc: "We would like to specify a different arrangement for gifts received during the marriage.",
+  },
 ];
 
 const INHERITANCE_OPTIONS: Choice[] = [
@@ -78,7 +82,11 @@ const SPOUSAL_MAINTENANCE_OPTIONS: Choice[] = [
     title: "Maintenance may be appropriate in certain circumstances",
     desc: "For example, where one person has reduced their working hours or given up their career to care for children or family.",
   },
-  { value: "Custom", title: "Other", desc: "A different arrangement, described below." },
+  {
+    value: "Custom",
+    title: "Other",
+    desc: "We would like to specify a different arrangement for spousal maintenance.",
+  },
 ];
 
 const CRITICAL_ILLNESS_OPTIONS: Choice[] = [
@@ -142,14 +150,6 @@ const TREATMENTS = [
   { value: "Contribution", label: "Split by Contribution" },
   { value: "Percentage", label: "Share by Percentage" },
   { value: "Custom", label: "Custom Arrangement" },
-];
-
-const CURRENCIES = [
-  { value: "GBP", label: "GBP (£)" },
-  { value: "USD", label: "USD ($)" },
-  { value: "EUR", label: "EUR (€)" },
-  { value: "AUD", label: "AUD ($)" },
-  { value: "CAD", label: "CAD ($)" },
 ];
 
 const SPECIAL_CIRCUMSTANCES: { key: string; tag: string; question: string }[] = [
@@ -587,57 +587,30 @@ export default function MatrimonialAgreementFields({
                     />
                   </div>
 
-                  <div className={`mb-3 grid grid-cols-1 gap-3 ${gbp ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+                  <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className={subLabelClasses}>
-                        Inheritance Amount <span className="font-normal text-slate-400">(optional)</span>
+                        Estimated Inheritance Value (GBP){" "}
+                        <span className="font-normal text-slate-400">(optional)</span>
                       </label>
                       <input
                         type="number"
                         min={0}
-                        value={row.originalAmount ?? ""}
+                        // Older rows in another currency show their GBP estimate.
+                        value={(gbp ? row.originalAmount : row.gbpEquivalent) ?? ""}
+                        placeholder="£ Enter amount"
                         onChange={(e) =>
-                          // In GBP the amount is its own estimated pound value.
+                          // Values are always in GBP now.
                           updateEntry(index, {
                             originalAmount: e.target.value,
-                            ...(gbp ? { gbpEquivalent: e.target.value } : {}),
+                            gbpEquivalent: e.target.value,
+                            originalCurrency: "GBP",
+                            otherCurrency: "",
                           })
                         }
                         className={inputClasses}
                       />
                     </div>
-                    <div>
-                      <label className={subLabelClasses}>Currency</label>
-                      <select
-                        value={row.originalCurrency || "GBP"}
-                        onChange={(e) =>
-                          updateEntry(index, {
-                            originalCurrency: e.target.value,
-                            gbpEquivalent: e.target.value === "GBP" ? row.originalAmount ?? "" : "",
-                          })
-                        }
-                        className={inputClasses}
-                      >
-                        {CURRENCIES.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    {!gbp && (
-                      <div>
-                        <label className={subLabelClasses}>Estimated Value (£)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={row.gbpEquivalent ?? ""}
-                          placeholder="Approximate £ equivalent"
-                          onChange={(e) => updateEntry(index, { gbpEquivalent: e.target.value })}
-                          className={inputClasses}
-                        />
-                      </div>
-                    )}
                   </div>
 
                   <div className="mb-3">
@@ -812,13 +785,25 @@ export default function MatrimonialAgreementFields({
         />
         {d.reviewTriggerType === "Standard" && (
           <Nested>
-            <p className="mb-2 text-xs font-semibold text-slate-700">Milestones that apply:</p>
+            <p className="mb-2 text-xs font-semibold text-slate-700">
+              Milestones that apply{" "}
+              <span className="font-normal text-slate-500">(at least one)</span>
+            </p>
             <div className="space-y-2">
               {MILESTONE_OPTIONS.map((m) => (
                 <label key={m.value} className="flex items-center gap-2.5 text-sm text-slate-800">
                   <input
                     type="checkbox"
                     checked={milestones.includes(m.value)}
+                    // "Standard" needs at least one milestone: the last one cannot be unticked.
+                    disabled={
+                      readOnly || (milestones.length === 1 && milestones.includes(m.value))
+                    }
+                    title={
+                      milestones.length === 1 && milestones.includes(m.value)
+                        ? "At least one milestone must be selected"
+                        : undefined
+                    }
                     onChange={(e) =>
                       onChange(
                         "standardMilestones",

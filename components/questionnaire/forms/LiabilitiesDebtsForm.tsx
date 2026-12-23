@@ -1190,7 +1190,7 @@ export default function LiabilitiesDebtsForm({
                               return (
                                 <div className="w-full">
                                   <BoxedField
-                                    label="Specify payment details"
+                                    label="Please specify what this payment relates to"
                                     htmlFor={otherPath}
                                     required
                                     hasError={!!otherErr}
@@ -1198,7 +1198,7 @@ export default function LiabilitiesDebtsForm({
                                     <WrappedInput
                                       id={otherPath}
                                       type="text"
-                                      placeholder="Please specify what this payment relates to."
+                                      placeholder="e.g. Support for an elderly parent or another dependant"
                                       {...register(otherPath)}
                                     />
                                   </BoxedField>
@@ -1210,7 +1210,7 @@ export default function LiabilitiesDebtsForm({
 
                           <div className="w-full">
                             <BoxedField
-                              label="Monthly payment (£)"
+                              label="Monthly Payment (GBP)"
                               htmlFor={`${rowPath}.monthlyPayment`}
                               required
                               hasError={!!errorAt(errors, `${rowPath}.monthlyPayment`)}

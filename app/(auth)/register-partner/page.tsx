@@ -147,6 +147,7 @@ export default function RegisterPartnerPage() {
           caseId: inviteData.caseId,
           password: form.password,
           firstName: form.firstName.trim(),
+          middleName: (form.middleName || "").trim(),
           lastName: form.lastName.trim(),
           email: form.email.trim().toLowerCase(),
           phone: normalizePhone(form.phone) || undefined,

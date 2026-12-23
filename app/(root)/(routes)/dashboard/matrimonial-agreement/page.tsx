@@ -125,7 +125,7 @@ const FUTURE_GIFTS_OPTIONS: Choice[] = [
   {
     value: "Custom",
     title: "Other",
-    desc: "We want to write a custom rule for future gifts.",
+    desc: "We would like to specify a different arrangement for gifts received during the marriage.",
   },
 ];
 
@@ -156,7 +156,7 @@ const SPOUSAL_MAINTENANCE_OPTIONS: Choice[] = [
   {
     value: "Custom",
     title: "Other",
-    desc: "We want to draft a custom framework for potential spousal support.",
+    desc: "We would like to specify a different arrangement for spousal maintenance.",
   },
 ];
 
@@ -230,15 +230,6 @@ const INHERITANCE_TREATMENTS = [
   { value: "Contribution", label: "Split by Contribution" },
   { value: "Percentage", label: "Share by Percentage" },
   { value: "Custom", label: "Custom Arrangement" },
-];
-
-const CURRENCIES = [
-  { value: "GBP", label: "GBP (£)" },
-  { value: "USD", label: "USD ($)" },
-  { value: "EUR", label: "EUR (€)" },
-  { value: "AUD", label: "AUD ($)" },
-  { value: "CAD", label: "CAD ($)" },
-  { value: "Other", label: "Other" },
 ];
 
 /** The six questions that decide how complex the case is to review. */
@@ -316,7 +307,7 @@ Choose the option that best reflects your intentions. If you have a different ar
 Your answers will help your solicitors understand your intentions and prepare suitable terms for the agreement.`;
 
 const INHERITANCE_AMOUNT_TOOLTIP =
-  "Enter the inheritance amount in the currency in which it is expected to be received or has been received. If the inheritance is in a foreign currency, select that currency and provide an approximate equivalent value in GBP (\u00a3), if known. If the inheritance amount is not yet known, you can leave these fields blank.";
+  "Enter the estimated value of the inheritance in GBP (\u00a3). If it is in a foreign currency, enter an approximate GBP equivalent. If the value is not yet known, you can leave this field blank.";
 
 const INHERITANCE_BASIS_TOOLTIP =
   "You may mention an estimated valuation, the date of the valuation, the exchange rate used, or any supporting information such as a will, probate papers or a family trust document.";
@@ -455,24 +446,16 @@ const inheritanceEntry = z
     recipientPartner: requiredChoice("who the inheritance is for"),
     inheritanceStatus: requiredChoice("the status"),
     composition: requiredText("What the inheritance consists of", 1000),
-    // The amount may not be known yet; in GBP it is its own estimated value.
-    originalAmount: optionalAmount("Inheritance amount"),
+    // The value may not be known yet. Amounts are always in GBP; the currency
+    // fields stay in the payload (always "GBP") so older readers keep working.
+    originalAmount: optionalAmount("Estimated inheritance value"),
     originalCurrency: optionalText(10),
     otherCurrency: optionalText(30),
     gbpEquivalent: optionalAmount("Estimated value (£)"),
     basisOfEstimate: optionalText(1000),
     ...treatmentShape,
   })
-  .superRefine((row, ctx) => {
-    if (row.originalCurrency === "Other" && !row.otherCurrency?.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["otherCurrency"],
-        message: "Specify the currency",
-      });
-    }
-    checkTreatment(row, ctx);
-  });
+  .superRefine(checkTreatment);
 
 const matrimonialAgreementSchema = z
   .object({
@@ -674,10 +657,14 @@ function fromApi(saved: Record<string, unknown> | undefined): MatrimonialForm {
       recipientPartner: text(row.recipientPartner),
       inheritanceStatus: text(row.inheritanceStatus),
       composition: text(row.composition),
-      originalAmount: text(row.originalAmount),
-      originalCurrency: text(row.originalCurrency) || "GBP",
-      otherCurrency: text(row.otherCurrency),
-      gbpEquivalent: text(row.gbpEquivalent),
+      // Older rows may be in another currency: their GBP estimate is the value now.
+      originalAmount:
+        (text(row.originalCurrency) || "GBP") === "GBP"
+          ? text(row.originalAmount)
+          : text(row.gbpEquivalent),
+      originalCurrency: "GBP",
+      otherCurrency: "",
+      gbpEquivalent: "",
       basisOfEstimate: text(row.basisOfEstimate),
       treatment: text(row.treatment),
       contributionText: text(row.contributionText),
@@ -722,11 +709,12 @@ function fromApi(saved: Record<string, unknown> | undefined): MatrimonialForm {
 function toPayload(values: MatrimonialForm) {
   return {
     ...values,
-    // A GBP inheritance amount is its own estimated pound value.
+    // Inheritance values are always entered in GBP.
     inheritanceEntries: values.inheritanceEntries.map((row) => ({
       ...row,
-      gbpEquivalent: row.originalCurrency === "GBP" ? row.originalAmount : row.gbpEquivalent,
-      otherCurrency: row.originalCurrency === "Other" ? row.otherCurrency : "",
+      originalCurrency: "GBP",
+      otherCurrency: "",
+      gbpEquivalent: row.originalAmount,
     })),
     customFutureAssets:
       values.futureAssetsTreatment === "Custom" ? values.customFutureAssets : "",
@@ -1456,85 +1444,20 @@ export default function MatrimonialAgreementPage() {
                       )}
 
                       <SectionSubHeading>VALUATION &amp; ESTIMATE</SectionSubHeading>
-                      <div
-                        className={`mb-3.5 grid grid-cols-1 gap-3.5 ${current?.originalCurrency === "GBP" ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"
-                          }`}
-                      >
+                      <div className="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                         <BoxedField
-                          label="Inheritance Amount (optional)"
+                          label="Estimated Inheritance Value (GBP) (optional)"
                           info={INHERITANCE_AMOUNT_TOOLTIP}
                         >
                           <WrappedInput
                             type="number"
                             min={0}
-                            placeholder={
-                              current?.inheritanceStatus === "FutureExpectation"
-                                ? "Estimated amount"
-                                : "Amount"
-                            }
+                            placeholder="£ Enter amount"
                             className={noSpinnerClass}
-                            {...register(`${rowPath}.originalAmount` as Path, {
-                              // In GBP the amount is its own estimated pound value.
-                              onChange: (e) => {
-                                if (getValues(`${rowPath}.originalCurrency` as Path) === "GBP") {
-                                  setValue(`${rowPath}.gbpEquivalent` as Path, e.target.value);
-                                }
-                              },
-                            })}
+                            {...register(`${rowPath}.originalAmount` as Path)}
                           />
                         </BoxedField>
-                        <DownwardSelect
-                          name={`${rowPath}.originalCurrency`}
-                          label="Currency"
-                          value={current?.originalCurrency ?? "GBP"}
-                          onChange={(next) => {
-                            setValue(`${rowPath}.originalCurrency` as Path, next, {
-                              shouldDirty: true,
-                              shouldTouch: true,
-                            });
-                            if (next !== "Other") {
-                              setValue(`${rowPath}.otherCurrency` as Path, "");
-                            }
-                            setValue(
-                              `${rowPath}.gbpEquivalent` as Path,
-                              next === "GBP"
-                                ? getValues(`${rowPath}.originalAmount` as Path)
-                                : "",
-                            );
-                          }}
-                          options={CURRENCIES}
-                          placeholder="Select currency"
-                        />
-                        {current?.originalCurrency !== "GBP" && (
-                          <BoxedField label="Estimated Value (£) (recommended)">
-                            <WrappedInput
-                              type="number"
-                              min={0}
-                              placeholder="Approximate £ equivalent"
-                              className={noSpinnerClass}
-                              {...register(`${rowPath}.gbpEquivalent` as Path)}
-                            />
-                          </BoxedField>
-                        )}
                       </div>
-                      {current?.originalCurrency === "Other" && (
-                        <div className="mb-3.5">
-                          <BoxedField label="Specify Currency" required>
-                            <WrappedInput
-                              type="text"
-                              required
-                              placeholder="Please specify the currency (e.g. INR, JPY, CHF)"
-                              {...register(`${rowPath}.otherCurrency` as Path)}
-                            />
-                          </BoxedField>
-                        </div>
-                      )}
-                      {current?.originalCurrency !== "GBP" && (
-                        <p className="-mt-2 mb-3.5 text-[11.5px] leading-relaxed text-slate-500">
-                          Please enter an approximate GBP equivalent yourself. We do not convert
-                          amounts using a live exchange rate.
-                        </p>
-                      )}
 
                       <div className="mb-3.5">
                         <BoxedField
@@ -1802,7 +1725,10 @@ export default function MatrimonialAgreementPage() {
             {values.reviewTriggerType === "Standard" && (
               <NestedBlock>
                 <p className="mb-3 text-xs font-semibold text-[#1E1B3C]">
-                  Specify which milestones apply:
+                  Specify which milestones apply <span className="text-red-500">*</span>
+                  <span className="ml-1 font-normal text-slate-500">
+                    (select at least one)
+                  </span>
                 </p>
                 <div className="space-y-2">
                   {MILESTONE_OPTIONS.map((milestone) => (
@@ -1925,7 +1851,9 @@ export default function MatrimonialAgreementPage() {
                 }`}
             >
               Additional Information for Your Legal Team
-              {!hasSpecialCircumstances && (
+              {hasSpecialCircumstances ? (
+                <span className="ml-0.5 text-red-500">*</span>
+              ) : (
                 <span className="ml-1 font-normal text-slate-500">(optional)</span>
               )}
             </label>
@@ -1944,11 +1872,13 @@ export default function MatrimonialAgreementPage() {
                   : "Additional Information for Your Legal Team (optional)"
               }
               htmlFor="specialCircumstancesOverview"
+              required={hasSpecialCircumstances}
               hasError={!!errors.specialCircumstancesOverview}
             >
               <textarea
                 id="specialCircumstancesOverview"
                 rows={4}
+                required={hasSpecialCircumstances}
                 placeholder="Please provide any relevant details about your circumstances..."
                 className={boxedTextareaClasses}
                 {...register("specialCircumstancesOverview")}
