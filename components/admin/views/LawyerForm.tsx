@@ -507,7 +507,12 @@ export function LawyerForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<SaveNotice | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const successRef = React.useRef<HTMLDivElement>(null);
   const [created, setCreated] = useState<{ name: string; companyName: string; notice: SaveNotice | null } | null>(null);
+  useEffect(() => {
+    if (created) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [created]);
 
   // Profile photo: required, so a saved one can only be replaced, not removed.
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -651,6 +656,7 @@ export function LawyerForm({
       }
 
       setCreated({ name: res.data.lawyer.name, companyName, notice: welcomeNotice });
+      setFormKey((k) => k + 1); // fresh form: no red marks, file pickers cleared
       setValues({ ...EMPTY_VALUES, company: values.company });
       setSavedId(null);
       setRecord(undefined);
@@ -690,7 +696,7 @@ export function LawyerForm({
   return (
     <div className="space-y-4">
       {created && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div ref={successRef} className="p-4 scroll-mt-24 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-emerald-900">
             <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
               <Check className="w-4 h-4 text-emerald-600" />
@@ -728,7 +734,7 @@ export function LawyerForm({
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form key={formKey} onSubmit={handleSubmit} className="space-y-6">
           {/* A. Personal details */}
           <section className="space-y-4">
             <SectionHeading letter="A" title="Personal details" />

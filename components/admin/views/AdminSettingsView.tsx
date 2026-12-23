@@ -639,6 +639,11 @@ function LawyerCard({
 function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<{ name: string; email: string } | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const successRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (created) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [created]);
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
@@ -656,6 +661,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
       setSaving(true);
       await Axios.post("/admin/case-managers", form);
       setCreated({ name: `${form.firstName} ${form.lastName}`.trim(), email: form.email });
+      setFormKey((k) => k + 1);
       setForm({ firstName: "", lastName: "", email: "", password: "", phone: "", primaryJurisdiction: ["England", "Wales", "Scotland"] });
       onCreated();
     } catch (err: any) {
@@ -669,7 +675,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
   return (
     <div className="space-y-4">
       {created && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div ref={successRef} className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-emerald-900">
             <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
               <Check className="w-4 h-4 text-emerald-600" />
@@ -704,7 +710,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
           {/* Login credentials */}
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-3">

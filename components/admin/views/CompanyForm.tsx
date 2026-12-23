@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Axios from "@/lib/ApiConfig";
 import { COMPANY_VAT_STATUSES } from "@/lib/lawyerFees";
 import { AlertCircle, Building2, Check, Plus, RefreshCw } from "lucide-react";
@@ -207,7 +207,12 @@ export function CompanyForm({
   const [savedId, setSavedId] = useState<string | null>(company?._id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const successRef = React.useRef<HTMLDivElement>(null);
   const [createdCompany, setCreatedCompany] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (createdCompany) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [createdCompany]);
 
   const isEdit = mode === "edit";
   const set =
@@ -260,6 +265,7 @@ export function CompanyForm({
         return;
       }
       setCreatedCompany({ id, name: res.data.name });
+      setFormKey((k) => k + 1); // fresh form: no red marks, file pickers cleared
       setValues(EMPTY_VALUES);
       setSavedId(null);
       setRecord(undefined);
@@ -274,7 +280,7 @@ export function CompanyForm({
   return (
     <div className="space-y-4">
       {createdCompany && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div ref={successRef} className="p-4 scroll-mt-24 bg-emerald-50 border border-emerald-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-emerald-900">
             <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
               <Check className="w-4 h-4 text-emerald-600" />
@@ -326,7 +332,7 @@ export function CompanyForm({
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form key={formKey} onSubmit={handleSubmit} className="space-y-6">
           {/* A. Company details */}
           <section className="space-y-4">
             <SectionHeading letter="A" title="Company details" />
