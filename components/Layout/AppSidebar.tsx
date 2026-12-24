@@ -211,17 +211,21 @@ function Leaf({
   activeLeaf,
   locked,
   lockReason,
+  previewable,
   isPartner,
 }: LeafDef & {
   done?: boolean;
   activeLeaf: string;
   locked?: boolean;
   lockReason?: string;
+  previewable?: boolean;
   isPartner?: boolean;
 }) {
   const routeId = isPartner ? `partner-${id}` : id;
+  // A locked page that may still be opened shows its lock but works as a link.
+  const blocked = locked && !previewable;
   const isActive =
-    !locked && (activeLeaf === routeId || activeLeaf.startsWith(`${routeId}/`));
+    !blocked && (activeLeaf === routeId || activeLeaf.startsWith(`${routeId}/`));
 
   const content = (
     <>
@@ -259,7 +263,7 @@ function Leaf({
   const base =
     "group relative my-[2px] flex items-center gap-2.5 rounded-lg px-[11px] py-[7px] transition-all duration-200";
 
-  if (locked) {
+  if (blocked) {
     return (
       <div
         aria-disabled="true"
@@ -274,6 +278,7 @@ function Leaf({
   return (
     <Link
       href={`/dashboard/${routeId}`}
+      title={locked ? lockReason : undefined}
       className={`${base} ${isActive ? "bg-white/[0.09]" : "hover:bg-white/[0.04]"}`}
     >
       {content}
@@ -353,6 +358,7 @@ function StepLeaf({
       activeLeaf={activeLeaf}
       locked={step.isLeafLocked?.(leaf.id)}
       lockReason={step.leafLockReason}
+      previewable={step.isLeafPreviewable?.(leaf.id)}
       isPartner={step.isPartner}
     />
   );
@@ -713,6 +719,8 @@ export default function AppSidebar() {
                 isLeafLocked: (id: string) =>
                   id === "lawyer-selection" && !myPre?.submitted,
                 leafLockReason: "Opens once your questionnaire is submitted",
+                // Still clickable: its page shows the journey and what unlocks it.
+                isLeafPreviewable: (id: string) => id === "lawyer-selection",
                 rows: ILA_LEAFS.map(leafRow),
               },
             ],

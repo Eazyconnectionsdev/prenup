@@ -63,6 +63,11 @@ export type StepDef = {
   isLeafDone?: (leafId: string) => boolean;
   isLeafLocked?: (leafId: string) => boolean;
   leafLockReason?: string;
+  /**
+   * A locked page that still opens: it keeps the lock icon, but its own page
+   * explains what unlocks it (Lawyer Selection before the questionnaire).
+   */
+  isLeafPreviewable?: (leafId: string) => boolean;
 };
 
 /** A labelled run of steps, e.g. "Agreement steps". */
