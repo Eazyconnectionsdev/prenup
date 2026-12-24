@@ -43,6 +43,11 @@ export default function LawyerSelectionView({
   // Whose choice this page highlights
   const shownLawyer = isPartnerView ? partnerLawyer : myLawyer;
 
+  // The case manager reset this partner's choice: say why, above the list.
+  const history = Array.isArray(mine.resetHistory) ? mine.resetHistory : [];
+  const lastReset = history[history.length - 1];
+  const reopened = !isPartnerView && !myLawyerId && lastReset?.kind === "lawyer-reset" ? lastReset : null;
+
   if (!gate.unlocked) {
     return (
       <IlaGateNotice
@@ -105,6 +110,17 @@ export default function LawyerSelectionView({
                 : "Choose the SRA-regulated solicitor who will give you independent legal advice. You and your partner must each instruct a solicitor from a different firm. View a solicitor's profile, or Connect to choose them and introduce yourself in one step. Your choice is final."}
           </p>
         </div>
+
+        {reopened && (
+          <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-sm leading-relaxed text-amber-900">
+            <p className="font-semibold">Your case manager has reopened your solicitor selection.</p>
+            <p className="mt-1">
+              {reopened.previousLawyerName ? `${reopened.previousLawyerName} is no longer acting for you. ` : ""}
+              Please choose your independent solicitor again.
+            </p>
+            {reopened.reason && <p className="mt-2 text-amber-800">Reason: {reopened.reason}</p>}
+          </div>
+        )}
 
         {chosenAlready ? (
           <div className="h-56 animate-pulse rounded-2xl border border-[#E7E7F2] bg-white" />

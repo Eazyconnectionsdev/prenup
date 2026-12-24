@@ -25,6 +25,7 @@ import Axios from "@/lib/ApiConfig";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
 import LawyerMessageBox from "@/components/ila/LawyerMessageBox";
+import IlaCaseManagementPanel from "@/components/caseManager/IlaCaseManagementPanel";
 import CaseDocuments from "@/components/caseShared/CaseDocuments";
 import { ALLOWED_FILE_EXTENSIONS, UPLOAD_TIMEOUT_MS, fileProblem } from "@/components/admin/views/AdminFormKit";
 import {
@@ -348,22 +349,29 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
       toast.error("Choose the new lawyer.");
       return;
     }
+    if (!changeReason.trim()) {
+      toast.error("Give a reason for changing the lawyer.");
+      return;
+    }
     const sideName = changeSide === "P1" ? `${p1Name} (Partner 1)` : `${p2Name} (Partner 2)`;
     if (
       !window.confirm(
-        `Change the lawyer for ${sideName}? Their lawyer review, ILA and sign-off start again with the new lawyer. The other partner's lawyer and progress are not affected.`,
+        `Change the lawyer for ${sideName}? Their lawyer review, ILA and sign-off start again with the new lawyer. The partner and the previous lawyer are emailed. The other partner's lawyer and progress are not affected.`,
       )
     ) {
       return;
     }
     try {
       setChangingLawyer(true);
-      await Axios.post(`/case-manager/${caseId}/reassign-lawyer`, {
+      const { data } = await Axios.post(`/case-manager/${caseId}/reassign-lawyer`, {
         side: changeSide,
         lawyerId: changeLawyerId,
-        reason: changeReason.trim() || undefined,
+        reason: changeReason.trim(),
       });
-      toast.success(`Lawyer changed for ${sideName}.`);
+      const told: string[] = [];
+      if (data?.notified?.partner) told.push(changeSide === "P1" ? p1Name : p2Name);
+      if (data?.notified?.lawyer) told.push("the previous lawyer");
+      toast.success(`Lawyer changed for ${sideName}.${told.length ? ` Emailed ${told.join(" and ")}.` : ""}`);
       setChangeLawyerId("");
       setChangeReason("");
       refreshCase();
@@ -998,6 +1006,16 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                 </CardContent>
           </Card>
 
+          {/* ── Independent Legal Advice – Case Management ── */}
+          {canChangeLawyer && (
+            <IlaCaseManagementPanel
+              caseData={caseData}
+              p1Name={p1Name}
+              p2Name={p2Name}
+              onChanged={refreshCase}
+            />
+          )}
+
           {/* ── 5. Change a Partner's Lawyer ── */}
           {canChangeLawyer && (
             <Card>
@@ -1071,18 +1089,22 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                   </div>
                 </div>
                 <div>
-                  <Label className="text-xs mb-1 block">Reason (optional)</Label>
+                  <Label htmlFor="change-lawyer-reason" className="text-xs mb-1 block">
+                    Reason <span className="text-red-600">*</span>
+                  </Label>
                   <Textarea
+                    id="change-lawyer-reason"
                     value={changeReason}
                     onChange={(e) => setChangeReason(e.target.value)}
-                    placeholder="Why the lawyer is being changed..."
+                    maxLength={1000}
+                    placeholder="Why the lawyer is being changed. The partner will see this."
                     className="text-xs min-h-[70px] bg-white resize-y"
                   />
                 </div>
                 <div className="flex justify-end">
                   <Button
                     onClick={handleChangeLawyer}
-                    disabled={changingLawyer || !changeLawyerId}
+                    disabled={changingLawyer || !changeLawyerId || !changeReason.trim()}
                     className="font-bold text-xs"
                   >
                     {changingLawyer ? "Changing..." : "Change Lawyer"}
@@ -1099,7 +1121,7 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                 <CardTitle className="text-sm font-bold flex items-center justify-between">
                   <span>{canChangeLawyer ? "6" : "5"}. Message a Partner&apos;s Lawyer</span>
                   <span className="text-[11px] font-normal text-slate-500">
-                    Emailed to the lawyer
+                    Emailed to the lawyer and their client contact
                   </span>
                 </CardTitle>
               </CardHeader>

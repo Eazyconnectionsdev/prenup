@@ -192,13 +192,26 @@ export default function LawyerQuestionnaireForm({
     );
   }
 
+  // Reopened by the case manager: say why, until it is submitted again.
+  const resets = Array.isArray(mine.resetHistory) ? mine.resetHistory : [];
+  const lastReset = resets[resets.length - 1];
+  const reopened = lastReset?.kind === "questionnaire-reopened" ? lastReset : null;
+
   const notice = alreadySubmitted ? (
     <Notice tone="info">
       Submitted{submittedOn ? ` on ${submittedOn}` : ""}. Your questionnaire is now read-only
       and has been shared with your independent solicitor.
     </Notice>
   ) : (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-[12px] text-slate-600">
+    <>
+    {reopened && (
+      <Notice tone="warning">
+        <strong>Your case manager has reopened your questionnaire.</strong> Your earlier answers are kept.
+        Please review them, make any changes and submit the questionnaire again.
+        {reopened.reason ? <span className="mt-1 block">Reason: {reopened.reason}</span> : null}
+      </Notice>
+    )}
+    <div className="mb-5 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-[12px] text-slate-600">
       <span>Your answers are saved automatically, so you can come back and finish later.</span>
       <span
         aria-live="polite"
@@ -215,6 +228,7 @@ export default function LawyerQuestionnaireForm({
               : ""}
       </span>
     </div>
+    </>
   );
 
   return (

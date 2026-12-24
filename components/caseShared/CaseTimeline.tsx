@@ -196,6 +196,8 @@ const RECORDED_LABELS: Record<string, string> = {
   RETURN_TO_DRAFT: "Returned to Draft by Case Manager",
   LAWYERS_ASSIGNED: "Lawyers Assigned",
   LAWYER_REASSIGNED: "Lawyer Changed",
+  LAWYER_SELECTION_RESET: "Solicitor Selection Reset",
+  PRE_LAWYER_QUESTIONNAIRE_REOPENED: "Pre-Lawyer Questionnaire Reopened",
   LAWYER_REVIEW_COMPLETED: "Lawyer Review Completed",
   COUPLE_APPROVAL_REQUESTED: "Couple Asked to Confirm",
   CASE_ARCHIVED: "Case Archived",

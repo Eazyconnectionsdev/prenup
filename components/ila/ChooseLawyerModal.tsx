@@ -39,6 +39,9 @@ export default function ChooseLawyerModal({
   const firm = lawyerFirmName(lawyer);
   const fee = describeFee(lawyer);
   const role = [lawyer.jobTitle, firm].filter(Boolean).join(" · ");
+  // The firm's client contact (e.g. a PA) gets the introduction too.
+  const contactEmail = (lawyer.clientContactEmail || "").trim();
+  const contactName = [lawyer.clientContactFirstName, lawyer.clientContactLastName].filter(Boolean).join(" ");
 
   return (
     <Modal
@@ -132,7 +135,11 @@ export default function ChooseLawyerModal({
           />
           <div className="mt-1.5 flex items-start justify-between gap-3 text-xs text-slate-500">
             <span id={hintId}>
-              Your message will be emailed to your solicitor. Replies will come to your registered email address.
+              Your message will be emailed to {lawyer.name}
+              {contactEmail && contactName !== lawyer.name && contactEmail.toLowerCase() !== (lawyer.publicEmail || "").toLowerCase()
+                ? ` and to ${contactName || "their client contact"}${lawyer.clientContactJobTitle ? ` (${lawyer.clientContactJobTitle})` : ""} at ${contactEmail}`
+                : ""}
+              . Replies will come to your registered email address.
             </span>
             <span className={`shrink-0 ${message.length >= MAX_LENGTH ? "font-semibold text-red-600" : ""}`}>
               {message.length} / {MAX_LENGTH.toLocaleString("en-GB")}

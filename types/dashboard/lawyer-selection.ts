@@ -62,4 +62,15 @@ export interface PreQuestionnaireSlot {
   hidden?: boolean;
   /** With `hidden`: whether they have started their questionnaire. */
   started?: boolean;
+  /** Resets by a case manager or admin, oldest first. Not sent to lawyers or the other partner. */
+  resetHistory?: PreQuestionnaireReset[];
+}
+
+export interface PreQuestionnaireReset {
+  kind: "lawyer-reset" | "questionnaire-reopened" | "lawyer-change";
+  at: string;
+  reason: string;
+  previousLawyerName?: string | null;
+  newLawyerName?: string | null;
+  previousSubmittedAt?: string | null;
 }

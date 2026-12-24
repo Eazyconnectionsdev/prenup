@@ -717,7 +717,7 @@ export default function AppSidebar() {
                 isLeafDone: (id: string) => isIlaLeafDone(id, myPre),
                 // Choosing a solicitor opens once the questionnaire is in.
                 isLeafLocked: (id: string) =>
-                  id === "lawyer-selection" && !myPre?.submitted,
+                  id === "lawyer-selection" && !myPre?.submitted && !myPre?.selectedLawyer,
                 leafLockReason: "Opens once your questionnaire is submitted",
                 // Still clickable: its page shows the journey and what unlocks it.
                 isLeafPreviewable: (id: string) => id === "lawyer-selection",
