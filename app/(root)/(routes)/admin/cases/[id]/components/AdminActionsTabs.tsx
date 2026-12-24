@@ -22,6 +22,7 @@ import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
 import { UserCheck, ShieldAlert } from "lucide-react";
 import CaseDocuments from "@/components/caseShared/CaseDocuments";
+import IlaCaseManagementPanel from "@/components/caseManager/IlaCaseManagementPanel";
 import type { Props } from "@/types/case-detail/tabs/cm-actions-tabs";
 
 const NOTE_CATEGORIES = [
@@ -51,8 +52,27 @@ export default function AdminActionsTab({
   caseData,
   onCaseUpdated,
 }: Props) {
-  const caseId = caseData?._id;
-
+  const caseId = caseData?._id;
+
+  // Independent Legal Advice: shown once the case manager has approved the
+  // case, until it is completed (the same stages as the case manager page).
+  const ILA_STAGES = [
+    "CM_APPROVED",
+    "PRE_LAWYER_PENDING",
+    "PRE_LAWYER_COMPLETED",
+    "LAWYERS_ASSIGNED",
+    "LAWYER_REVIEW",
+    "LAWYER_REVIEW_COMPLETED",
+    "LAWYER_ILA_PENDING",
+    "LAWYER_SIGNOFF_COMPLETE",
+    "LAWYER_CLIENT_CONFIRMATION",
+  ];
+  const showIla = ILA_STAGES.includes(caseData?.workflowStatus);
+  const personName = (u: any, fallback: string) =>
+    u && typeof u === "object" ? `${u.firstName || ""} ${u.lastName || ""}`.trim() || fallback : fallback;
+
+
+
   // Notes
   const [notes, setNotes] = useState<any[]>([]);
   const [noteCategory, setNoteCategory] =
@@ -125,8 +145,10 @@ export default function AdminActionsTab({
     } finally {
       setAssigningCase(false);
     }
-  };
-
+  };
+
+
+
   const loadNotes = async () => {
     try {
       const res = await Axios.get(
@@ -137,8 +159,10 @@ export default function AdminActionsTab({
     } catch (error) {
       console.error(error);
     }
-  };
-
+  };
+
+
+
   const handleAddNote =
     async () => {
       try {
@@ -290,8 +314,20 @@ export default function AdminActionsTab({
             </Button>
           </div>
         </CardContent>
-      </Card>
-
+      </Card>
+
+
+
+      {/* ── Independent Legal Advice – Case Management ── */}
+      {showIla && (
+        <IlaCaseManagementPanel
+          caseData={caseData}
+          p1Name={personName(caseData?.owner, "Partner 1")}
+          p2Name={personName(caseData?.invitedUser, "Partner 2")}
+          onChanged={() => onCaseUpdated?.()}
+        />
+      )}
+
       {caseId && (
         <Card>
           <CardHeader>
