@@ -10,6 +10,7 @@ export interface FormShellProps {
   readOnly?: boolean;
   // Shown in a round badge beside the heading when the form has one
   icon?: ReactNode;
+  compact?: boolean;
   children: ReactNode;
 }
 

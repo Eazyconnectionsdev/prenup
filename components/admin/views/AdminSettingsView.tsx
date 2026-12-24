@@ -32,7 +32,7 @@ import {
   LawyerRecord,
   invitationInfo,
 } from "./LawyerForm";
-import { createdByLabel, formatDate } from "./AdminFormKit";
+import { createdByLabel, formatDate, useNoAutofill } from "./AdminFormKit";
 import { COMPANY_VAT_STATUSES, describeFee } from "@/lib/lawyerFees";
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
@@ -640,6 +640,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<{ name: string; email: string } | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const noAutofillRef = useNoAutofill();
   const successRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (created) successRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -710,7 +711,7 @@ function CaseManagerCreationForm({ onCreated }: { onCreated: () => void }) {
           </p>
         </div>
 
-        <form key={formKey} onSubmit={handleSubmit} className="space-y-4">
+        <form ref={noAutofillRef} key={formKey} onSubmit={handleSubmit} className="space-y-4">
           {/* Login credentials */}
           <div className="bg-sky-50 border border-sky-200 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-3">
@@ -865,6 +866,7 @@ function CaseManagerCard({
     normalizeJurisdictions(cm.primaryJurisdiction || cm.jurisdiction)
   );
   const [saving, setSaving] = useState(false);
+  const noAutofillRef = useNoAutofill();
 
   // Editing the account itself: name, login email, phone and a new password.
   const blankDetails = () => ({
@@ -993,6 +995,7 @@ function CaseManagerCard({
 
       {editing && (
         <form
+          ref={noAutofillRef}
           onSubmit={handleSaveDetails}
           className="mb-4 rounded-xl border border-sky-200 bg-sky-50/60 p-4 space-y-3"
         >
@@ -1131,6 +1134,19 @@ function Section2LawyerManagement() {
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
   const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
   const [editingLawyerId, setEditingLawyerId] = useState<string | null>(null);
+  // Shown on the list after an edit is saved, so the admin knows it worked.
+  const [savedNotice, setSavedNotice] = useState<{ tab: Section2View; text: string } | null>(null);
+  const savedNoticeRef = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (savedNotice) savedNoticeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [savedNotice]);
+  // A new edit, or another tab, clears the last saved message.
+  useEffect(() => {
+    if (editingCompanyId || editingLawyerId) setSavedNotice(null);
+  }, [editingCompanyId, editingLawyerId]);
+  useEffect(() => {
+    setSavedNotice((n) => (n && n.tab !== activeTab ? null : n));
+  }, [activeTab]);
 
   // `silent` refreshes the data without swapping the page for the loading spinner,
   // which would unmount an open form (and lose its state).
@@ -1333,13 +1349,37 @@ function Section2LawyerManagement() {
               mode="edit"
               company={editingCompany.record}
               onSaved={() => loadAll(true)}
-              onDone={() => setEditingCompanyId(null)}
+              onDone={() => {
+                setSavedNotice({ tab: "view-companies", text: `Changes to "${editingCompany.name}" were saved.` });
+                setEditingCompanyId(null);
+              }}
               onCancel={() => setEditingCompanyId(null)}
             />
           )}
 
           {activeTab === "view-companies" && !editingCompany && (
             <div className="space-y-4">
+              {savedNotice?.tab === "view-companies" && (
+                <div
+                  ref={savedNoticeRef}
+                  role="status"
+                  className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-2.5 text-emerald-900">
+                    <div className="w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    </div>
+                    <p className="font-semibold">{savedNotice.text}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSavedNotice(null)}
+                    className="text-emerald-700 hover:text-emerald-900 font-bold cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-600 uppercase tracking-wide">
                   Registered Law Firms ({companies.length})
@@ -1389,7 +1429,10 @@ function Section2LawyerManagement() {
               lawyer={editingLawyer.record}
               companies={companyOptions}
               onSaved={() => loadAll(true)}
-              onDone={() => setEditingLawyerId(null)}
+              onDone={() => {
+                setSavedNotice({ tab: "view-lawyers", text: `Changes to "${editingLawyer.name}" were saved.` });
+                setEditingLawyerId(null);
+              }}
               onCancel={() => setEditingLawyerId(null)}
               onSwitchToAddCompany={() => {
                 setEditingLawyerId(null);
@@ -1400,6 +1443,27 @@ function Section2LawyerManagement() {
 
           {activeTab === "view-lawyers" && !editingLawyer && (
             <div className="space-y-4">
+              {savedNotice?.tab === "view-lawyers" && (
+                <div
+                  ref={savedNoticeRef}
+                  role="status"
+                  className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-2.5 text-emerald-900">
+                    <div className="w-7 h-7 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    </div>
+                    <p className="font-semibold">{savedNotice.text}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSavedNotice(null)}
+                    className="text-emerald-700 hover:text-emerald-900 font-bold cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-600 uppercase tracking-wide">
                   Registered Lawyers ({lawyers.length})

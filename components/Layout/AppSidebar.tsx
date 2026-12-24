@@ -31,6 +31,7 @@ import {
   leafRow,
   LEAF_TO_KEY,
   locateSection,
+  MY_LEGAL_ADVICE_ID,
   MATRIMONIAL_LEAF,
   MY_LEAF_IDS,
   PERSONAL_LEAFS,
@@ -151,7 +152,7 @@ function StepHeader({
       ) : (
         <ChevronRight
           className={`mt-[3px] h-4 w-4 flex-shrink-0 text-[#8A8DC0] transition-transform duration-300 ${
-            !href && open ? "rotate-90" : ""
+            open ? "rotate-90" : ""
           }`}
         />
       )}
@@ -181,8 +182,10 @@ function StepHeader({
     return (
       <Link
         href={href}
+        onClick={onClick}
         className={cls}
         aria-current={active ? "page" : undefined}
+        aria-expanded={open}
       >
         {inner}
       </Link>
@@ -440,6 +443,7 @@ export default function AppSidebar() {
     paymentCompleted,
     paymentStatus,
     invitedUser,
+    hasLoaded,
   } = useSelector((state: RootState) => state.cases);
 
   const user = useSelector((state: RootState) => state.auth.user);
@@ -559,7 +563,6 @@ export default function AppSidebar() {
     Boolean(pre?.locked) || ILA_LEAF_IDS.every((id) => isIlaLeafDone(id, pre));
 
   const myIlaLocked = ilaPartyLocked(myPre);
-  const partnerIlaLocked = ilaPartyLocked(partnerPre);
 
   /* ---- Which sub-groups hold the page being viewed ---- */
 
@@ -694,6 +697,8 @@ export default function AppSidebar() {
                 section: "section5" as const,
                 number: 5,
                 title: "My Legal Advice",
+                href: `/dashboard/${MY_LEGAL_ADVICE_ID}`,
+                active: activeLeaf === MY_LEGAL_ADVICE_ID,
                 subtitle: myIlaLocked
                   ? lockedSubtitle
                   : `${myIlaDoneCount} of ${ILA_LEAF_IDS.length} complete`,
@@ -704,19 +709,6 @@ export default function AppSidebar() {
                 lockReason:
                   "Locked - your independent legal advice is complete",
                 isLeafDone: (id: string) => isIlaLeafDone(id, myPre),
-                rows: ILA_LEAFS.map(leafRow),
-              },
-              {
-                section: "section6" as const,
-                number: 6,
-                title: "Partner's Legal Advice",
-                subtitle: partnerIlaLocked
-                  ? lockedSubtitle
-                  : "Shared by partner",
-                locked: partnerIlaLocked,
-                lockReason: "Locked - your partner's legal advice is complete",
-                isPartner: true,
-                isLeafDone: (id: string) => isIlaLeafDone(id, partnerPre),
                 rows: ILA_LEAFS.map(leafRow),
               },
             ],
@@ -763,7 +755,10 @@ export default function AppSidebar() {
           </span>
         </Link>
 
-        {stepGroups.map((group) => (
+        {/* Until the case has loaded we cannot tell which steps apply: drawing
+            them early showed steps 1-4 for a moment before the legal advice
+            steps replaced them. */}
+        {(hasLoaded || !inviteCaseId) && stepGroups.map((group) => (
           <Fragment key={group.label}>
             <div className="px-3 pb-1 pt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6E71A3]">
               {group.label}

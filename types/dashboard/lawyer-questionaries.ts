@@ -2,8 +2,15 @@ export interface QuestionnaireData {
   complianceParticipation: string;
   compliancePurpose: string;
   complianceFreeWill: string;
+  compliancePressure: string;
+  complianceConditions: string;
   complianceLegalOpportunity: string;
+  complianceRoleUnderstanding: string;
+  complianceTimeToConsider: string;
+  complianceSupportNeeded: string;
+  complianceUpdateObligation: string;
   weddingTimingAssessment: string;
+  weddingCeremonyDate: string;
 
   complianceRadmacherUnderstanding: string;
   complianceCourtDiscretion: string;
@@ -13,15 +20,20 @@ export interface QuestionnaireData {
   userAge: string;
   partnerAge: string;
   relationshipDuration: string;
+  cohabitationDuration: string;
   medicalExists: string;
   medicalDetails: string;
+  childrenNeeds: string;
+  childrenDetails: string;
   housingNeeds: string;
   incomeNeeds: string;
   pensionNeeds: string;
+  financialDependenceNeeds: string;
 
   complianceDisclosureScope: string;
   complianceDigitalAssets: string;
   complianceDigitalAssetsDetails: string;
+  complianceBusinessOwnership: string;
   complianceCorporateRestrictions: string;
   complianceCorporateRestrictionsDetails: string;
   complianceWorldwideScope: string;

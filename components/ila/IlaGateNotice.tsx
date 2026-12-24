@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useSelector } from "react-redux";
 import { Check, Lock } from "lucide-react";
+import type { RootState } from "@/store/store";
 
 /**
  * Shown on every independent-legal-advice page while the stage is still
@@ -18,6 +20,22 @@ export default function IlaGateNotice({
   caseManagerApproved: boolean;
   reason: string | null;
 }) {
+  // Until the case has loaded the stage looks closed, so this notice would
+  // flash up before the questionnaire or lawyer list. Wait for the case.
+  const hasLoaded = useSelector((state: RootState) => state.cases.hasLoaded);
+  const expectsCase = useSelector((state: RootState) => Boolean(state.auth.user?.inviteCaseId));
+  if (expectsCase && !hasLoaded) {
+    return (
+      <div className="min-h-full bg-slate-100 px-5 py-6 sm:px-8" aria-busy="true">
+        <div className="mx-auto max-w-3xl animate-pulse space-y-4 rounded-2xl bg-white p-8">
+          <div className="h-5 w-56 rounded bg-slate-200" />
+          <div className="h-3 w-80 rounded bg-slate-100" />
+          <div className="h-24 rounded-xl bg-slate-100" />
+        </div>
+      </div>
+    );
+  }
+
   const steps = [
     { label: "Both partners confirm the agreement", done: handshakeDone },
     { label: "Case manager approves the case", done: caseManagerApproved },

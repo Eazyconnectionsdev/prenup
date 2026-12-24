@@ -19,6 +19,7 @@ import {
   uploadPendingDocuments,
   usePendingDocuments,
   validatePendingDocuments,
+  useNoAutofill,
 } from "./AdminFormKit";
 
 // ─── Options (keep in sync with src/cases/schemas/lawyer.schema.ts in the API) ──
@@ -508,6 +509,7 @@ export function LawyerForm({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<SaveNotice | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const noAutofillRef = useNoAutofill();
   const successRef = React.useRef<HTMLDivElement>(null);
   const [created, setCreated] = useState<{ name: string; companyName: string; notice: SaveNotice | null } | null>(null);
   useEffect(() => {
@@ -734,7 +736,7 @@ export function LawyerForm({
           </p>
         </div>
 
-        <form key={formKey} onSubmit={handleSubmit} className="space-y-6">
+        <form ref={noAutofillRef} key={formKey} onSubmit={handleSubmit} className="space-y-6">
           {/* A. Personal details */}
           <section className="space-y-4">
             <SectionHeading letter="A" title="Personal details" />

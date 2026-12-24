@@ -18,6 +18,7 @@ import {
   uploadPendingDocuments,
   usePendingDocuments,
   validatePendingDocuments,
+  useNoAutofill,
 } from "./AdminFormKit";
 
 // ─── Options (keep in sync with src/cases/schemas/company.schema.ts in the API) ──
@@ -208,6 +209,7 @@ export function CompanyForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const noAutofillRef = useNoAutofill();
   const successRef = React.useRef<HTMLDivElement>(null);
   const [createdCompany, setCreatedCompany] = useState<{ id: string; name: string } | null>(null);
   useEffect(() => {
@@ -332,7 +334,7 @@ export function CompanyForm({
           </p>
         </div>
 
-        <form key={formKey} onSubmit={handleSubmit} className="space-y-6">
+        <form ref={noAutofillRef} key={formKey} onSubmit={handleSubmit} className="space-y-6">
           {/* A. Company details */}
           <section className="space-y-4">
             <SectionHeading letter="A" title="Company details" />

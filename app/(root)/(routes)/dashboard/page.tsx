@@ -36,7 +36,7 @@ import { ServiceStatus } from "@/components/ServiceStatus";
 import CaseManagerCard from "@/components/dashboard/CaseManagerCard";
 import DashboardSkeleton from "@/components/dashboard/DashboardSkeleton";
 import AgreementDocumentCard from "@/components/dashboard/AgreementDocumentCard";
-import LegalAdviceJourney from "@/components/dashboard/LegalAdviceJourney";
+import LegalAdviceProgress from "@/components/dashboard/LegalAdviceProgress";
 import {
   journeyButtonBase,
 } from "@/components/dashboard/journeyRowStyles";
@@ -972,6 +972,23 @@ export default function PrenupDashboard() {
   return (
     <div className=" h-full bg-[#F6F6FB]">
       <div className="mx-auto max-w-5xl px-8 py-8">
+        {isLegalAdviceStage ? (
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h1 className="text-[1.75rem] font-bold tracking-tight text-[#1E1B3C]">
+                Welcome back! 👋
+              </h1>
+              <p className="mt-1 text-sm text-[#6B6B80]">
+                Your case has passed Case Manager Review. Here&apos;s where you are in the
+                legal advice process.
+              </p>
+            </div>
+            <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#DCFCE7] px-3 py-1 text-xs font-semibold text-[#15803D]">
+              <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
+              Case approved
+            </span>
+          </div>
+        ) : (
         <div>
           <h1 className="text-[1.75rem] font-bold tracking-tight text-[#1E1B3C]">
             Welcome , {user.firstName} 👋
@@ -988,6 +1005,17 @@ export default function PrenupDashboard() {
                   : "Your draft agreement is ready. A case manager will be assigned to you soon."}
           </p>
         </div>
+        )}
+
+        {isLegalAdviceStage && (
+          <LegalAdviceProgress
+            myPre={myPre}
+            partnerPre={partnerPre}
+            isUser2={isUser2}
+            myName={[user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || "You"}
+            partnerName={partnerName}
+          />
+        )}
 
         {/* The case manager sent the case back: each partner sees only the
             note written for them. */}
@@ -1234,6 +1262,16 @@ export default function PrenupDashboard() {
           }`}
         >
           <div className="overflow-hidden">
+            {isLegalAdviceStage && (
+              <div className="mb-4 mt-2">
+                <h2 className="text-lg font-bold tracking-tight text-[#1E1B3C]">
+                  Your Documents &amp; Legal Team
+                </h2>
+                <p className="mt-1 text-sm text-[#6B6B80]">
+                  Your current agreement documents and selected solicitors.
+                </p>
+              </div>
+            )}
             <div className="grid items-start gap-6 md:grid-cols-2">
               <AgreementDocumentCard
                 caseId={cases?.caseId ?? null}
@@ -1253,9 +1291,6 @@ export default function PrenupDashboard() {
           </div>
         </div>
 
-        {isLegalAdviceStage && (
-          <LegalAdviceJourney myPre={myPre} partnerPre={partnerPre} />
-        )}
       </div>
 
       {/* ── Popups ────────────────────────────────── */}

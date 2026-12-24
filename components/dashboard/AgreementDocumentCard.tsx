@@ -204,9 +204,17 @@ export default function AgreementDocumentCard({
       className="w-full rounded-2xl border border-[#EDEDF5] bg-white p-5 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-base font-bold tracking-tight text-[#1E1B3C]">
-          Your Draft Agreement
-        </h3>
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDE9FE] text-[#5B3FD9]"
+          >
+            <FileText className="h-4 w-4" strokeWidth={1.8} />
+          </span>
+          <h3 className="text-base font-bold tracking-tight text-[#1E1B3C]">
+            Your Draft Agreement
+          </h3>
+        </div>
         {!current && !isLoading && !loadError && (
           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
             Generating
@@ -282,7 +290,7 @@ export default function AgreementDocumentCard({
 
           {versions && versions.length > 1 && (
             <p className="mt-3 text-xs text-[#8A8AA0]">
-              {versions.length} versions on file — this is the most recent.
+              {versions.length} versions on file · Latest version shown
             </p>
           )}
         </>
