@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import IlaGateNotice from "@/components/ila/IlaGateNotice";
+import MyLegalAdviceView from "@/components/ila/MyLegalAdviceView";
 import ChooseLawyerModal from "@/components/ila/ChooseLawyerModal";
 import LawyerCard from "@/components/ila/LawyerCard";
 import { useLawyerChoice } from "@/components/ila/useLawyerChoice";
@@ -74,30 +74,10 @@ export default function LawyerSelectionView({
     );
   }
 
-  // Choosing a solicitor follows the questionnaire
+  // Choosing a solicitor follows the questionnaire. Until it is submitted
+  // this page shows the My Legal Advice journey, with this step locked.
   if (!isPartnerView && !mine.submitted) {
-    return (
-      <div className="min-h-full bg-slate-100 px-5 py-6 sm:px-8" style={{ zoom: 0.9 }}>
-        <div className="mx-auto max-w-3xl rounded-2xl border border-[#E7E7F2] bg-white p-8 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.06)]">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9]">
-            Locked
-          </p>
-          <h2 className="mt-1 text-[1.3rem] font-extrabold tracking-tight text-slate-900">
-            My Lawyer Selection
-          </h2>
-          <p className="mt-2 text-sm text-slate-500">
-            Choose your independent solicitor once you have submitted your pre-lawyer
-            questionnaire.
-          </p>
-          <Link
-            href="/dashboard/lawyer-questionaries"
-            className="mt-5 inline-block rounded-[10px] bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
-          >
-            Start questionnaire →
-          </Link>
-        </div>
-      </div>
-    );
+    return <MyLegalAdviceView />;
   }
 
   return (

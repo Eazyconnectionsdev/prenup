@@ -709,6 +709,10 @@ export default function AppSidebar() {
                 lockReason:
                   "Locked - your independent legal advice is complete",
                 isLeafDone: (id: string) => isIlaLeafDone(id, myPre),
+                // Choosing a solicitor opens once the questionnaire is in.
+                isLeafLocked: (id: string) =>
+                  id === "lawyer-selection" && !myPre?.submitted,
+                leafLockReason: "Opens once your questionnaire is submitted",
                 rows: ILA_LEAFS.map(leafRow),
               },
             ],
