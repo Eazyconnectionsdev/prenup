@@ -481,6 +481,7 @@ export function SubmitBar({
   compact = false,
   disabled = false,
   errorSummary,
+  onSaveExit,
 }: {
   isSaving: boolean;
   label?: string;
@@ -496,6 +497,12 @@ export function SubmitBar({
    * pressed and does not say why.
    */
   errorSummary?: string | null;
+  /**
+   * What "Save & Exit" does. A form that saves as it goes passes this to save
+   * its latest answers before leaving; without it the button goes straight
+   * to the dashboard.
+   */
+  onSaveExit?: () => Promise<void> | void;
 }) {
   const pathname = usePathname();
   // Nothing can be saved while the agreement is out for review (either side)
@@ -528,6 +535,10 @@ export function SubmitBar({
       <button
         type="button"
         onClick={() => {
+          if (onSaveExit) {
+            void onSaveExit();
+            return;
+          }
           if (typeof window !== "undefined") {
             window.location.href = "/dashboard";
           }

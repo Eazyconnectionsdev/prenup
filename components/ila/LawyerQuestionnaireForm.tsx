@@ -16,6 +16,8 @@ import type {
 
 /** How long after the last change the answers are saved. */
 const AUTOSAVE_DELAY_MS = 1200;
+/** After a failed save, how long before trying again. */
+const RETRY_DELAY_MS = 5000;
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -56,41 +58,89 @@ export default function LawyerQuestionnaireForm({
     caseIdRef.current = caseId;
   });
 
-  const flush = useCallback(async () => {
+  // Answers not yet confirmed saved by the server. Kept until a save succeeds,
+  // so a failed save is tried again rather than lost.
+  const unsaved = useRef(false);
+  // A failed save is retried only while this page is open.
+  const mounted = useRef(true);
+  const retry = useRef<() => void>(() => {});
+
+  /** Saves the latest answers now. Resolves true once they are stored. */
+  const flush = useCallback(async (): Promise<boolean> => {
     const answers = pending.current;
     const id = caseIdRef.current;
-    if (!answers || !id) return;
-    pending.current = null;
+    if (!answers || !id) return !unsaved.current;
+    if (timer.current) clearTimeout(timer.current);
     setSaveState("saving");
     try {
       await Axios.put(`/cases/${id}/pre-lawyer-questionnaire/draft`, { responses: answers });
-      setSaveState("saved");
+      // Only clear what was sent: a change made meanwhile is still to save.
+      if (pending.current === answers) {
+        pending.current = null;
+        unsaved.current = false;
+        setSaveState("saved");
+      }
+      return pending.current === null;
     } catch {
+      if (!mounted.current) return false;
       setSaveState("error");
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => retry.current(), RETRY_DELAY_MS);
+      return false;
     }
   }, []);
+  useEffect(() => {
+    retry.current = () => void flush();
+  }, [flush]);
 
   const handleChange = (answers: QuestionnaireData) => {
     if (alreadySubmitted) return;
     pending.current = answers;
+    unsaved.current = true;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(flush, AUTOSAVE_DELAY_MS);
+    timer.current = setTimeout(() => void flush(), AUTOSAVE_DELAY_MS);
   };
 
-  // Leaving the page saves what has not been saved yet.
-  useEffect(
-    () => () => {
+  // Leaving within the app saves what has not been saved yet.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       if (timer.current) clearTimeout(timer.current);
       void flush();
-    },
-    [flush],
-  );
+    };
+  }, [flush]);
+
+  // Closing the tab or reloading with answers not yet saved: ask first.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!unsaved.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
+
+  /** "Save & Exit": save now, and leave only once the answers are stored. */
+  const handleSaveExit = async () => {
+    const saved = await flush();
+    if (!saved) {
+      toast.error(
+        "Your latest answers could not be saved yet. Please stay on this page and try again in a moment.",
+      );
+      return;
+    }
+    toast.success("Your answers are saved. You can come back and finish later.");
+    window.location.href = "/dashboard";
+  };
 
   const handleSubmit = async (answers: QuestionnaireData) => {
     if (!caseId || alreadySubmitted) return;
     // The submission carries every answer, so a pending autosave is not needed.
     if (timer.current) clearTimeout(timer.current);
     pending.current = null;
+    unsaved.current = false;
     try {
       setSaving(true);
       // Goes to the per-party slot (preQuestionnaireUser1/2).
@@ -161,7 +211,7 @@ export default function LawyerQuestionnaireForm({
           : saveState === "saved"
             ? "All changes saved"
             : saveState === "error"
-              ? "Could not save. Check your connection."
+              ? "Not saved yet. Trying again…"
               : ""}
       </span>
     </div>
@@ -179,6 +229,7 @@ export default function LawyerQuestionnaireForm({
       }
       notice={notice}
       onChange={handleChange}
+      onSaveExit={alreadySubmitted ? undefined : handleSaveExit}
       onSubmit={alreadySubmitted ? undefined : handleSubmit}
       saving={saving}
     />

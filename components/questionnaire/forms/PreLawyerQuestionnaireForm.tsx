@@ -603,6 +603,8 @@ export interface PreLawyerQuestionnaireFormProps {
   notice?: React.ReactNode;
   /** Every change, for autosave. */
   onChange?: (data: QuestionnaireData) => void;
+  /** "Save & Exit": save, then leave. Without it the button just leaves. */
+  onSaveExit?: () => Promise<void> | void;
   /** Submit; the questionnaire has been checked. Without it there is no Submit button. */
   onSubmit?: (data: QuestionnaireData) => Promise<void> | void;
   saving?: boolean;
@@ -623,6 +625,7 @@ export default function PreLawyerQuestionnaireForm({
   description,
   notice,
   onChange,
+  onSaveExit,
   onSubmit,
   saving = false,
 }: PreLawyerQuestionnaireFormProps) {
@@ -2008,6 +2011,7 @@ export default function PreLawyerQuestionnaireForm({
             <SubmitBar
               isSaving={saving}
               label="Submit questionnaire"
+              onSaveExit={onSaveExit}
               backHref="/dashboard"
               backLabel="Back to dashboard"
               compact
