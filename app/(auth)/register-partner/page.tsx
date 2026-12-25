@@ -333,7 +333,7 @@ export default function RegisterPartnerPage() {
                     error={fieldErrors.email}
                     value={form.email}
                     onChange={handleChange}
-                    autoComplete="email"
+                    autoComplete="username"
                     placeholder="Enter your email"
                     className={inputStyle}
                   />

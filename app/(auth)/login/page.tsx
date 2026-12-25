@@ -165,7 +165,7 @@ export default function LoginPageStatic() {
               <AuthInput
                 label="Email"
                 type="email"
-                autoComplete="email"
+                autoComplete="username"
                 placeholder="Enter your Work email"
                 error={errors.email}
                 {...register("email")}

@@ -172,7 +172,7 @@ export default function SignUpPageStatic() {
                   <AuthInput
                     label="Email"
                     type="email"
-                    autoComplete="email"
+                    autoComplete="username"
                     placeholder="Enter your email"
                     error={errors.email}
                     className={inputStyle}
