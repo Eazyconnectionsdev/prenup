@@ -176,16 +176,20 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
   const isWithCaseManager = caseData?.workflowStatus === "COUPLE_SUBMITTED";
 
   // Returning (disapproving) the case is also open after approval while the
-  // partners are on their pre-lawyer steps, until the lawyers start. Same
-  // list as the backend's RETURNABLE_STAGES.
+  // partners are on their pre-lawyer steps, until the lawyers start -- but
+  // once approved, only to an admin. Same rules as the backend's
+  // RETURNABLE_STAGES and 'return' guard.
   const RETURNABLE_STAGES = [
     "COUPLE_SUBMITTED",
     "CM_APPROVED",
     "PRE_LAWYER_PENDING",
     "PRE_LAWYER_COMPLETED",
   ];
-  const canReturnToDraft = RETURNABLE_STAGES.includes(caseData?.workflowStatus);
+  const returnableStage = RETURNABLE_STAGES.includes(caseData?.workflowStatus);
+  const canReturnToDraft = returnableStage && (isWithCaseManager || isAdmin);
   const returningAfterApproval = canReturnToDraft && !isWithCaseManager;
+  // Approved, still returnable, but this person is not an admin.
+  const returnNeedsAdmin = returnableStage && !isWithCaseManager && !isAdmin;
 
   // 3. Assignment checks
   const assignedCm = caseData?.assignedCaseManager;
@@ -881,6 +885,12 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                       unlocked and returned to the couple; each partner sees and is emailed only their own
                       note. Leave a note empty if that partner has nothing to change.
                     </p>
+                    {returnNeedsAdmin && (
+                      <p role="note" className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-900">
+                        This case has been approved, so only an admin can return it to draft. Ask an
+                        admin if it needs to go back to the couple.
+                      </p>
+                    )}
                     {returningAfterApproval && (
                       <p className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-900">
                         This case is already approved and the partners are on their pre-lawyer steps.
@@ -935,7 +945,9 @@ export default function CMActionsTab({ caseData, onCaseUpdated }: Props) {
                         title={
                           canReturnToDraft
                             ? undefined
-                            : "This case can no longer be returned: the lawyers have started"
+                            : returnNeedsAdmin
+                              ? "This case has been approved, so only an admin can return it to draft"
+                              : "This case can no longer be returned: the lawyers have started"
                         }
                         className="font-bold text-xs"
                       >

@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import Axios from "@/lib/ApiConfig";
 import { toast } from "react-toastify";
 import { getErrorMessage } from "@/lib/api/http-error";
-import { UserCheck, ShieldAlert } from "lucide-react";
+import { UserCheck, ShieldAlert, ArrowLeft } from "lucide-react";
 import CaseDocuments from "@/components/caseShared/CaseDocuments";
 import IlaCaseManagementPanel from "@/components/caseManager/IlaCaseManagementPanel";
 import type { Props } from "@/types/case-detail/tabs/cm-actions-tabs";
@@ -70,6 +70,48 @@ export default function AdminActionsTab({
   const showIla = ILA_STAGES.includes(caseData?.workflowStatus);
   const personName = (u: any, fallback: string) =>
     u && typeof u === "object" ? `${u.firstName || ""} ${u.lastName || ""}`.trim() || fallback : fallback;
+
+  // Return to draft: while the case manager is reviewing it, and after
+  // approval until the lawyers start. Once approved, only an admin can.
+  const RETURNABLE_STAGES = ["COUPLE_SUBMITTED", "CM_APPROVED", "PRE_LAWYER_PENDING", "PRE_LAWYER_COMPLETED"];
+  const canReturnToDraft = RETURNABLE_STAGES.includes(caseData?.workflowStatus);
+  const returningAfterApproval = canReturnToDraft && caseData?.workflowStatus !== "COUPLE_SUBMITTED";
+  const [draftNoteP1, setDraftNoteP1] = useState("");
+  const [draftNoteP2, setDraftNoteP2] = useState("");
+  const [returning, setReturning] = useState(false);
+  const p1Label = `${personName(caseData?.owner, "Partner 1")} (Partner 1)`;
+  const p2Label = `${personName(caseData?.invitedUser, "Partner 2")} (Partner 2)`;
+
+  const handleReturnToDraft = async () => {
+    if (draftNoteP1.trim().length < 5 && draftNoteP2.trim().length < 5) {
+      toast.error("Write a note (at least 5 characters) for at least one partner.");
+      return;
+    }
+    if (
+      !window.confirm(
+        returningAfterApproval
+          ? "Return this approved case to draft? It is disapproved and sent back to the couple; their pre-lawyer answers and any solicitor chosen are kept."
+          : "Return this case to draft? It is sent back to the couple with your notes.",
+      )
+    ) {
+      return;
+    }
+    try {
+      setReturning(true);
+      await Axios.post(`/case-manager/${caseId}/return-draft`, {
+        p1Note: draftNoteP1.trim(),
+        p2Note: draftNoteP2.trim(),
+      });
+      toast.success("Case returned to draft.");
+      setDraftNoteP1("");
+      setDraftNoteP2("");
+      onCaseUpdated?.();
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Couldn't return the case to draft."));
+    } finally {
+      setReturning(false);
+    }
+  };
 
 
 
@@ -326,6 +368,70 @@ export default function AdminActionsTab({
           p2Name={personName(caseData?.invitedUser, "Partner 2")}
           onChanged={() => onCaseUpdated?.()}
         />
+      )}
+
+      {/* ── Return to Draft (once approved, admin only) ── */}
+      {canReturnToDraft && (
+        <Card className="border-rose-200">
+          <CardHeader>
+            <CardTitle className="text-sm font-bold flex items-center gap-2">
+              <ArrowLeft className="w-4 h-4 text-rose-600" />
+              Return to Draft
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-xs text-slate-600">
+              Write a note for each partner explaining what they need to change. The case is unlocked and
+              returned to the couple; each partner sees and is emailed only their own note. Leave a note empty
+              if that partner has nothing to change.
+            </p>
+            {returningAfterApproval && (
+              <p className="rounded-lg border border-rose-200 bg-rose-50/60 px-3 py-2 text-xs text-rose-900">
+                This case is already approved, so only an admin can return it. Returning it disapproves the case;
+                the partners&apos; pre-lawyer answers and any solicitor already chosen are kept. The case manager
+                approves it again once the couple have made the changes.
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <Label htmlFor="admin-draft-note-p1" className="text-xs font-bold text-slate-900 block mb-1">
+                  Note for {p1Label}
+                </Label>
+                <Textarea
+                  id="admin-draft-note-p1"
+                  value={draftNoteP1}
+                  onChange={(e) => setDraftNoteP1(e.target.value)}
+                  maxLength={4000}
+                  placeholder="What this partner needs to change..."
+                  className="bg-white text-xs min-h-[110px] resize-y"
+                />
+              </div>
+              <div>
+                <Label htmlFor="admin-draft-note-p2" className="text-xs font-bold text-slate-900 block mb-1">
+                  Note for {p2Label}
+                </Label>
+                <Textarea
+                  id="admin-draft-note-p2"
+                  value={draftNoteP2}
+                  onChange={(e) => setDraftNoteP2(e.target.value)}
+                  maxLength={4000}
+                  placeholder="What this partner needs to change..."
+                  className="bg-white text-xs min-h-[110px] resize-y"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                variant="destructive"
+                onClick={handleReturnToDraft}
+                disabled={returning}
+                className="font-bold text-xs"
+              >
+                {returning ? "Returning..." : "Return To Draft"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {caseId && (
